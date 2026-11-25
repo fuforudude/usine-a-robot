@@ -3,6 +3,12 @@
     "generateur": "outils/monde/Carte.luau",
     "sortie": "monde/Carte.rbxm",
     "auteur": "claude",
-    "note": "Exemple : sol et point d'apparition."
+    "note": "Terrain, place centrale et point d'apparition, d'après src/partage/Disposition.luau."
+  },
+  "Parcelles": {
+    "generateur": "outils/monde/Parcelles.luau",
+    "sortie": "monde/Parcelles.rbxm",
+    "auteur": "claude",
+    "note": "Les 6 parcelles : dalle, tapis, vente, enseigne, boutons et bâtiments, d'après Disposition et Reglages."
   }
 }
