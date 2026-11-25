@@ -1,0 +1,270 @@
+--!strict
+-- Textes posés dans le monde, côté client : nom et prix au-dessus de chaque bouton d'achat (BillboardGui), nom du
+-- propriétaire sur l'enseigne de chaque parcelle (SurfaceGui). Les boutons apparaissent et disparaissent (Gameplay les
+-- retire du Workspace) : on suit le tag « Bouton » par CollectionService, et on détruit l'étiquette avec son bouton.
+-- Prix et noms viennent de Reglages : le client n'invente aucune valeur.
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Partage = ReplicatedStorage:WaitForChild("Partage")
+local Disposition = require(Partage:WaitForChild("Disposition") :: ModuleScript)
+local Nombres = require(Partage:WaitForChild("Nombres") :: ModuleScript)
+local Reglages = require(Partage:WaitForChild("Reglages") :: ModuleScript)
+local Etat = require(script.Parent.Etat)
+local Style = require(script.Parent.Style)
+local Textes = require(script.Parent.Textes)
+
+local DISTANCE_MAX = 70 -- studs : au-delà, l'étiquette d'un bouton disparaît
+local DELAI_ENSEIGNE = 15 -- s d'attente de l'enseigne d'une parcelle (la carte arrive du serveur)
+
+type EtiquetteBouton = {
+	bouton: BasePart,
+	achat: Reglages.Achat,
+	parcelle: number,
+	gui: BillboardGui,
+	prix: TextLabel,
+	manque: TextLabel,
+}
+
+type EtiquetteEnseigne = {
+	surface: SurfaceGui?,
+	nom: TextLabel?,
+	numero: TextLabel?,
+	connexion: RBXScriptConnection?,
+	fil: thread?,
+}
+
+local EtiquettesMonde = {}
+
+local boutons: { [Instance]: EtiquetteBouton } = {}
+local enseignes: { [Instance]: EtiquetteEnseigne } = {}
+local connexions: { RBXScriptConnection } = {}
+local desabonner: (() -> ())? = nil
+local actif = false
+
+local function parcelleDuJoueur(): number?
+	local valeur = Players.LocalPlayer:GetAttribute(Disposition.ATTRIBUTS.parcelle)
+	return if typeof(valeur) == "number" then valeur else nil
+end
+
+--- Prix en vert si le joueur peut payer (sur sa parcelle), en rouge avec ce qu'il manque sinon ; neutre ailleurs.
+local function rafraichirBouton(etiquette: EtiquetteBouton)
+	local etat = Etat.courant()
+	local prix = etiquette.achat.prix
+	etiquette.prix.Text = string.format(Textes.prix, Nombres.abreger(prix))
+	if not etat or parcelleDuJoueur() ~= etiquette.parcelle then
+		etiquette.prix.TextColor3 = Style.COULEURS.texteDiscret
+		etiquette.manque.Visible = false
+		return
+	end
+	local argent = math.floor(etat.argent)
+	local assez = argent >= prix
+	etiquette.prix.TextColor3 = if assez then Style.COULEURS.accent else Style.COULEURS.danger
+	etiquette.manque.Visible = not assez
+	if not assez then
+		etiquette.manque.Text = string.format(Textes.manque, Nombres.abreger(prix - argent))
+	end
+end
+
+local function ajouterBouton(instance: Instance)
+	if boutons[instance] or not instance:IsA("BasePart") then
+		return
+	end
+	local idBrut = instance:GetAttribute(Disposition.ATTRIBUTS.achatId)
+	local parcelle = instance:GetAttribute(Disposition.ATTRIBUTS.parcelle)
+	local achat = if typeof(idBrut) == "string" then Reglages.PAR_ID[idBrut] else nil
+	if not achat or typeof(parcelle) ~= "number" then
+		return
+	end
+
+	-- Taille en studs (Scale d'un BillboardGui) : l'étiquette rétrécit avec la distance, comme le décor.
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Etiquette"
+	gui.Adornee = instance
+	gui.Size = UDim2.fromScale(10, 4)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 4, 0)
+	gui.MaxDistance = DISTANCE_MAX
+	gui.LightInfluence = 0
+	gui.ResetOnSpawn = false
+	local fond = Instance.new("Frame")
+	fond.Name = "Fond"
+	fond.BackgroundColor3 = Style.COULEURS.fond
+	fond.BackgroundTransparency = 0.15
+	fond.BorderSizePixel = 0
+	fond.Size = UDim2.fromScale(1, 1)
+	local coins = Instance.new("UICorner")
+	coins.CornerRadius = UDim.new(0.12, 0)
+	coins.Parent = fond
+	local marge = Instance.new("UIPadding")
+	marge.PaddingLeft = UDim.new(0.05, 0)
+	marge.PaddingRight = UDim.new(0.05, 0)
+	marge.PaddingTop = UDim.new(0.06, 0)
+	marge.PaddingBottom = UDim.new(0.06, 0)
+	marge.Parent = fond
+	local colonne = Instance.new("UIListLayout")
+	colonne.SortOrder = Enum.SortOrder.LayoutOrder
+	colonne.Parent = fond
+
+	-- Pas de borne de taille de texte en pixels : la taille réelle dépend de la distance, le texte suit son cadre.
+	local nom = Style.texte(fond, "Nom", achat.nom, { gras = true, tailleMin = 1, tailleMax = 200 })
+	nom.LayoutOrder = 1
+	nom.Size = UDim2.fromScale(1, 0.42)
+	local prix = Style.texte(fond, "Prix", "", { gras = true, tailleMin = 1, tailleMax = 200 })
+	prix.LayoutOrder = 2
+	prix.Size = UDim2.fromScale(1, 0.32)
+	local manque =
+		Style.texte(fond, "Manque", "", { couleur = Style.COULEURS.texteDiscret, tailleMin = 1, tailleMax = 200 })
+	manque.LayoutOrder = 3
+	manque.Size = UDim2.fromScale(1, 0.26)
+	manque.Visible = false
+	fond.Parent = gui
+	gui.Parent = instance
+
+	local etiquette: EtiquetteBouton =
+		{ bouton = instance, achat = achat, parcelle = parcelle, gui = gui, prix = prix, manque = manque }
+	boutons[instance] = etiquette
+	rafraichirBouton(etiquette)
+end
+
+local function retirerBouton(instance: Instance)
+	local etiquette = boutons[instance]
+	if etiquette then
+		boutons[instance] = nil
+		etiquette.gui:Destroy()
+	end
+end
+
+local function rafraichirEnseigne(parcelle: Instance, etiquette: EtiquetteEnseigne)
+	if not (etiquette.nom and etiquette.numero) then
+		return
+	end
+	local proprietaire = parcelle:GetAttribute(Disposition.ATTRIBUTS.proprietaireNom)
+	local numero = parcelle:GetAttribute(Disposition.ATTRIBUTS.parcelle)
+	local occupee = typeof(proprietaire) == "string" and proprietaire ~= ""
+	etiquette.nom.Text = if occupee then proprietaire :: string else Textes.parcelleLibre
+	etiquette.nom.TextColor3 = if occupee then Style.COULEURS.texte else Style.COULEURS.texteDiscret
+	etiquette.numero.Visible = occupee and typeof(numero) == "number"
+	if typeof(numero) == "number" then
+		etiquette.numero.Text = string.format(Textes.parcelleNumero, numero)
+	end
+end
+
+local function ajouterParcelle(parcelle: Instance)
+	if enseignes[parcelle] then
+		return
+	end
+	local etiquette: EtiquetteEnseigne = {}
+	enseignes[parcelle] = etiquette
+	-- L'enseigne arrive avec la carte, peut-être après le tag : on l'attend sans bloquer le reste.
+	etiquette.fil = task.spawn(function()
+		local enseigne = parcelle:WaitForChild(Disposition.NOMS.enseigne, DELAI_ENSEIGNE)
+		if enseignes[parcelle] ~= etiquette or not (enseigne and enseigne:IsA("BasePart")) then
+			return
+		end
+		-- Face avant d'un Part = son -Z local, c'est-à-dire le côté tourné vers la place (voir Disposition).
+		local surface = Instance.new("SurfaceGui")
+		surface.Name = "Proprietaire"
+		surface.Face = Enum.NormalId.Front
+		surface.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		surface.PixelsPerStud = 40
+		surface.LightInfluence = 0
+		surface.ResetOnSpawn = false
+		local fond = Instance.new("Frame")
+		fond.Name = "Fond"
+		fond.BackgroundColor3 = Style.COULEURS.fond
+		fond.BackgroundTransparency = 0.2
+		fond.BorderSizePixel = 0
+		fond.Size = UDim2.fromScale(1, 1)
+		local marge = Instance.new("UIPadding")
+		marge.PaddingLeft = UDim.new(0.06, 0)
+		marge.PaddingRight = UDim.new(0.06, 0)
+		marge.PaddingTop = UDim.new(0.1, 0)
+		marge.PaddingBottom = UDim.new(0.1, 0)
+		marge.Parent = fond
+		local nom = Style.texte(fond, "Nom", "", { gras = true, tailleMin = 1, tailleMax = 400 })
+		nom.Size = UDim2.fromScale(1, 0.62)
+		local numero =
+			Style.texte(fond, "Numero", "", { couleur = Style.COULEURS.texteDiscret, tailleMin = 1, tailleMax = 400 })
+		numero.Position = UDim2.fromScale(0, 0.66)
+		numero.Size = UDim2.fromScale(1, 0.34)
+		fond.Parent = surface
+		surface.Adornee = enseigne
+		surface.Parent = enseigne
+		etiquette.surface, etiquette.nom, etiquette.numero = surface, nom, numero
+		etiquette.connexion = parcelle
+			:GetAttributeChangedSignal(Disposition.ATTRIBUTS.proprietaireNom)
+			:Connect(function()
+				rafraichirEnseigne(parcelle, etiquette)
+			end)
+		rafraichirEnseigne(parcelle, etiquette)
+	end)
+end
+
+local function retirerParcelle(parcelle: Instance)
+	local etiquette = enseignes[parcelle]
+	if not etiquette then
+		return
+	end
+	enseignes[parcelle] = nil
+	if etiquette.fil and coroutine.status(etiquette.fil) == "suspended" then
+		task.cancel(etiquette.fil)
+	end
+	if etiquette.connexion then
+		etiquette.connexion:Disconnect()
+	end
+	if etiquette.surface then
+		etiquette.surface:Destroy()
+	end
+end
+
+local function rafraichirTout()
+	for _, etiquette in boutons do
+		rafraichirBouton(etiquette)
+	end
+end
+
+--- Suit les boutons et les parcelles (existants et à venir). Sans effet tant que le module n'est pas monté.
+function EtiquettesMonde.monter()
+	if actif then
+		return
+	end
+	actif = true
+	local tagBouton, tagParcelle = Disposition.TAGS.bouton, Disposition.TAGS.parcelle
+	table.insert(connexions, CollectionService:GetInstanceAddedSignal(tagBouton):Connect(ajouterBouton))
+	table.insert(connexions, CollectionService:GetInstanceRemovedSignal(tagBouton):Connect(retirerBouton))
+	table.insert(connexions, CollectionService:GetInstanceAddedSignal(tagParcelle):Connect(ajouterParcelle))
+	table.insert(connexions, CollectionService:GetInstanceRemovedSignal(tagParcelle):Connect(retirerParcelle))
+	-- Ma parcelle arrive après le chargement : les couleurs « assez d'argent » dépendent d'elle.
+	table.insert(
+		connexions,
+		Players.LocalPlayer:GetAttributeChangedSignal(Disposition.ATTRIBUTS.parcelle):Connect(rafraichirTout)
+	)
+	desabonner = Etat.surEtat(rafraichirTout)
+	for _, instance in CollectionService:GetTagged(tagBouton) do
+		ajouterBouton(instance)
+	end
+	for _, instance in CollectionService:GetTagged(tagParcelle) do
+		ajouterParcelle(instance)
+	end
+end
+
+function EtiquettesMonde.detruire()
+	actif = false
+	if desabonner then
+		desabonner()
+		desabonner = nil
+	end
+	for _, connexion in connexions do
+		connexion:Disconnect()
+	end
+	table.clear(connexions)
+	for instance in boutons do
+		retirerBouton(instance)
+	end
+	for instance in enseignes do
+		retirerParcelle(instance)
+	end
+end
+
+return EtiquettesMonde
