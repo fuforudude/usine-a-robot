@@ -7,7 +7,6 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-ReplicatedStorage:WaitForChild("Partage") -- le serveur peut le répliquer après le démarrage du script
 local Disposition = require(ReplicatedStorage.Partage.Disposition)
 local Nombres = require(ReplicatedStorage.Partage.Nombres)
 local Reglages = require(ReplicatedStorage.Partage.Reglages)

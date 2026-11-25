@@ -3,7 +3,6 @@
 -- commandes tactiles du bas). Tout vient de l'EtatJoueur du serveur.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-ReplicatedStorage:WaitForChild("Partage") -- le serveur peut le répliquer après le démarrage du script
 local Nombres = require(ReplicatedStorage.Partage.Nombres)
 local Regles = require(ReplicatedStorage.Partage.Regles)
 local Etat = require(script.Parent.Etat)

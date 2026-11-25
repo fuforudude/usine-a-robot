@@ -36,6 +36,26 @@ return function()
 			expect(#naissances).to.equal(5)
 		end)
 
+		it("une erreur en plein rattrapage ne fait pas naître une pièce deux fois", function()
+			local chaine = Chaine.neuve()
+			local achats = { presse_boulons = true }
+			Chaine.avancer(chaine, achats, 0, DEPART)
+			local valeurPiece, appels = Regles.valeurPiece, 0
+			Regles.valeurPiece = function(...)
+				appels += 1
+				if appels == 3 then
+					error("panne simulée")
+				end
+				return valeurPiece(...)
+			end
+			local ok = pcall(Chaine.avancer, chaine, achats, 0, DEPART + 5)
+			Regles.valeurPiece = valeurPiece
+			expect(ok).to.equal(false)
+			Chaine.avancer(chaine, achats, 0, DEPART + 5)
+			expect(#chaine.pieces).to.equal(5)
+			expect((Chaine.avancer(chaine, {}, 0, DEPART + 100))).to.equal(5)
+		end)
+
 		it("ne produit rien avec un améliorateur, un décor ou un achat inconnu", function()
 			local gain, naissances =
 				simuler(Chaine.neuve(), { polissage = true, portail = true, disparu = true }, 60, 0.5)

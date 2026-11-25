@@ -3,6 +3,11 @@
 -- Chaque démarrage est protégé : une erreur dans l'un n'empêche pas l'autre.
 local Players = game:GetService("Players")
 
+-- Tout ce que le jeu livre au départ (dont ReplicatedStorage.Partage) est là avant le premier require.
+if not game:IsLoaded() then
+	game.Loaded:Wait()
+end
+
 local AnimationPieces = require(script.AnimationPieces)
 local Interface = require(script.Interface)
 
