@@ -6,7 +6,8 @@
       "Partage": { "$path": "src/partage" }
     },
     "ServerScriptService": {
-      "Serveur": { "$path": "src/serveur" }
+      "Serveur": { "$path": "src/serveur" },
+      "ServerPackages": { "$path": "ServerPackages" }
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {

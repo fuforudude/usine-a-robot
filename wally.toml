@@ -9,6 +9,10 @@ private = true
 # et test.project.json, sous ReplicatedStorage : "Packages": { "$path": "Packages" }
 [dependencies]
 
+# Côté serveur seulement (installé dans ServerPackages/, branché sous ServerScriptService). Voir docs/adr/0001.
+[server-dependencies]
+ProfileStore = "lm-loleris/profilestore@1.0.3"
+
 # Outils de test (installés dans DevPackages/, présents seulement dans la construction de test).
 [dev-dependencies]
 TestEZ = "roblox/testez@0.4.1"

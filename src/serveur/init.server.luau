@@ -1,7 +1,16 @@
 --!strict
--- Point d'entrée du serveur : démarre les services du jeu (un ModuleScript par service dans ce dossier).
-local Players = game:GetService("Players")
+-- Point d'entrée du serveur : démarre les services, dans cet ordre. Une erreur ici arrête tout avant l'accueil des
+-- joueurs : aucune donnée n'est chargée, donc aucune n'est abîmée.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-Players.PlayerAdded:Connect(function(joueur)
-	print(`[Serveur] {joueur.Name} a rejoint la partie`)
-end)
+local Remotes = require(ReplicatedStorage.Partage.Remotes)
+local Donnees = require(script.Donnees)
+local Joueurs = require(script.Joueurs)
+local Parcelles = require(script.Parcelles)
+local Usine = require(script.Usine)
+
+Remotes.obtenir("EtatJoueur") -- crée tous les RemoteEvent, que les clients attendent
+Donnees.demarrer()
+Parcelles.demarrer(Usine.contact)
+Usine.demarrer()
+Joueurs.demarrer()
