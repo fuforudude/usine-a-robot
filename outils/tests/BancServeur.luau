@@ -1,0 +1,440 @@
+-- Faux Roblox pour les specs de outils/tests/services : les vrais scripts de src/serveur et le vrai ProfileStore (wally
+-- install), sur un faux DataStore, de fausses instances et un temps simulé. Chaque nouveau() repart de zéro.
+-- Comme dans le jeu (SignalBehavior = Deferred), un événement n'est traité qu'au prochain avancer().
+local fs = require("@lune/fs")
+local luau = require("@lune/luau")
+local roblox = require("@lune/roblox")
+local taskLune = require("@lune/task")
+
+local PROFILE_STORE = "ServerPackages/_Index/lm-loleris_profilestore@1.0.3/profilestore/ProfileStore.luau"
+local EPOQUE = 1_700_000_000 -- os.time() au début d'un banc
+local LATENCE = 0.05 -- s par appel au faux DataStore
+
+-- Lues d'avance : fs.readFile rend la main à Lune, ce qu'un fil du banc ne doit jamais faire.
+local sources = { [PROFILE_STORE] = fs.readFile(PROFILE_STORE) }
+for _, dossier in { "src/partage/", "src/serveur/" } do
+	for _, fichier in fs.readDir(dossier) do
+		if string.match(fichier, "%.luau$") then
+			sources[dossier .. fichier] = fs.readFile(dossier .. fichier)
+		end
+	end
+end
+
+-- Copie ce qu'un DataStore garderait.
+local function copier(valeur)
+	if typeof(valeur) ~= "table" then
+		return valeur
+	end
+	local copie = {}
+	for cle, element in valeur do
+		copie[cle] = copier(element)
+	end
+	return copie
+end
+
+local Banc = {}
+
+--- options.sansCarte : pas de parcelles ; options.base : contenu du DataStore { [clé] = données }.
+function Banc.nouveau(options)
+	options = options or {}
+	local banc = {
+		erreurs = {}, -- erreurs non rattrapées
+		avertissements = {},
+		envois = {}, -- { nom, joueur ou "tous", arguments… }
+		base = {},
+		pannes = 0, -- nombre de prochains appels au DataStore qui échouent
+		decalage = 0, -- s ajoutées à os.time()
+		boutons = {}, -- [parcelle][id] : gardés ici, car masqués ils quittent la carte
+		batiments = {},
+	}
+
+	-- Temps simulé -----------------------------------------------------------------------------------------------------
+	local temps, rang, file = 1000, 0, {}
+
+	-- Reprise immédiate, jusqu'à la prochaine attente.
+	local reprendre = taskLune.spawn
+	local function enFil(f)
+		if typeof(f) == "thread" then
+			return f
+		end
+		return coroutine.create(function(...)
+			local ok, erreur = xpcall(f, debug.traceback, ...)
+			if not ok then
+				table.insert(banc.erreurs, erreur)
+			end
+		end)
+	end
+	local function planifier(delai, f, ...)
+		rang += 1
+		table.insert(file, { quand = temps + delai, rang = rang, fil = enFil(f), args = table.pack(...) })
+	end
+	local task = {
+		spawn = function(f, ...)
+			local fil = enFil(f)
+			reprendre(fil, ...)
+			return fil
+		end,
+		defer = function(f, ...)
+			planifier(0, f, ...)
+		end,
+		delay = planifier,
+		wait = function(delai)
+			planifier(math.max(delai or 0, 1 / 60), coroutine.running())
+			return coroutine.yield()
+		end,
+	}
+
+	--- Fait passer `duree` secondes ; 0 : traite seulement les événements en attente.
+	function banc.avancer(duree)
+		local limite = temps + duree
+		while true do
+			local premier
+			for i, tache in file do
+				local choisie = file[premier]
+				if
+					not choisie
+					or tache.quand < choisie.quand
+					or (tache.quand == choisie.quand and tache.rang < choisie.rang)
+				then
+					premier = i
+				end
+			end
+			if not premier or file[premier].quand > limite then
+				break
+			end
+			local tache = table.remove(file, premier)
+			temps = math.max(temps, tache.quand)
+			reprendre(tache.fil, table.unpack(tache.args, 1, tache.args.n))
+		end
+		temps = limite
+	end
+
+	-- Instances --------------------------------------------------------------------------------------------------------
+	local function signal()
+		local connexions = {}
+		return {
+			Connect = function(_, f)
+				local connexion = { active = true }
+				function connexion.Disconnect()
+					connexion.active = false
+				end
+				table.insert(connexions, { f = f, connexion = connexion })
+				return connexion
+			end,
+			Fire = function(_, ...)
+				for _, c in connexions do
+					planifier(0, function(...)
+						if c.connexion.active then
+							c.f(...)
+						end
+					end, ...)
+				end
+			end,
+		}
+	end
+
+	local function instance(classe, nom, parent)
+		local i = { enfants = {}, attributs = {}, Name = nom, ClassName = classe, Touched = signal() }
+		local p = setmetatable({}, {
+			__index = function(_, cle)
+				if i[cle] ~= nil then
+					return i[cle]
+				end
+				return i.enfants[cle]
+			end,
+			__newindex = function(p, cle, valeur)
+				if cle == "Parent" then
+					if i.Parent then
+						i.Parent.enfants[i.Name] = nil
+					end
+					if valeur then
+						valeur.enfants[i.Name] = p
+					end
+				end
+				i[cle] = valeur
+			end,
+		})
+		function i.FindFirstChild(_, n)
+			return i.enfants[n]
+		end
+		i.WaitForChild = i.FindFirstChild -- rien n'arrive en retard dans un banc
+		function i.IsA(_, c)
+			return c == classe or (c == "BasePart" and classe == "Part")
+		end
+		function i.GetFullName()
+			return i.Name
+		end
+		function i.SetAttribute(_, cle, valeur)
+			i.attributs[cle] = valeur
+		end
+		function i.FindFirstAncestorOfClass(_, c)
+			local ancetre = i.Parent
+			while ancetre and ancetre.ClassName ~= c do
+				ancetre = ancetre.Parent
+			end
+			return ancetre
+		end
+		function i.FindFirstChildOfClass(_, c)
+			for _, enfant in i.enfants do
+				if enfant.ClassName == c then
+					return enfant
+				end
+			end
+			return nil
+		end
+		function i.IsDescendantOf(_, cible)
+			return i.Parent == cible
+		end
+		if classe == "RemoteEvent" then
+			i.OnServerEvent = signal()
+			function i.FireClient(_, joueur, ...)
+				table.insert(banc.envois, { i.Name, joueur, ... })
+			end
+			function i.FireAllClients(_, ...)
+				table.insert(banc.envois, { i.Name, "tous", ... })
+			end
+		elseif classe == "DataStoreOptions" then
+			i.SetExperimentalFeatures = function() end
+		end
+		if parent then
+			p.Parent = parent
+		end
+		return p
+	end
+	banc.instance = instance
+
+	-- Services ---------------------------------------------------------------------------------------------------------
+	local Workspace = instance("Workspace", "Workspace")
+	local Players = instance("Players", "Players")
+	local ReplicatedStorage = instance("ReplicatedStorage", "ReplicatedStorage")
+	banc.Workspace, banc.Players = Workspace, Players
+	Workspace.GetServerTimeNow = function()
+		return temps + 5000
+	end
+	Players.PlayerAdded, Players.PlayerRemoving = signal(), signal()
+	Players.GetPlayers = function()
+		local joueurs = {}
+		for _, joueur in Players.enfants do
+			table.insert(joueurs, joueur)
+		end
+		return joueurs
+	end
+	Players.GetPlayerFromCharacter = function(_, personnage)
+		for _, joueur in Players.enfants do
+			if joueur.Character == personnage then
+				return joueur
+			end
+		end
+		return nil
+	end
+
+	local function modules(dossier)
+		return setmetatable({}, {
+			__index = function(_, nom)
+				return dossier .. nom .. ".luau"
+			end,
+		})
+	end
+	local serveur = modules("src/serveur/")
+	ReplicatedStorage.Partage = modules("src/partage/")
+	local datastore = {
+		UpdateAsync = function(_, cle, transformer)
+			task.wait(LATENCE)
+			if banc.pannes > 0 then
+				banc.pannes -= 1
+				error("panne simulée", 0)
+			end
+			banc.base[cle] = copier(transformer(copier(banc.base[cle])))
+			return copier(banc.base[cle]), {}
+		end,
+	}
+	local rien = function() end
+	banc.Heartbeat = signal()
+	local fermetures = {}
+	local services = {
+		Players = Players,
+		Workspace = Workspace,
+		ReplicatedStorage = ReplicatedStorage,
+		ServerScriptService = { ServerPackages = { ProfileStore = PROFILE_STORE } },
+		RunService = {
+			IsServer = function()
+				return true
+			end,
+			IsStudio = function()
+				return false
+			end,
+			Heartbeat = banc.Heartbeat,
+		},
+		HttpService = {
+			GenerateGUID = function()
+				return "guid"
+			end,
+		},
+		MessagingService = {
+			SubscribeAsync = function()
+				return { Disconnect = rien }
+			end,
+			PublishAsync = rien,
+		},
+		DataStoreService = {
+			GetDataStore = function()
+				return datastore
+			end,
+		},
+	}
+	local jeu = {
+		PlaceId = 1,
+		JobId = "serveur-A",
+		GetService = function(_, nom)
+			return services[nom] or error(`service {nom} absent du banc`)
+		end,
+		BindToClose = function(_, f)
+			table.insert(fermetures, f)
+		end,
+	}
+
+	local cache = {}
+	--- Un module du jeu, par son chemin (chargé une fois par banc).
+	function banc.charger(chemin, script)
+		if cache[chemin] == nil then
+			local env = {
+				game = jeu,
+				require = banc.charger,
+				script = script or { Parent = serveur, Name = chemin },
+				task = task,
+				os = {
+					clock = function()
+						return temps
+					end,
+					time = function()
+						return EPOQUE + math.floor(temps) + banc.decalage
+					end,
+				},
+				print = rien,
+				coroutine = setmetatable({ resume = reprendre }, { __index = coroutine }),
+				warn = function(...)
+					table.insert(banc.avertissements, table.concat({ ... }, " "))
+				end,
+				Vector3 = roblox.Vector3,
+				CFrame = roblox.CFrame,
+				Instance = {
+					new = function(classe)
+						return instance(classe, classe)
+					end,
+				},
+			}
+			cache[chemin] = luau.load(sources[chemin], {
+				debugName = chemin,
+				environment = setmetatable(env, { __index = _G }),
+			})() or true
+		end
+		return cache[chemin]
+	end
+	function banc.module(nom)
+		return banc.charger(serveur[nom])
+	end
+
+	--- Sauvegarde telle que ProfileStore la range.
+	function banc.ecrire(cle, donnees, session)
+		banc.base[cle] = {
+			Data = donnees,
+			MetaData = { ProfileCreateTime = 0, SessionLoadCount = 1, ActiveSession = session, LastUpdate = EPOQUE },
+			GlobalUpdates = { 0, {} },
+		}
+	end
+	function banc.maintenant()
+		return EPOQUE + math.floor(temps) + banc.decalage
+	end
+
+	-- Joueurs ----------------------------------------------------------------------------------------------------------
+	function banc.partir(joueur)
+		if joueur.Parent then
+			Players.PlayerRemoving:Fire(joueur)
+			joueur.Parent = nil
+		end
+	end
+	function banc.rejoindre(id)
+		local joueur = instance("Player", "J" .. id)
+		joueur.UserId, joueur.DisplayName, joueur.CharacterAdded = id, "Nom" .. id, signal()
+		joueur.Kick = function(_, message)
+			joueur.renvoi = message
+			banc.partir(joueur)
+		end
+		joueur.Parent = Players
+		Players.PlayerAdded:Fire(joueur)
+		banc.avancer(0)
+		return joueur
+	end
+	--- Personnage vivant à cette position ; rend son HumanoidRootPart.
+	function banc.apparaitre(joueur, position)
+		local personnage = instance("Model", "Perso" .. joueur.UserId, Workspace)
+		local racine = instance("Part", "HumanoidRootPart", personnage)
+		racine.Position = position
+		instance("Humanoid", "Humanoid", personnage).Health = 100
+		personnage.PivotTo = function(_, cframe)
+			racine.Position = cframe.Position
+		end
+		joueur.Character = personnage
+		joueur.CharacterAdded:Fire(personnage)
+		banc.avancer(0.1)
+		return racine
+	end
+	--- Le personnage touche ce bouton, debout dessus.
+	function banc.toucher(racine, bouton)
+		racine.Position = bouton.Position + roblox.Vector3.new(0, 3, 0)
+		bouton.Touched:Fire(racine)
+	end
+	function banc.demanderRenaissance(joueur, ...)
+		ReplicatedStorage.Remotes.DemandeRenaissance.OnServerEvent:Fire(joueur, ...)
+		banc.avancer(0)
+	end
+	--- Envois de ce remote à ce joueur (ou à « tous »).
+	function banc.recus(nom, destinataire)
+		local recus = {}
+		for _, envoi in banc.envois do
+			if envoi[1] == nom and envoi[2] == destinataire then
+				table.insert(recus, envoi)
+			end
+		end
+		return recus
+	end
+	--- Le serveur ferme : tout est sauvegardé.
+	function banc.fermer()
+		for _, fermeture in fermetures do
+			task.spawn(fermeture)
+		end
+		banc.avancer(5)
+	end
+
+	-- Carte ------------------------------------------------------------------------------------------------------------
+	local Disposition = banc.charger("src/partage/Disposition.luau")
+	local monde = instance("Folder", "Monde", Workspace)
+	if not options.sansCarte then
+		local dossier = instance("Model", "Parcelles", monde)
+		banc.parcelles = {}
+		for n = 1, 6 do
+			local modele = instance("Model", "Parcelle" .. n, dossier)
+			local boutons, batiments = instance("Folder", "Boutons", modele), instance("Folder", "Batiments", modele)
+			banc.parcelles[n], banc.boutons[n], banc.batiments[n] = modele, {}, {}
+			for id, emplacement in Disposition.BOUTONS do
+				local bouton = instance("Part", id, boutons)
+				local p = Disposition.versMonde(n, emplacement.position)
+				bouton.Position = roblox.Vector3.new(p.x, p.y, p.z)
+				banc.boutons[n][id] = bouton
+			end
+			for id in Disposition.BATIMENTS do
+				banc.batiments[n][id] = instance("Model", id, batiments)
+			end
+		end
+	end
+	for cle, donnees in options.base or {} do
+		banc.ecrire(cle, donnees)
+	end
+
+	task.spawn(function()
+		banc.charger("src/serveur/init.server.luau", serveur)
+	end)
+	return banc
+end
+
+return Banc

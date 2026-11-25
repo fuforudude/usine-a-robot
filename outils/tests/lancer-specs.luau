@@ -1,11 +1,13 @@
--- Lance les specs de tests/partage et tests/serveur (règles pures) dans Lune, sans Roblox : un mini TestEZ (describe / it / expect)
--- et un faux `game` fournissent ce que les specs attendent.
+-- Lance dans Lune, sans Roblox, les specs de tests/partage et tests/serveur (règles pures) et celles de
+-- outils/tests/services (services du serveur, sur BancServeur ; demande « wally install »). Un mini TestEZ (describe /
+-- it / expect) et un faux `game` fournissent ce que les specs attendent.
 -- Usage (depuis la racine) : lune run outils/tests/lancer-specs.luau
 -- Code de sortie : 0 si tout passe, 1 au moindre échec ou si aucun test n'a tourné.
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox") -- Vector3 pour les specs qui en ont besoin
+local BancServeur = require("./BancServeur")
 
 local jeu -- le faux `game`, défini plus bas
 
@@ -35,7 +37,7 @@ local faux = {
 	GetService = function(_, nom)
 		if nom == "RunService" then
 			-- partage/Remotes distingue le serveur du client pour créer ou retrouver les RemoteEvent. Hors Roblox on
-			-- n'est ni l'un ni l'autre : ses fonctions pures (etatCourse) se testent, `obtenir` non.
+			-- n'est ni l'un ni l'autre : il se charge, mais `obtenir` ne s'y teste pas.
 			return {
 				IsServer = function()
 					return false
@@ -98,19 +100,19 @@ end
 
 -- Chaque spec est chargée avec son propre environnement, puis exécutée.
 local fichiers = {}
-for _, domaine in { "partage", "serveur" } do
-	for _, fichier in fs.readDir("tests/" .. domaine) do
+for _, dossierSpecs in { "tests/partage", "tests/serveur", "outils/tests/services" } do
+	for _, fichier in fs.readDir(dossierSpecs) do
 		if string.match(fichier, "%.spec%.luau$") then
-			table.insert(fichiers, domaine .. "/" .. fichier)
+			table.insert(fichiers, dossierSpecs .. "/" .. fichier)
 		end
 	end
 end
 table.sort(fichiers)
 
-for _, fichier in fichiers do
-	local chemin = "tests/" .. fichier
+for _, chemin in fichiers do
 	local env = setmetatable({
 		game = faux,
+		banc = BancServeur,
 		require = charger,
 		Vector3 = roblox.Vector3,
 		describe = describe,
@@ -118,7 +120,7 @@ for _, fichier in fichiers do
 		expect = expect,
 	}, { __index = _G })
 	local spec = luau.load(fs.readFile(chemin), { debugName = chemin, environment = env })()
-	table.insert(pile, fichier)
+	table.insert(pile, chemin)
 	spec()
 	table.remove(pile)
 end

@@ -18,8 +18,7 @@ function Chaine.neuve(): Chaine
 	return { prochaines = {}, pieces = {} }
 end
 
--- DÉFAUT PROVISOIRE (à trancher par l'utilisateur) : la valeur d'une pièce est fixée à sa naissance. Pour la fixer à la
--- vente, garder le générateur dans Piece et appeler ceci à la vente.
+-- Décision de jeu : la valeur d'une pièce est fixée à sa naissance.
 local function valeur(generateurId: string, achats: Regles.Achats, renaissances: number): number
 	return Regles.valeurPiece(generateurId, Regles.ameliorateursTraverses(generateurId, achats), renaissances)
 end

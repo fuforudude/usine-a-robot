@@ -11,7 +11,7 @@
 --     naissance. Durée : Regles.dureeTrajet(trajet). Purement visuel : la vente est calculée par le serveur.
 --     Quand le bâtiment d'un générateur disparaît (départ du joueur, renaissance : signal de retrait du tag
 --     Disposition.TAGS.batiment), le client efface ses pièces encore en route.
--- - GainHorsLigne(montant: number, duree: number), au joueur seul, une fois après son premier EtatJoueur, si montant > 0.
+-- - GainHorsLigne(montant: number, duree: number), au joueur seul, une fois après son premier EtatJoueur, si montant >= 1.
 --     montant : argent déjà versé (compris dans EtatJoueur) ; duree : secondes d'absence réelles, avant plafond.
 -- - Message(texte: string, genre: GenreMessage), au joueur seul : texte français prêt à afficher, quelques secondes.
 --

@@ -74,6 +74,28 @@ return function()
 			expect(etat.statue_robot).to.equal("fait")
 		end)
 
+		it("ne montre un décor qu'après toutes les machines moins chères que lui", function()
+			for rang, achat in Reglages.ACHATS do
+				if achat.effet.genre == "decor" then
+					local acquis = {}
+					local function ajouter(id)
+						for _, prerequis in Reglages.PAR_ID[id].prerequis do
+							acquis[prerequis] = true
+							ajouter(prerequis)
+						end
+					end
+					ajouter(achat.id)
+					for i = 1, rang - 1 do
+						local machine = Reglages.ACHATS[i]
+						assert(
+							machine.effet.genre == "decor" or acquis[machine.id],
+							`{achat.id} visible avant {machine.id}`
+						)
+					end
+				end
+			end
+		end)
+
 		it("est respecté par l'ordre du catalogue, depuis le générateur offert", function()
 			local faits = {}
 			for rang, achat in Reglages.ACHATS do

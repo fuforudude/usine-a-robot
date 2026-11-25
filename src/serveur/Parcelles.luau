@@ -49,19 +49,21 @@ local function attendre(parent: Instance, nom: string, limite: number): Instance
 	return enfant
 end
 
--- Le joueur à qui appartient cette part, si son personnage est vivant et à portée du bouton.
-local function joueurEnContact(partie: BasePart, bouton: BasePart): Player?
-	local personnage = partie:FindFirstAncestorOfClass("Model")
-	local joueur = if personnage then Players:GetPlayerFromCharacter(personnage) else nil
-	if not joueur or not personnage then
-		return nil
-	end
+-- Position du personnage s'il est vivant et à portée du bouton.
+local function corpsProche(personnage: Model, bouton: BasePart): Vector3?
 	local humanoide = personnage:FindFirstChildOfClass("Humanoid")
 	local racine = personnage:FindFirstChild("HumanoidRootPart")
 	if not humanoide or humanoide.Health <= 0 or not racine or not racine:IsA("BasePart") then
 		return nil
 	end
-	return if Validation.aPortee(racine.Position, bouton.Position, PORTEE_BOUTON) then joueur else nil
+	return if Validation.aPortee(racine.Position, bouton.Position, PORTEE_BOUTON) then racine.Position else nil
+end
+
+-- Le joueur à qui appartient cette part, si son personnage est vivant et à portée du bouton.
+local function joueurEnContact(partie: BasePart, bouton: BasePart): Player?
+	local personnage = partie:FindFirstAncestorOfClass("Model")
+	local joueur = if personnage then Players:GetPlayerFromCharacter(personnage) else nil
+	return if joueur and personnage and corpsProche(personnage, bouton) then joueur else nil
 end
 
 local function idProprietaire(parcelle: Parcelle): number
@@ -161,6 +163,17 @@ end
 function Parcelles.numero(joueur: Player): number?
 	local parcelle = parJoueur[joueur]
 	return if parcelle then parcelle.numero else nil
+end
+
+--- Le personnage du joueur est-il, vivant, sur ce bouton montré de sa propre parcelle ?
+function Parcelles.estSurBouton(joueur: Player, id: string): boolean
+	local parcelle, personnage = parJoueur[joueur], joueur.Character
+	local bouton = if parcelle then parcelle.boutons[id] else nil
+	if not bouton or not bouton.Parent or not personnage then
+		return false
+	end
+	local corps = corpsProche(personnage, bouton)
+	return corps ~= nil and Validation.surBouton(corps, bouton.Position, Disposition.BOUTONS[id].taille)
 end
 
 --- Montre les bâtiments achetés et les boutons proposés, masque le reste.
