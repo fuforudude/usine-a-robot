@@ -1,0 +1,8 @@
+{
+  "Carte": {
+    "generateur": "outils/monde/Carte.luau",
+    "sortie": "monde/Carte.rbxm",
+    "auteur": "claude",
+    "note": "Exemple : sol et point d'apparition."
+  }
+}

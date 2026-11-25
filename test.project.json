@@ -1,0 +1,22 @@
+{
+  "name": "usine-a-robots-tests",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Partage": { "$path": "src/partage" },
+      "DevPackages": { "$path": "DevPackages" }
+    },
+    "ServerScriptService": {
+      "Serveur": { "$path": "src/serveur" },
+      "Tests": { "$path": "tests" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Client": { "$path": "src/client" }
+      }
+    },
+    "Workspace": {
+      "Monde": { "$path": "monde" }
+    }
+  }
+}

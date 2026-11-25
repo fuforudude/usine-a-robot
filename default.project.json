@@ -1,0 +1,20 @@
+{
+  "name": "usine-a-robots",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Partage": { "$path": "src/partage" }
+    },
+    "ServerScriptService": {
+      "Serveur": { "$path": "src/serveur" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Client": { "$path": "src/client" }
+      }
+    },
+    "Workspace": {
+      "Monde": { "$path": "monde" }
+    }
+  }
+}
