@@ -1,23 +1,31 @@
 --!strict
 -- État du jeu côté client : reçoit EtatJoueur, GainHorsLigne et Message du serveur, les garde et les redistribue aux écrans.
 -- L'interface affiche ce que dit le serveur, elle ne calcule ni n'invente rien.
+-- Chaque auditeur est appelé dans son propre fil (task.spawn) : une erreur chez l'un ne coupe pas les suivants, en
+-- particulier la fin de l'écran de chargement.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Partage = ReplicatedStorage:WaitForChild("Partage")
-local Remotes = require(Partage:WaitForChild("Remotes") :: ModuleScript)
+ReplicatedStorage:WaitForChild("Partage") -- le serveur peut le répliquer après le démarrage du script
+local Livraison = require(ReplicatedStorage.Partage.Livraison)
+local Remotes = require(ReplicatedStorage.Partage.Remotes)
 local Style = require(script.Parent.Style)
 
 export type EtatJoueur = Remotes.EtatJoueur
 export type Genre = Style.Genre
+type Gain = { montant: number, duree: number }
 
 local GENRES: { [string]: boolean } = { info = true, succes = true, erreur = true }
 
 local Etat = {}
 
+local function lancer(travail: () -> ())
+	task.spawn(travail)
+end
+
 local courant: EtatJoueur? = nil
-local gainEnAttente: { montant: number, duree: number }? = nil
+-- Le gain hors ligne est gardé jusqu'à ce que le premier état soit arrivé ET qu'un écran l'écoute, dans les deux ordres.
+local gains = Livraison.nouvelle(lancer) :: Livraison.Livraison<Gain>
 local auditeursEtat: { (EtatJoueur, boolean) -> () } = {}
-local auditeursGain: { (number, number) -> () } = {}
 local auditeursMessage: { (string, Genre) -> () } = {}
 local connexions: { RBXScriptConnection } = {}
 local fil: thread? = nil
@@ -52,15 +60,11 @@ local function recevoirEtat(recu: unknown)
 	local premier = courant == nil
 	courant = etat
 	for _, fonction in table.clone(auditeursEtat) do
-		fonction(etat, premier)
+		task.spawn(fonction, etat, premier)
 	end
-	-- Le gain hors ligne n'est montré qu'après le premier état (les deux remotes ne sont pas ordonnés entre eux).
-	if premier and gainEnAttente then
-		local gain = gainEnAttente
-		gainEnAttente = nil
-		for _, fonction in table.clone(auditeursGain) do
-			fonction(gain.montant, gain.duree)
-		end
+	-- Les écrans sont ouverts (les auditeurs ci-dessus ont tourné) : le gain en attente peut être annoncé.
+	if premier then
+		gains.ouvrir()
 	end
 end
 
@@ -68,13 +72,7 @@ local function recevoirGain(montant: unknown, duree: unknown)
 	if not (nombreFini(montant) and nombreFini(duree)) or (montant :: number) <= 0 then
 		return
 	end
-	if courant == nil then
-		gainEnAttente = { montant = montant :: number, duree = duree :: number }
-		return
-	end
-	for _, fonction in table.clone(auditeursGain) do
-		fonction(montant :: number, duree :: number)
-	end
+	gains.deposer({ montant = montant :: number, duree = duree :: number })
 end
 
 local function recevoirMessage(texte: unknown, genre: unknown)
@@ -83,7 +81,7 @@ local function recevoirMessage(texte: unknown, genre: unknown)
 	end
 	local genreSur: Genre = if typeof(genre) == "string" and GENRES[genre] then genre :: Genre else "info"
 	for _, fonction in table.clone(auditeursMessage) do
-		fonction(texte, genreSur)
+		task.spawn(fonction, texte, genreSur)
 	end
 end
 
@@ -97,8 +95,11 @@ function Etat.surEtat(fonction: (EtatJoueur, boolean) -> ()): () -> ()
 	return ajouter(auditeursEtat, fonction)
 end
 
+--- Appelé une fois par gain, après le premier état, même si l'écran s'abonne après leur arrivée.
 function Etat.surGain(fonction: (number, number) -> ()): () -> ()
-	return ajouter(auditeursGain, fonction)
+	return gains.abonner(function(gain: Gain)
+		fonction(gain.montant, gain.duree)
+	end)
 end
 
 function Etat.surMessage(fonction: (string, Genre) -> ()): () -> ()
@@ -106,18 +107,22 @@ function Etat.surMessage(fonction: (string, Genre) -> ()): () -> ()
 end
 
 --- Connecte les trois remotes dès que le serveur les a créés. `surEchec(raison)` si le serveur ne répond jamais.
+--- À appeler APRÈS le montage des écrans : un message reçu plus tôt n'aurait personne à qui parler.
 function Etat.demarrer(surEchec: (string) -> ())
 	if fil then
 		return
 	end
 	fil = task.spawn(function()
-		local ok, erreur = pcall(function()
+		local raison = "inconnue"
+		local ok = xpcall(function()
 			table.insert(connexions, Remotes.obtenir("EtatJoueur").OnClientEvent:Connect(recevoirEtat))
 			table.insert(connexions, Remotes.obtenir("GainHorsLigne").OnClientEvent:Connect(recevoirGain))
 			table.insert(connexions, Remotes.obtenir("Message").OnClientEvent:Connect(recevoirMessage))
+		end, function(erreur: unknown)
+			raison = tostring(erreur)
 		end)
 		if not ok then
-			surEchec(tostring(erreur))
+			surEchec(raison)
 		end
 	end)
 end
@@ -133,10 +138,9 @@ function Etat.arreter()
 	end
 	table.clear(connexions)
 	table.clear(auditeursEtat)
-	table.clear(auditeursGain)
 	table.clear(auditeursMessage)
+	gains = Livraison.nouvelle(lancer) :: Livraison.Livraison<Gain>
 	courant = nil
-	gainEnAttente = nil
 end
 
 return Etat

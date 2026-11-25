@@ -107,6 +107,7 @@ function Notifications.notifier(texte: string, genre: Style.Genre)
 	local trait = Instance.new("UIStroke")
 	trait.Color = couleur
 	trait.Thickness = 2
+	trait.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	trait.Parent = groupe
 	local hauteur = Instance.new("UISizeConstraint")
 	hauteur.MinSize = Vector2.new(0, 48)

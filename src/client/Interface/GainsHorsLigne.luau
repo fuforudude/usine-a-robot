@@ -7,9 +7,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
-local Partage = ReplicatedStorage:WaitForChild("Partage")
-local Nombres = require(Partage:WaitForChild("Nombres") :: ModuleScript)
-local Reglages = require(Partage:WaitForChild("Reglages") :: ModuleScript)
+ReplicatedStorage:WaitForChild("Partage") -- le serveur peut le répliquer après le démarrage du script
+local Nombres = require(ReplicatedStorage.Partage.Nombres)
+local Reglages = require(ReplicatedStorage.Partage.Reglages)
 local Etat = require(script.Parent.Etat)
 local Style = require(script.Parent.Style)
 local Textes = require(script.Parent.Textes)
@@ -60,6 +60,9 @@ local function ouvrir(montant: number, duree: number)
 		return -- déjà affiché : le texte est à jour, rien d'autre à faire
 	end
 	ouvert = true
+	if ecran then
+		ecran.Enabled = true -- un gain annoncé veut dire que le jeu est affiché
+	end
 	fond.Visible = true
 	echelle.Scale = 0.92
 	TweenService:Create(echelle, TweenInfo.new(Style.DUREE_ANIMATION), { Scale = 1 }):Play()

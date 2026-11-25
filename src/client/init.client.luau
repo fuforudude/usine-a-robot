@@ -3,17 +3,15 @@
 -- Chaque démarrage est protégé : une erreur dans l'un n'empêche pas l'autre.
 local Players = game:GetService("Players")
 
-local AnimationPieces = require(script:WaitForChild("AnimationPieces") :: ModuleScript)
-local Interface = require(script:WaitForChild("Interface") :: ModuleScript)
+local AnimationPieces = require(script.AnimationPieces)
+local Interface = require(script.Interface)
 
-local ok, erreur = pcall(AnimationPieces.demarrer)
-if not ok then
+xpcall(AnimationPieces.demarrer, function(erreur: unknown)
 	warn(`[Client] animation des pièces : {erreur}`)
-end
-ok, erreur = pcall(Interface.demarrer)
-if not ok then
+end)
+xpcall(Interface.demarrer, function(erreur: unknown)
 	warn(`[Client] interface : {erreur}`)
-end
+end)
 
 -- Si le script est retiré (arrêt, rechargement), tout est nettoyé : connexions, écrans, pièces.
 script.Destroying:Connect(function()
