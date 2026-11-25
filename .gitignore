@@ -6,6 +6,9 @@ Packages/
 DevPackages/
 ServerPackages/
 
+# Définitions des types Roblox pour luau-lsp (téléchargées par outils/analyser-types.mjs)
+.types/
+
 # Fichiers locaux de Studio et de Rojo
 *.rbxl.lock
 *.rbxlx.lock

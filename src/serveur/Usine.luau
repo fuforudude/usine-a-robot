@@ -17,10 +17,14 @@ type Session = {
 	aEnvoyer: boolean, -- une vente n'est pas encore connue du client
 	dernierEnvoi: number,
 	derniereDemande: number?, -- de renaissance
+	bouton: string?, -- dernier bouton de sa parcelle touché, pas encore payé
+	reprise: number, -- pas de production avant cet instant (après une erreur)
 }
 
 local PAS = 0.1 -- s entre deux passages de la boucle de production
 local DELAI_REAPPARITION = 0.25 -- s tout masqué à la renaissance : le client voit disparaître l'achat offert et efface ses pièces
+
+local DELAI_REPRISE = 30 -- s sans production pour un joueur dont la production vient de planter (et entre deux avertissements)
 
 local sessions: { [Player]: Session } = {}
 
@@ -55,25 +59,48 @@ end
 --- vente renvoie de toute façon l'état complet.
 function Usine.ouvrir(joueur: Player, profil: Regles.Profil)
 	local gain, duree = Profils.arriver(profil, os.time())
-	sessions[joueur] = { chaine = Chaine.neuve(), aEnvoyer = false, dernierEnvoi = 0, derniereDemande = nil }
+	sessions[joueur] = {
+		chaine = Chaine.neuve(),
+		aEnvoyer = false,
+		dernierEnvoi = 0,
+		derniereDemande = nil,
+		bouton = nil,
+		reprise = 0,
+	}
 	afficher(joueur)
 	envoyerEtat(joueur)
-	if gain > 0 then
+	if gain >= 1 then -- en dessous, crédité sans panneau
 		Remotes.obtenir("GainHorsLigne"):FireClient(joueur, gain, duree)
 	end
 end
 
---- Départ : les pièces en vol sont perdues (DÉFAUT PROVISOIRE, à trancher par l'utilisateur).
+--- Départ : les pièces en vol sont perdues (décision de jeu).
 function Usine.fermer(joueur: Player)
 	sessions[joueur] = nil
 end
 
 --- Contact avec un bouton : Parcelles a validé le personnage et la distance, Profils.acheter valide le reste.
 function Usine.contact(joueur: Player, id: string, proprietaire: number)
-	local profil = Donnees.obtenir(joueur)
-	if sessions[joueur] and profil and not Profils.acheter(profil, id, joueur.UserId, proprietaire) then
+	local session, profil = sessions[joueur], Donnees.obtenir(joueur)
+	if not session or not profil then
+		return
+	end
+	local refus = Profils.acheter(profil, id, joueur.UserId, proprietaire)
+	if not refus then
+		session.bouton = nil
 		afficher(joueur)
 		envoyerEtat(joueur)
+	elseif refus == "trop_pauvre" then
+		session.bouton = id
+	end
+end
+
+-- Achat automatique : le joueur est resté sur un bouton devenu payable. Un seul bouton par joueur, et sa position n'est
+-- regardée qu'une fois la somme réunie.
+local function acheterSousLesPieds(joueur: Player, session: Session, profil: Regles.Profil)
+	local id = session.bouton
+	if id and profil.argent >= Reglages.PAR_ID[id].prix and Parcelles.estSurBouton(joueur, id) then
+		Usine.contact(joueur, id, joueur.UserId) -- sa parcelle : estSurBouton le garantit
 	end
 end
 
@@ -94,30 +121,45 @@ local function renaissance(joueur: Player)
 		return
 	end
 	Donnees.remplacer(joueur, neuf)
-	session.chaine = Chaine.neuve() -- DÉFAUT PROVISOIRE (à trancher par l'utilisateur) : pièces en vol perdues
+	session.chaine = Chaine.neuve() -- décision de jeu : pièces en vol perdues
+	session.bouton = nil
 	Parcelles.masquer(joueur)
 	task.delay(DELAI_REAPPARITION, afficher, joueur)
 	envoyerEtat(joueur)
 end
 
-local function produire()
+local function produirePour(joueur: Player, session: Session, maintenant: number, decalage: number)
+	local profil, numero = Donnees.obtenir(joueur), Parcelles.numero(joueur)
+	if not profil or not numero then
+		return
+	end
+	local gain, naissances = Chaine.avancer(session.chaine, profil.achats, profil.renaissances, maintenant)
+	if gain > 0 then
+		profil.argent += gain
+		session.aEnvoyer = true
+	end
 	local remote = Remotes.obtenir("NaissancePiece")
+	for _, naissance in naissances do
+		remote:FireAllClients(numero, naissance.trajet, naissance.depart + decalage)
+	end
+	if gain > 0 then
+		acheterSousLesPieds(joueur, session, profil)
+	end
+	if session.aEnvoyer and maintenant - session.dernierEnvoi >= Reglages.ETAT.delaiEnvoi then
+		envoyerEtat(joueur)
+	end
+end
+
+local function produire()
 	local maintenant = os.clock() -- les comptes suivent os.clock, qui ne saute pas ; seul l'affichage est en temps partagé
 	local decalage = Workspace:GetServerTimeNow() - maintenant
 	for joueur, session in sessions do
-		local profil, numero = Donnees.obtenir(joueur), Parcelles.numero(joueur)
-		if profil and numero then
-			local gain, naissances = Chaine.avancer(session.chaine, profil.achats, profil.renaissances, maintenant)
-			for _, naissance in naissances do
-				remote:FireAllClients(numero, naissance.trajet, naissance.depart + decalage)
-			end
-			if gain > 0 then
-				profil.argent += gain
-				session.aEnvoyer = true
-			end
-			if session.aEnvoyer and maintenant - session.dernierEnvoi >= Reglages.ETAT.delaiEnvoi then
-				envoyerEtat(joueur)
-			end
+		if maintenant >= session.reprise then
+			-- L'erreur d'un joueur n'arrête pas la production des autres.
+			xpcall(produirePour, function(erreur)
+				session.reprise = maintenant + DELAI_REPRISE
+				warn(`[Usine] production de {joueur.Name} suspendue {DELAI_REPRISE} s : {erreur}\n{debug.traceback()}`)
+			end, joueur, session, maintenant, decalage)
 		end
 	end
 end

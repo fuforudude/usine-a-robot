@@ -75,10 +75,12 @@ function Donnees.charger(joueur: Player): Profil?
 		return nil
 	end
 
-	local propre, refus = Profils.lire(profil.Data)
+	-- Une migration qui plante a le même sort qu'une sauvegarde illisible, sinon la session resterait prise.
+	local lu, lecture, refus = pcall(Profils.lire, profil.Data)
+	local propre = if lu then lecture else nil
 	if not propre then
 		-- Rien n'a été modifié : la fin de session réécrit exactement ce qui a été lu.
-		warn(`[Donnees] sauvegarde de {cle} refusée : {refus}`)
+		warn(`[Donnees] sauvegarde de {cle} refusée : {tostring(if lu then refus else lecture)}`)
 		profil:EndSession()
 		renvoyer(joueur, if refus == "plus_recent" then PLUS_RECENT else ECHEC)
 		return nil

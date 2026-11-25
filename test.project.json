@@ -26,6 +26,10 @@
       }
     },
     "Workspace": {
+      "$properties": {
+        "StreamingEnabled": false,
+        "SignalBehavior": "Deferred"
+      },
       "Monde": { "$path": "monde" }
     }
   }
