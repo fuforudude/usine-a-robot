@@ -8,11 +8,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
-local Partage = ReplicatedStorage:WaitForChild("Partage")
-local Nombres = require(Partage:WaitForChild("Nombres") :: ModuleScript)
-local Regles = require(Partage:WaitForChild("Regles") :: ModuleScript)
-local Reglages = require(Partage:WaitForChild("Reglages") :: ModuleScript)
-local Remotes = require(Partage:WaitForChild("Remotes") :: ModuleScript)
+ReplicatedStorage:WaitForChild("Partage") -- le serveur peut le répliquer après le démarrage du script
+local Nombres = require(ReplicatedStorage.Partage.Nombres)
+local Regles = require(ReplicatedStorage.Partage.Regles)
+local Reglages = require(ReplicatedStorage.Partage.Reglages)
+local Remotes = require(ReplicatedStorage.Partage.Remotes)
 local Etat = require(script.Parent.Etat)
 local Notifications = require(script.Parent.Notifications)
 local Style = require(script.Parent.Style)
@@ -179,6 +179,7 @@ local function creerBouton(parent: Instance)
 	local trait = Instance.new("UIStroke")
 	trait.Color = Style.COULEURS.trait
 	trait.Thickness = 1.5
+	trait.ApplyStrokeMode = Enum.ApplyStrokeMode.Border -- le texte du bouton ne doit pas être cerné
 	trait.Parent = principal
 
 	local etiquetteTitre = principal:FindFirstChild("Texte") :: TextLabel
@@ -336,7 +337,8 @@ function Renaissance.monter()
 		return Enum.ContextActionResult.Pass
 	end, false, Enum.KeyCode.R, Enum.KeyCode.ButtonY)
 	filRemote = task.spawn(function()
-		local ok, remote = pcall(Remotes.obtenir, "DemandeRenaissance")
+		local nom: Remotes.Nom = "DemandeRenaissance"
+		local ok, remote = pcall(Remotes.obtenir, nom)
 		if ok then
 			demande = remote
 		end

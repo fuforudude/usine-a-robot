@@ -3,6 +3,13 @@
 local Players = game:GetService("Players")
 
 export type Genre = "info" | "succes" | "erreur"
+export type OptionsTexte = {
+	gras: boolean?,
+	couleur: Color3?,
+	tailleMin: number?,
+	tailleMax: number?,
+	alignement: Enum.TextXAlignment?,
+}
 
 local Style = {}
 
@@ -17,7 +24,6 @@ Style.COULEURS = {
 	accent = Color3.fromRGB(70, 200, 120),
 	danger = Color3.fromRGB(255, 110, 100),
 	info = Color3.fromRGB(110, 170, 255),
-	desactive = Color3.fromRGB(70, 78, 94),
 }
 
 -- Gotham : lisible à petite taille sur mobile. Une seule famille, deux graisses.
@@ -55,19 +61,8 @@ function Style.interfaceJoueur(): PlayerGui
 end
 
 --- Texte qui s'adapte à son cadre, borné pour rester lisible : sans fond, centré par défaut.
-function Style.texte(
-	parent: Instance,
-	nom: string,
-	texte: string,
-	options: {
-		gras: boolean?,
-		couleur: Color3?,
-		tailleMin: number?,
-		tailleMax: number?,
-		alignement: Enum.TextXAlignment?,
-	}?
-): TextLabel
-	local reglages = options or {}
+function Style.texte(parent: Instance, nom: string, texte: string, options: OptionsTexte?): TextLabel
+	local reglages: OptionsTexte = options or {}
 	local etiquette = Instance.new("TextLabel")
 	etiquette.Name = nom
 	etiquette.BackgroundTransparency = 1
@@ -100,6 +95,7 @@ function Style.panneau(parent: Instance, nom: string): Frame
 	local trait = Instance.new("UIStroke")
 	trait.Color = Style.COULEURS.trait
 	trait.Thickness = 1.5
+	trait.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	trait.Parent = cadre
 	cadre.Parent = parent
 	return cadre

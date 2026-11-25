@@ -1,0 +1,115 @@
+-- Livraison d'un événement unique (gain hors ligne) : jamais perdu, jamais doublé, dans tous les ordres d'arrivée.
+return function()
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local Livraison = require(ReplicatedStorage.Partage.Livraison)
+
+	-- Appel isolé comme task.spawn, sans Roblox : l'erreur d'un auditeur est avalée, les suivants passent.
+	local function isole(travail)
+		pcall(travail)
+	end
+
+	local function nouvelle()
+		local recus = {}
+		local livraison = Livraison.nouvelle(isole)
+		local function ecouter(nom)
+			return livraison.abonner(function(valeur)
+				table.insert(recus, `{nom}:{valeur}`)
+			end)
+		end
+		return livraison, recus, ecouter
+	end
+
+	describe("ordres d'arrivée", function()
+		it("livre à l'abonnement quand le gain et l'ouverture sont déjà là", function()
+			local livraison, recus, ecouter = nouvelle()
+			livraison.deposer(100)
+			livraison.ouvrir()
+			expect(#recus).to.equal(0) -- personne n'écoute : le gain attend
+			ecouter("a")
+			expect(table.concat(recus, ",")).to.equal("a:100")
+		end)
+
+		it("livre à l'ouverture quand l'écran est déjà abonné et le gain déposé", function()
+			local livraison, recus, ecouter = nouvelle()
+			ecouter("a")
+			livraison.deposer(100)
+			expect(#recus).to.equal(0) -- le premier état n'est pas encore arrivé
+			livraison.ouvrir()
+			expect(table.concat(recus, ",")).to.equal("a:100")
+		end)
+
+		it("livre au dépôt quand l'écran est abonné et l'ouverture faite", function()
+			local livraison, recus, ecouter = nouvelle()
+			ecouter("a")
+			livraison.ouvrir()
+			livraison.deposer(100)
+			expect(table.concat(recus, ",")).to.equal("a:100")
+		end)
+
+		it("livre à l'ouverture quand le gain attend sans écran, puis l'écran s'abonne avant", function()
+			local livraison, recus, ecouter = nouvelle()
+			livraison.deposer(100)
+			ecouter("a")
+			expect(#recus).to.equal(0)
+			livraison.ouvrir()
+			expect(table.concat(recus, ",")).to.equal("a:100")
+		end)
+
+		it("livre au dépôt si l'ouverture est faite puis l'écran abonné puis le gain arrivé", function()
+			local livraison, recus, ecouter = nouvelle()
+			livraison.ouvrir()
+			ecouter("a")
+			expect(#recus).to.equal(0)
+			livraison.deposer(7)
+			expect(table.concat(recus, ",")).to.equal("a:7")
+		end)
+	end)
+
+	describe("une seule fois", function()
+		it("ne rejoue pas un gain déjà livré à un abonné tardif ni à une nouvelle ouverture", function()
+			local livraison, recus, ecouter = nouvelle()
+			livraison.deposer(100)
+			livraison.ouvrir()
+			ecouter("a")
+			ecouter("b")
+			livraison.ouvrir()
+			expect(table.concat(recus, ",")).to.equal("a:100")
+		end)
+
+		it("garde chaque gain dans l'ordre s'il en arrive plusieurs avant l'abonnement", function()
+			local livraison, recus, ecouter = nouvelle()
+			livraison.deposer(1)
+			livraison.deposer(2)
+			livraison.ouvrir()
+			ecouter("a")
+			expect(table.concat(recus, ",")).to.equal("a:1,a:2")
+		end)
+
+		it("ne livre plus à un auditeur désabonné, et garde le gain pour le suivant", function()
+			local livraison, recus, ecouter = nouvelle()
+			livraison.ouvrir()
+			local desabonner = ecouter("a")
+			desabonner()
+			livraison.deposer(5)
+			expect(#recus).to.equal(0)
+			ecouter("b")
+			expect(table.concat(recus, ",")).to.equal("b:5")
+		end)
+	end)
+
+	describe("auditeur en erreur", function()
+		it("ne coupe pas les auditeurs suivants", function()
+			local recus = {}
+			local livraison = Livraison.nouvelle(isole)
+			livraison.abonner(function()
+				error("auditeur cassé")
+			end)
+			livraison.abonner(function(valeur)
+				table.insert(recus, valeur)
+			end)
+			livraison.ouvrir()
+			livraison.deposer(9)
+			expect(table.concat(recus, ",")).to.equal("9")
+		end)
+	end)
+end

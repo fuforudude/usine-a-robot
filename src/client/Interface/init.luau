@@ -16,10 +16,9 @@ local actif = false
 local desabonner: (() -> ())? = nil
 
 local function proteger(nom: string, fonction: () -> ())
-	local ok, erreur = pcall(fonction)
-	if not ok then
+	xpcall(fonction, function(erreur: unknown)
 		warn(`[Interface] {nom} : {erreur}`)
-	end
+	end)
 end
 
 local function montrerJeu()
@@ -29,17 +28,12 @@ local function montrerJeu()
 	proteger("GainsHorsLigne", GainsHorsLigne.afficher)
 end
 
---- Connecte les remotes au plus tôt, monte les écrans et attend le premier état du serveur.
+--- Monte les écrans, puis connecte les remotes et attend le premier état du serveur.
 function Interface.demarrer()
 	if actif then
 		return
 	end
 	actif = true
-	-- Les remotes d'abord : un état envoyé pendant qu'on construit les écrans est gardé, pas perdu.
-	Etat.demarrer(function(raison)
-		warn(`[Interface] serveur injoignable : {raison}`)
-		Chargement.echec(Textes.connexionImpossible)
-	end)
 	proteger("Notifications", Notifications.monter)
 	proteger("Chargement", Chargement.monter)
 	proteger("Hud", Hud.monter)
@@ -48,16 +42,17 @@ function Interface.demarrer()
 	proteger("EtiquettesMonde", EtiquettesMonde.monter)
 
 	Notifications.afficher()
-	if Etat.courant() then
-		montrerJeu()
-	else
-		Chargement.afficher()
-	end
+	Chargement.afficher()
 	-- Enregistré après les écrans : leurs mises à jour passent avant l'ouverture de l'interface.
 	desabonner = Etat.surEtat(function(_etat, premier)
 		if premier then
 			montrerJeu()
 		end
+	end)
+	-- Les remotes en dernier : tous les écrans écoutent déjà quand le premier état ou le gain arrive.
+	Etat.demarrer(function(raison)
+		warn(`[Interface] serveur injoignable : {raison}`)
+		Chargement.echec(Textes.connexionImpossible)
 	end)
 end
 

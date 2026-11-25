@@ -3,19 +3,22 @@
 -- et calcule seul la vente. Ici, chaque client fait voyager une pièce purement visuelle :
 --   position = Disposition.pointTapis(distanceTapis du générateur + vitesse x (GetServerTimeNow - départ)), puis versMonde.
 -- Les pièces sont recyclées (réserve), déplacées toutes ensemble par UNE boucle (BulkMoveTo) qui ne tourne que s'il y en a,
--- et leur nombre est plafonné : au-delà, les naissances sont simplement ignorées (le serveur crédite quand même).
+-- et leur nombre est plafonné (le serveur crédite quand même ce qui n'est pas animé).
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local Partage = ReplicatedStorage:WaitForChild("Partage")
-local Disposition = require(Partage:WaitForChild("Disposition") :: ModuleScript)
-local Regles = require(Partage:WaitForChild("Regles") :: ModuleScript)
-local Reglages = require(Partage:WaitForChild("Reglages") :: ModuleScript)
-local Remotes = require(Partage:WaitForChild("Remotes") :: ModuleScript)
+ReplicatedStorage:WaitForChild("Partage") -- le serveur peut le répliquer après le démarrage du script
+local Disposition = require(ReplicatedStorage.Partage.Disposition)
+local Regles = require(ReplicatedStorage.Partage.Regles)
+local Reglages = require(ReplicatedStorage.Partage.Reglages)
+local Remotes = require(ReplicatedStorage.Partage.Remotes)
 
-local PLAFOND_PIECES = 200 -- pièces visibles en même temps, tous tapis confondus
+-- Une usine complète a 75 pièces en vol, six en ont 448 : 500 couvre la pleine charge. Au-delà, la parcelle du joueur local
+-- est servie d'abord (on retire une pièce d'une autre parcelle), les autres naissances sont ignorées.
+local PLAFOND_PIECES = 500
 local TAILLE = Vector3.new(0.3, 1.4, 1.4) -- pièce plate : l'axe du cylindre est X
 local ORIENTATION = CFrame.Angles(0, 0, math.pi / 2) -- X vers le haut : la pièce est couchée sur le tapis
 local HAUTEUR_CENTRE = 0.2 -- studs au-dessus du dessus du tapis (demi-épaisseur + jeu)
@@ -117,6 +120,23 @@ local function avancer()
 	end
 end
 
+--- Plafond atteint : libère une pièce d'une autre parcelle pour la parcelle du joueur local. Faux si ce n'est pas elle
+--- (ses pièces ne sont jamais refusées) ou si elle seule remplit tout le plafond.
+local function faireDePlace(parcelle: number): boolean
+	if Players.LocalPlayer:GetAttribute(Disposition.ATTRIBUTS.parcelle) ~= parcelle then
+		return false
+	end
+	for rang, piece in actives do
+		if piece.parcelle ~= parcelle then
+			liberer(piece)
+			actives[rang] = actives[#actives]
+			actives[#actives] = nil
+			return true
+		end
+	end
+	return false
+end
+
 local function naissance(parcelle: unknown, trajet: unknown, depart: unknown)
 	-- Reçu du réseau : on vérifie la forme, un message faux ne doit ni planter ni créer de pièce hors du tapis.
 	if not (nombreFini(parcelle) and nombreFini(depart) and typeof(trajet) == "string") then
@@ -126,7 +146,7 @@ local function naissance(parcelle: unknown, trajet: unknown, depart: unknown)
 	local id = trajet :: string
 	local batiment = Disposition.BATIMENTS[id]
 	local achat = Reglages.PAR_ID[id]
-	if numero % 1 ~= 0 or numero < 1 or numero > Reglages.PARCELLES or #actives >= PLAFOND_PIECES then
+	if numero % 1 ~= 0 or numero < 1 or numero > Reglages.PARCELLES then
 		return
 	end
 	if not (batiment and achat and achat.effet.genre == "generateur") then
@@ -139,6 +159,9 @@ local function naissance(parcelle: unknown, trajet: unknown, depart: unknown)
 	local duree = Regles.dureeTrajet(id)
 	if Workspace:GetServerTimeNow() - (depart :: number) >= duree then
 		return -- déjà vendue (message arrivé en retard)
+	end
+	if #actives >= PLAFOND_PIECES and not faireDePlace(numero) then
+		return
 	end
 	local part = table.remove(reserve) or creerPart()
 	part.Parent = dossier
@@ -206,9 +229,10 @@ function AnimationPieces.demarrer()
 	end
 
 	fil = task.spawn(function()
-		local ok, remote = pcall(Remotes.obtenir, "NaissancePiece")
-		if ok and remote then
-			table.insert(connexions, (remote :: RemoteEvent).OnClientEvent:Connect(naissance))
+		local nom: Remotes.Nom = "NaissancePiece"
+		local ok, remote = pcall(Remotes.obtenir, nom)
+		if ok then
+			table.insert(connexions, remote.OnClientEvent:Connect(naissance))
 		end
 	end)
 end

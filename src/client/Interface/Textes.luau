@@ -20,7 +20,6 @@ return {
 	renaissancePrete = "Renaître",
 	renaissancePasPrete = "Il te reste %d achat(s) à faire avant de renaître.",
 	renaissanceReussie = "Renaissance réussie ! Revenu multiplié par ×%s.",
-	renaissanceRaccourci = "Renaissance",
 
 	-- Renaissance : confirmation
 	confirmationTitre = "Renaître ?",

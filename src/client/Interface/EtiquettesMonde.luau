@@ -7,16 +7,15 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Partage = ReplicatedStorage:WaitForChild("Partage")
-local Disposition = require(Partage:WaitForChild("Disposition") :: ModuleScript)
-local Nombres = require(Partage:WaitForChild("Nombres") :: ModuleScript)
-local Reglages = require(Partage:WaitForChild("Reglages") :: ModuleScript)
+ReplicatedStorage:WaitForChild("Partage") -- le serveur peut le répliquer après le démarrage du script
+local Disposition = require(ReplicatedStorage.Partage.Disposition)
+local Nombres = require(ReplicatedStorage.Partage.Nombres)
+local Reglages = require(ReplicatedStorage.Partage.Reglages)
 local Etat = require(script.Parent.Etat)
 local Style = require(script.Parent.Style)
 local Textes = require(script.Parent.Textes)
 
 local DISTANCE_MAX = 70 -- studs : au-delà, l'étiquette d'un bouton disparaît
-local DELAI_ENSEIGNE = 15 -- s d'attente de l'enseigne d'une parcelle (la carte arrive du serveur)
 
 type EtiquetteBouton = {
 	bouton: BasePart,
@@ -31,8 +30,8 @@ type EtiquetteEnseigne = {
 	surface: SurfaceGui?,
 	nom: TextLabel?,
 	numero: TextLabel?,
-	connexion: RBXScriptConnection?,
-	fil: thread?,
+	connexion: RBXScriptConnection?, -- changement du nom du propriétaire
+	arrivee: RBXScriptConnection?, -- arrivée tardive de l'enseigne
 }
 
 local EtiquettesMonde = {}
@@ -150,54 +149,68 @@ local function rafraichirEnseigne(parcelle: Instance, etiquette: EtiquetteEnseig
 	end
 end
 
+--- Pose le SurfaceGui sur l'enseigne (la remplace si l'enseigne est une nouvelle instance).
+local function poserEnseigne(parcelle: Instance, etiquette: EtiquetteEnseigne, enseigne: BasePart)
+	if etiquette.surface then
+		etiquette.surface:Destroy()
+	end
+	-- Face avant d'un Part = son -Z local, c'est-à-dire le côté tourné vers la place (voir Disposition).
+	local surface = Instance.new("SurfaceGui")
+	surface.Name = "Proprietaire"
+	surface.Face = Enum.NormalId.Front
+	surface.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	surface.PixelsPerStud = 40
+	surface.LightInfluence = 0
+	surface.ResetOnSpawn = false
+	local fond = Instance.new("Frame")
+	fond.Name = "Fond"
+	fond.BackgroundColor3 = Style.COULEURS.fond
+	fond.BackgroundTransparency = 0.2
+	fond.BorderSizePixel = 0
+	fond.Size = UDim2.fromScale(1, 1)
+	local marge = Instance.new("UIPadding")
+	marge.PaddingLeft = UDim.new(0.06, 0)
+	marge.PaddingRight = UDim.new(0.06, 0)
+	marge.PaddingTop = UDim.new(0.1, 0)
+	marge.PaddingBottom = UDim.new(0.1, 0)
+	marge.Parent = fond
+	local nom = Style.texte(fond, "Nom", "", { gras = true, tailleMin = 1, tailleMax = 400 })
+	nom.Size = UDim2.fromScale(1, 0.62)
+	local numero =
+		Style.texte(fond, "Numero", "", { couleur = Style.COULEURS.texteDiscret, tailleMin = 1, tailleMax = 400 })
+	numero.Position = UDim2.fromScale(0, 0.66)
+	numero.Size = UDim2.fromScale(1, 0.34)
+	fond.Parent = surface
+	surface.Adornee = enseigne
+	surface.Parent = enseigne
+	etiquette.surface, etiquette.nom, etiquette.numero = surface, nom, numero
+	if not etiquette.connexion then
+		etiquette.connexion = parcelle
+			:GetAttributeChangedSignal(Disposition.ATTRIBUTS.proprietaireNom)
+			:Connect(function()
+				rafraichirEnseigne(parcelle, etiquette)
+			end)
+	end
+	rafraichirEnseigne(parcelle, etiquette)
+end
+
 local function ajouterParcelle(parcelle: Instance)
 	if enseignes[parcelle] then
 		return
 	end
 	local etiquette: EtiquetteEnseigne = {}
 	enseignes[parcelle] = etiquette
-	-- L'enseigne arrive avec la carte, peut-être après le tag : on l'attend sans bloquer le reste.
-	etiquette.fil = task.spawn(function()
-		local enseigne = parcelle:WaitForChild(Disposition.NOMS.enseigne, DELAI_ENSEIGNE)
-		if enseignes[parcelle] ~= etiquette or not (enseigne and enseigne:IsA("BasePart")) then
-			return
+	local nomEnseigne = Disposition.NOMS.enseigne
+	local deja = parcelle:FindFirstChild(nomEnseigne)
+	if deja and deja:IsA("BasePart") then
+		poserEnseigne(parcelle, etiquette, deja)
+	end
+	-- L'enseigne vient avec la carte, peut-être après le tag de la parcelle (ou remplacée plus tard) : on la reprend
+	-- dès qu'elle arrive, sans délai d'attente ni abandon.
+	etiquette.arrivee = parcelle.ChildAdded:Connect(function(enfant: Instance)
+		if enfant.Name == nomEnseigne and enfant:IsA("BasePart") then
+			poserEnseigne(parcelle, etiquette, enfant)
 		end
-		-- Face avant d'un Part = son -Z local, c'est-à-dire le côté tourné vers la place (voir Disposition).
-		local surface = Instance.new("SurfaceGui")
-		surface.Name = "Proprietaire"
-		surface.Face = Enum.NormalId.Front
-		surface.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-		surface.PixelsPerStud = 40
-		surface.LightInfluence = 0
-		surface.ResetOnSpawn = false
-		local fond = Instance.new("Frame")
-		fond.Name = "Fond"
-		fond.BackgroundColor3 = Style.COULEURS.fond
-		fond.BackgroundTransparency = 0.2
-		fond.BorderSizePixel = 0
-		fond.Size = UDim2.fromScale(1, 1)
-		local marge = Instance.new("UIPadding")
-		marge.PaddingLeft = UDim.new(0.06, 0)
-		marge.PaddingRight = UDim.new(0.06, 0)
-		marge.PaddingTop = UDim.new(0.1, 0)
-		marge.PaddingBottom = UDim.new(0.1, 0)
-		marge.Parent = fond
-		local nom = Style.texte(fond, "Nom", "", { gras = true, tailleMin = 1, tailleMax = 400 })
-		nom.Size = UDim2.fromScale(1, 0.62)
-		local numero =
-			Style.texte(fond, "Numero", "", { couleur = Style.COULEURS.texteDiscret, tailleMin = 1, tailleMax = 400 })
-		numero.Position = UDim2.fromScale(0, 0.66)
-		numero.Size = UDim2.fromScale(1, 0.34)
-		fond.Parent = surface
-		surface.Adornee = enseigne
-		surface.Parent = enseigne
-		etiquette.surface, etiquette.nom, etiquette.numero = surface, nom, numero
-		etiquette.connexion = parcelle
-			:GetAttributeChangedSignal(Disposition.ATTRIBUTS.proprietaireNom)
-			:Connect(function()
-				rafraichirEnseigne(parcelle, etiquette)
-			end)
-		rafraichirEnseigne(parcelle, etiquette)
 	end)
 end
 
@@ -207,8 +220,8 @@ local function retirerParcelle(parcelle: Instance)
 		return
 	end
 	enseignes[parcelle] = nil
-	if etiquette.fil and coroutine.status(etiquette.fil) == "suspended" then
-		task.cancel(etiquette.fil)
+	if etiquette.arrivee then
+		etiquette.arrivee:Disconnect()
 	end
 	if etiquette.connexion then
 		etiquette.connexion:Disconnect()
