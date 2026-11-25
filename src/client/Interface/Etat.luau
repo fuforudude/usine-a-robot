@@ -5,7 +5,6 @@
 -- particulier la fin de l'écran de chargement.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-ReplicatedStorage:WaitForChild("Partage") -- le serveur peut le répliquer après le démarrage du script
 local Livraison = require(ReplicatedStorage.Partage.Livraison)
 local Remotes = require(ReplicatedStorage.Partage.Remotes)
 local Style = require(script.Parent.Style)

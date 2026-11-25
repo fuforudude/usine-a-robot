@@ -10,7 +10,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-ReplicatedStorage:WaitForChild("Partage") -- le serveur peut le répliquer après le démarrage du script
 local Disposition = require(ReplicatedStorage.Partage.Disposition)
 local Regles = require(ReplicatedStorage.Partage.Regles)
 local Reglages = require(ReplicatedStorage.Partage.Reglages)

@@ -36,6 +36,7 @@ function Chaine.avancer(
 		local effet = achat.effet
 		if effet.genre == "generateur" and achats[achat.id] then
 			local prochaine = chaine.prochaines[achat.id] or maintenant + effet.periode
+			chaine.prochaines[achat.id] = prochaine
 			while prochaine <= maintenant do
 				table.insert(naissances, { trajet = achat.id, depart = prochaine })
 				table.insert(chaine.pieces, {
@@ -43,8 +44,8 @@ function Chaine.avancer(
 					vente = prochaine + Regles.dureeTrajet(achat.id),
 				})
 				prochaine += effet.periode
+				chaine.prochaines[achat.id] = prochaine -- à chaque pièce : une erreur ensuite ne la refait pas naître
 			end
-			chaine.prochaines[achat.id] = prochaine
 		end
 	end
 

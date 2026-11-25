@@ -240,6 +240,40 @@ return function()
 		end)
 	end)
 
+	describe("Sauvegarde d'avant les nouveaux prérequis des décors", function()
+		local avant = sauvegarde("achats", {
+			presse_boulons = true,
+			presse_engrenages = true,
+			portail = true, -- sans polissage, demandé depuis
+			mur_gauche = true, -- sans peinture ni atelier_moteurs, demandés depuis
+		})
+
+		essai("garde ses décors, et peut tout finir jusqu'à renaître", function(b)
+			local joueur = arrive(b)
+			expect(joueur.renvoi).never.to.be.ok()
+			for _, id in { "portail", "mur_gauche" } do
+				expect(profil(b, joueur).achats[id]).to.equal(true)
+				expect(b.batiments[1][id].Parent).to.be.ok()
+				expect(b.boutons[1][id].Parent).never.to.be.ok()
+			end
+			expect(b.boutons[1].polissage.Parent).to.be.ok()
+			expect(b.boutons[1].mur_droit.Parent).never.to.be.ok()
+			-- Tout ce qui reste s'achète bouton par bouton, dans l'ordre où ils se montrent.
+			local racine = b.apparaitre(joueur, Vector3.new(0, 3, 0))
+			profil(b, joueur).argent = 1e9
+			for _, achat in Reglages.ACHATS do
+				if not profil(b, joueur).achats[achat.id] then
+					expect(b.boutons[1][achat.id].Parent).to.be.ok()
+					b.toucher(racine, b.boutons[1][achat.id])
+					b.avancer(0)
+					expect(profil(b, joueur).achats[achat.id]).to.equal(true)
+				end
+			end
+			b.demanderRenaissance(joueur)
+			expect(profil(b, joueur).renaissances).to.equal(3)
+		end, { base = { Joueur_1 = avant } })
+	end)
+
 	describe("Gain d'absence", function()
 		essai("est versé une seule fois, et annoncé après l'état", function(b)
 			b.base.Joueur_1.Data.dernierDepart = b.maintenant() - 3600
@@ -369,6 +403,23 @@ return function()
 			expect(profil(b, voisin).achats.presse_engrenages).never.to.be.ok()
 		end)
 
+		essai("parcelle réattribuée pendant l'attente : ni le suivant ni l'ancien n'achète", function(b)
+			local ancien = attendre(b)
+			b.partir(ancien)
+			b.avancer(1)
+			local suivant = arrive(b, 2)
+			expect(suivant.attributs.Parcelle).to.equal(1)
+			local retour = arrive(b, 1)
+			expect(retour.attributs.Parcelle).to.equal(2)
+			local racine = b.apparaitre(retour, Vector3.new(0, 3, 0))
+			racine.Position = b.boutons[1].presse_engrenages.Position + Vector3.new(0, 3, 0) -- son ancien bouton
+			b.avancer(60)
+			for _, joueur in { suivant, retour } do
+				expect(profil(b, joueur).argent > PRIX).to.equal(true)
+				expect(profil(b, joueur).achats.presse_engrenages).never.to.be.ok()
+			end
+		end)
+
 		essai("une renaissance oublie le bouton où le joueur attendait", function(b)
 			local joueur, racine = attendre(b)
 			toutAcheter(b, joueur)
@@ -404,15 +455,16 @@ return function()
 		end)
 
 		essai("une erreur chez un joueur n'arrête pas les autres, et n'est signalée qu'une fois", function(b)
-			local joueur, voisin = arrive(b), arrive(b, 2)
+			local joueur, voisin = b.rejoindre(1), b.rejoindre(2) -- au même instant
+			b.avancer(0.3)
 			local achats = profil(b, joueur).achats
 			profil(b, joueur).achats = nil
 			b.avancer(20)
 			expect(profil(b, voisin).argent > 0).to.equal(true)
 			expect(#b.avertissements).to.equal(1)
 			profil(b, joueur).achats = achats
-			b.avancer(60) -- la production reprend d'elle-même
-			expect(profil(b, joueur).argent > 0).to.equal(true)
+			b.avancer(60) -- la production reprend d'elle-même et rattrape : ni perte, ni double paiement
+			expect(profil(b, joueur).argent).to.equal(profil(b, voisin).argent)
 			expect(#b.avertissements).to.equal(1)
 		end)
 	end)

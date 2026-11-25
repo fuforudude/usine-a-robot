@@ -8,7 +8,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
-ReplicatedStorage:WaitForChild("Partage") -- le serveur peut le répliquer après le démarrage du script
 local Nombres = require(ReplicatedStorage.Partage.Nombres)
 local Regles = require(ReplicatedStorage.Partage.Regles)
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
