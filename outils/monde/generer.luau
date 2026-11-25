@@ -13,6 +13,12 @@ local manifeste = serde.decode("json", fs.readFile("outils/monde/monde.json"))
 local demande = process.args[1]
 local faits = 0
 
+-- Le plan et le catalogue du jeu, donnés à chaque construction : les positions n'y sont jamais recopiées.
+local function donnees(nom)
+	return luau.load(fs.readFile(`src/partage/{nom}.luau`), { debugName = nom })()
+end
+local Disposition, Reglages = donnees("Disposition"), donnees("Reglages")
+
 for nom, entree in manifeste do
 	if demande and nom ~= demande then
 		continue
@@ -22,7 +28,7 @@ for nom, entree in manifeste do
 		continue
 	end
 	local construire = luau.load(fs.readFile(entree.generateur), { debugName = entree.generateur })()
-	local modele = construire(roblox)
+	local modele = construire(roblox, Disposition, Reglages)
 	fs.writeFile(entree.sortie, roblox.serializeModel({ modele }))
 	print(`{nom} : {entree.sortie} écrit`)
 	faits += 1
