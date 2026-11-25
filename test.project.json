@@ -8,6 +8,7 @@
     },
     "ServerScriptService": {
       "Serveur": { "$path": "src/serveur" },
+      "ServerPackages": { "$path": "ServerPackages" },
       "Tests": { "$path": "tests" }
     },
     "StarterPlayer": {

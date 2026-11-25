@@ -1,4 +1,4 @@
--- Lance les specs de tests/partage dans Lune, sans Roblox : un mini TestEZ (describe / it / expect)
+-- Lance les specs de tests/partage et tests/serveur (règles pures) dans Lune, sans Roblox : un mini TestEZ (describe / it / expect)
 -- et un faux `game` fournissent ce que les specs attendent.
 -- Usage (depuis la racine) : lune run outils/tests/lancer-specs.luau
 -- Code de sortie : 0 si tout passe, 1 au moindre échec ou si aucun test n'a tourné.
@@ -21,13 +21,16 @@ local function charger(chemin: string)
 	return cache[chemin]
 end
 
--- Faux ReplicatedStorage.Partage : chaque module est représenté par son chemin dans src/partage/,
--- que le `require` ci-dessus sait charger.
-local partage = setmetatable({}, {
-	__index = function(_, nom)
-		return "src/partage/" .. nom .. ".luau"
-	end,
-})
+-- Faux ReplicatedStorage.Partage et ServerScriptService.Serveur : chaque module est représenté par son chemin dans
+-- src/, que le `require` ci-dessus sait charger.
+local function dossier(chemin: string)
+	return setmetatable({}, {
+		__index = function(_, nom)
+			return chemin .. nom .. ".luau"
+		end,
+	})
+end
+local partage, serveur = dossier("src/partage/"), dossier("src/serveur/")
 local faux = {
 	GetService = function(_, nom)
 		if nom == "RunService" then
@@ -41,6 +44,9 @@ local faux = {
 					return false
 				end,
 			}
+		end
+		if nom == "ServerScriptService" then
+			return { Serveur = serveur }
 		end
 		assert(nom == "ReplicatedStorage", nom)
 		return { Partage = partage }
@@ -92,15 +98,17 @@ end
 
 -- Chaque spec est chargée avec son propre environnement, puis exécutée.
 local fichiers = {}
-for _, fichier in fs.readDir("tests/partage") do
-	if string.match(fichier, "%.spec%.luau$") then
-		table.insert(fichiers, fichier)
+for _, domaine in { "partage", "serveur" } do
+	for _, fichier in fs.readDir("tests/" .. domaine) do
+		if string.match(fichier, "%.spec%.luau$") then
+			table.insert(fichiers, domaine .. "/" .. fichier)
+		end
 	end
 end
 table.sort(fichiers)
 
 for _, fichier in fichiers do
-	local chemin = "tests/partage/" .. fichier
+	local chemin = "tests/" .. fichier
 	local env = setmetatable({
 		game = faux,
 		require = charger,

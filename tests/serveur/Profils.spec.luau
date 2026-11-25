@@ -1,0 +1,219 @@
+-- Profil sauvegardé : lecture défensive, migration, gain d'absence versé une fois, achat débité une fois.
+return function()
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local ServerScriptService = game:GetService("ServerScriptService")
+	local Reglages = require(ReplicatedStorage.Partage.Reglages)
+	local Regles = require(ReplicatedStorage.Partage.Regles)
+	local Profils = require(ServerScriptService.Serveur.Profils)
+
+	local JOUEUR, AUTRE = 11, 22
+
+	local function copie(t)
+		local c = {}
+		for cle, valeur in t do
+			c[cle] = if typeof(valeur) == "table" then copie(valeur) else valeur
+		end
+		return c
+	end
+
+	-- Une sauvegarde valable, avec un champ remplacé.
+	local function sauvegarde(champ, valeur)
+		local s = {
+			version = 1,
+			argent = 12.5,
+			achats = { presse_boulons = true, presse_engrenages = true },
+			renaissances = 2,
+			dernierDepart = 5000,
+			revenu = 6,
+		}
+		if champ then
+			s[champ] = valeur
+		end
+		return s
+	end
+
+	local function refus(brut)
+		local profil, raison = Profils.lire(brut)
+		expect(profil).never.to.be.ok()
+		return raison
+	end
+
+	describe("Lecture", function()
+		it("retrouve argent, achats, renaissances, départ et revenu", function()
+			local profil = Profils.lire(sauvegarde())
+			expect(profil.argent).to.equal(12.5)
+			expect(profil.achats.presse_engrenages).to.equal(true)
+			expect(profil.renaissances).to.equal(2)
+			expect(profil.dernierDepart).to.equal(5000)
+			expect(profil.revenu).to.equal(6)
+			expect(profil.version).to.equal(Reglages.DONNEES.version)
+		end)
+
+		it("accepte le profil d'un nouveau joueur", function()
+			expect((Profils.lire(Regles.profilNeuf()))).to.be.ok()
+		end)
+
+		it("ne modifie jamais la sauvegarde lue", function()
+			local brut = sauvegarde("achats", { presse_engrenages = true })
+			Profils.lire(brut)
+			expect(brut.achats.presse_boulons).never.to.be.ok()
+		end)
+
+		it("refuse, au lieu de repartir de zéro, une sauvegarde illisible", function()
+			for _, brut in { 12, "texte", {} } do
+				expect(refus(brut)).to.equal("illisible")
+			end
+			expect(refus(nil)).to.equal("illisible")
+			for _, champ in { "argent", "achats", "renaissances", "version" } do
+				local brut = sauvegarde()
+				brut[champ] = nil
+				expect(refus(brut)).to.equal("illisible")
+				expect(refus(sauvegarde(champ, "abc"))).to.equal("illisible")
+			end
+			for _, champ in { "argent", "renaissances", "version" } do
+				for _, valeur in { -1, 0 / 0, math.huge, -math.huge } do
+					expect(refus(sauvegarde(champ, valeur))).to.equal("illisible")
+				end
+			end
+			expect(refus(sauvegarde("version", 0))).to.equal("illisible")
+			expect(refus(sauvegarde("version", 0.5))).to.equal("illisible")
+		end)
+
+		it("refuse une sauvegarde d'une version plus récente du jeu", function()
+			expect(refus(sauvegarde("version", Reglages.DONNEES.version + 1))).to.equal("plus_recent")
+		end)
+
+		it("corrige départ et revenu invalides, sans gain inventé", function()
+			for _, valeur in { "abc", -5, 0 / 0, math.huge } do
+				expect(Profils.lire(sauvegarde("dernierDepart", valeur)).dernierDepart).to.equal(0)
+				local revenu = Profils.lire(sauvegarde("revenu", valeur)).revenu
+				expect(revenu).to.equal(Regles.revenuParSeconde(sauvegarde().achats, 2))
+			end
+		end)
+
+		it("rend toujours l'achat offert, et ne garde que des achats vrais", function()
+			local profil = Profils.lire(sauvegarde("achats", { presse_engrenages = true, portail = "oui", [3] = true }))
+			expect(profil.achats.presse_boulons).to.equal(true)
+			expect(profil.achats.presse_engrenages).to.equal(true)
+			expect(profil.achats.portail).never.to.be.ok()
+			expect(profil.achats[3]).never.to.be.ok()
+		end)
+
+		it("garde un achat retiré du catalogue (il peut y revenir)", function()
+			expect(Profils.lire(sauvegarde("achats", { disparu = true })).achats.disparu).to.equal(true)
+		end)
+	end)
+
+	describe("Migration", function()
+		local migrations = {
+			[1] = function(t)
+				t.pieces = t.argent
+				return t
+			end,
+			[2] = function(t)
+				t.pieces += 1
+				return t
+			end,
+		}
+
+		it("enchaîne les versions dans l'ordre", function()
+			expect(Profils.migrer({ version = 1, argent = 5 }, 3, migrations).pieces).to.equal(6)
+		end)
+
+		it("refuse s'il manque une étape", function()
+			expect(Profils.migrer({ version = 1, argent = 5 }, 4, migrations)).never.to.be.ok()
+		end)
+	end)
+
+	describe("Gain d'absence", function()
+		it("est crédité à l'arrivée : 36 000 pour 10/s et 6 h", function()
+			local profil = Profils.lire(sauvegarde("revenu", 10))
+			local gain, duree = Profils.arriver(profil, 5000 + 6 * 3600)
+			expect(gain).to.equal(36000)
+			expect(duree).to.equal(6 * 3600) -- durée réelle, avant plafond
+			expect(profil.argent).to.equal(12.5 + 36000)
+		end)
+
+		it("n'est versé qu'une fois, même si le joueur revient tout de suite", function()
+			local profil = Profils.lire(sauvegarde())
+			Profils.arriver(profil, 10000)
+			expect((Profils.arriver(profil, 10000))).to.equal(0)
+			Profils.dater(profil, 10050)
+			local argent = profil.argent
+			expect((Profils.arriver(profil, 10050))).to.equal(0)
+			expect(profil.argent).to.equal(argent)
+		end)
+
+		it("n'est pas repayé après un crash : la sauvegarde périodique est déjà datée", function()
+			local profil = Profils.lire(sauvegarde())
+			Profils.arriver(profil, 10000)
+			Profils.dater(profil, 10300) -- sauvegarde périodique, puis crash sans départ
+			local relu = Profils.lire(copie(profil))
+			local _, duree = Profils.arriver(relu, 10400)
+			expect(duree).to.equal(100)
+		end)
+
+		it("est rejoué à l'identique si le serveur tombe avant toute sauvegarde", function()
+			local brut = sauvegarde()
+			local premier = Profils.arriver(Profils.lire(copie(brut)), 10000)
+			local second = Profils.arriver(Profils.lire(copie(brut)), 10000)
+			expect(premier > 0).to.equal(true)
+			expect(second).to.equal(premier)
+		end)
+
+		it("vaut 0 au premier passage, ou si l'horloge recule", function()
+			local gain, duree = Profils.arriver(Regles.profilNeuf(), 10000)
+			expect(gain).to.equal(0)
+			expect(duree).to.equal(0)
+			gain, duree = Profils.arriver(Profils.lire(sauvegarde()), 4000)
+			expect(gain).to.equal(0)
+			expect(duree).to.equal(0)
+		end)
+
+		it("se calcule au départ avec le revenu du moment", function()
+			local profil = Regles.profilNeuf()
+			profil.achats.presse_engrenages = true
+			Profils.dater(profil, 777)
+			expect(profil.dernierDepart).to.equal(777)
+			expect(profil.revenu).to.equal(3)
+		end)
+	end)
+
+	describe("Achat", function()
+		local PRIX = Reglages.PAR_ID.presse_engrenages.prix
+
+		local function riche(argent)
+			local profil = Regles.profilNeuf()
+			profil.argent = argent
+			return profil
+		end
+
+		it("débite le prix exact et marque l'achat", function()
+			local profil = riche(PRIX + 3)
+			expect(Profils.acheter(profil, "presse_engrenages", JOUEUR, JOUEUR)).never.to.be.ok()
+			expect(profil.argent).to.equal(3)
+			expect(profil.achats.presse_engrenages).to.equal(true)
+		end)
+
+		it("ne débite qu'une fois pour deux contacts simultanés", function()
+			local profil = riche(PRIX * 3)
+			Profils.acheter(profil, "presse_engrenages", JOUEUR, JOUEUR)
+			expect(Profils.acheter(profil, "presse_engrenages", JOUEUR, JOUEUR)).to.equal("deja_achete")
+			expect(profil.argent).to.equal(PRIX * 2)
+		end)
+
+		it("ne débite rien à chaque refus", function()
+			local function essai(argent, id, proprietaire, attendu)
+				local profil = riche(argent)
+				expect(Profils.acheter(profil, id, JOUEUR, proprietaire)).to.equal(attendu)
+				expect(profil.argent).to.equal(argent)
+				expect(profil.achats[id]).never.to.be.ok()
+			end
+			essai(PRIX - 1, "presse_engrenages", JOUEUR, "trop_pauvre")
+			essai(1e9, "presse_engrenages", AUTRE, "parcelle_etrangere")
+			essai(1e9, "presse_engrenages", 0, "parcelle_etrangere")
+			essai(1e9, "atelier_cables", JOUEUR, "prerequis_manquant")
+			essai(1e9, "inconnu", JOUEUR, "inconnu")
+		end)
+	end)
+end
