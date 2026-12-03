@@ -13,6 +13,7 @@ return {
 	parSeconde = "%s /s",
 	renaissances = "Renaissances",
 	renaissancesValeur = "%d  ·  ×%s",
+	gain = "+%s",
 
 	-- Renaissance : bouton
 	renaissanceTitre = "Renaissance",
