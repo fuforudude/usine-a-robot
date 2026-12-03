@@ -9,6 +9,9 @@ local UserInputService = game:GetService("UserInputService")
 
 local Nombres = require(ReplicatedStorage.Partage.Nombres)
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
+local BoutonComposant = require(script.Parent.Composants.Bouton)
+local Cadre = require(script.Parent.Composants.Cadre)
+local Icones = require(script.Parent.Composants.Icones)
 local Etat = require(script.Parent.Etat)
 local Style = require(script.Parent.Style)
 local Textes = require(script.Parent.Textes)
@@ -21,7 +24,8 @@ local modale: Style.Modale? = nil
 local echelle: UIScale? = nil
 local texteCorps: TextLabel? = nil
 local texteRegle: TextLabel? = nil
-local bouton: TextButton? = nil
+local bouton: BoutonComposant.Bouton? = nil
+local echelleIcone: UIScale? = nil -- « pop » de la pièce à l'ouverture
 local connexions: { RBXScriptConnection } = {}
 local desabonner: (() -> ())? = nil
 local selectionAvant: GuiObject? = nil
@@ -36,7 +40,7 @@ local function fermer()
 	if modale then
 		Style.montrerModale(modale, false)
 	end
-	if bouton and GuiService.SelectedObject == bouton then
+	if bouton and GuiService.SelectedObject == bouton.racine then
 		GuiService.SelectedObject = selectionAvant
 	end
 	selectionAvant = nil
@@ -62,6 +66,9 @@ local function ouvrir(montant: number, duree: number)
 	Style.montrerModale(modale, true)
 	echelle.Scale = 0.92
 	TweenService:Create(echelle, TweenInfo.new(Style.DUREE_ANIMATION), { Scale = 1 }):Play()
+	if echelleIcone then
+		Style.pop(echelleIcone, 0.25)
+	end
 	ContextActionService:BindActionAtPriority(ACTION_FERMER, function(_nom, etatEntree)
 		if etatEntree == Enum.UserInputState.Begin then
 			fermer()
@@ -70,7 +77,7 @@ local function ouvrir(montant: number, duree: number)
 	end, false, Enum.ContextActionPriority.High.Value + 1, Enum.KeyCode.ButtonB, Enum.KeyCode.Backspace)
 	if string.sub(UserInputService:GetLastInputType().Name, 1, 7) == "Gamepad" then
 		selectionAvant = GuiService.SelectedObject
-		GuiService.SelectedObject = bouton
+		GuiService.SelectedObject = bouton.racine
 	end
 end
 
@@ -80,11 +87,15 @@ function GainsHorsLigne.monter()
 		return
 	end
 	local neuve = Style.creerModale("GainsHorsLigne", 50)
-	local panneau = Style.panneau(neuve.cadre, "Panneau")
+	local cadre = Cadre.panneau(neuve.cadre, "Panneau", {
+		titre = Textes.horsLigneTitre,
+		couleurBandeau = Style.COULEURS.accent,
+		rivets = true,
+	})
+	local panneau = cadre.racine
 	panneau.AnchorPoint = Vector2.new(0.5, 0.5)
 	panneau.Position = UDim2.fromScale(0.5, 0.5)
-	panneau.Size = UDim2.fromScale(0.7, 0.66)
-	panneau.ZIndex = 11
+	panneau.Size = UDim2.fromScale(0.7, 0.68)
 	local limite = Instance.new("UISizeConstraint")
 	limite.MinSize = Vector2.new(300, 230)
 	limite.MaxSize = Vector2.new(500, 400)
@@ -94,44 +105,59 @@ function GainsHorsLigne.monter()
 	local marge = Instance.new("UIPadding")
 	marge.PaddingLeft = UDim.new(0.05, 0)
 	marge.PaddingRight = UDim.new(0.05, 0)
-	marge.PaddingTop = UDim.new(0.05, 0)
-	marge.PaddingBottom = UDim.new(0.05, 0)
-	marge.Parent = panneau
+	marge.PaddingTop = UDim.new(0.03, 0)
+	marge.PaddingBottom = UDim.new(0.03, 0)
+	marge.Parent = cadre.contenu
 	local colonne = Instance.new("UIListLayout")
 	colonne.FillDirection = Enum.FillDirection.Vertical
 	colonne.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	colonne.SortOrder = Enum.SortOrder.LayoutOrder
 	colonne.Padding = UDim.new(0.02, 0)
-	colonne.Parent = panneau
+	colonne.Parent = cadre.contenu
 
-	local titre = Style.texte(panneau, "Titre", Textes.horsLigneTitre, { gras = true, tailleMax = 32 })
-	titre.LayoutOrder = 1
-	titre.Size = UDim2.fromScale(1, 0.16)
-	titre.ZIndex = 12
-	local corps = Style.texte(panneau, "Corps", "", { gras = true, couleur = Style.COULEURS.argent, tailleMax = 26 })
+	-- La pièce grossit un instant à l'ouverture (voir ouvrir) : l'argent vient d'être versé.
+	local lignePiece = Instance.new("Frame")
+	lignePiece.Name = "Piece"
+	lignePiece.BackgroundTransparency = 1
+	lignePiece.LayoutOrder = 1
+	lignePiece.Size = UDim2.fromScale(1, 0.22)
+	local piece = Icones.piece(lignePiece, "Icone")
+	piece.AnchorPoint = Vector2.new(0.5, 0.5)
+	piece.Position = UDim2.fromScale(0.5, 0.5)
+	piece.Size = UDim2.fromScale(0, 1)
+	local echellePiece = Instance.new("UIScale")
+	echellePiece.Parent = piece
+	lignePiece.Parent = cadre.contenu
+	local corps = Style.texte(
+		cadre.contenu,
+		"Corps",
+		"",
+		{ titre = true, contour = 2, couleur = Style.COULEURS.argent, tailleMax = 26 }
+	)
 	corps.LayoutOrder = 2
-	corps.Size = UDim2.fromScale(1, 0.3)
-	corps.ZIndex = 12
-	local regle = Style.texte(panneau, "Regle", "", { couleur = Style.COULEURS.texteDiscret, tailleMax = 18 })
+	corps.Size = UDim2.fromScale(1, 0.26)
+	local regle = Style.texte(cadre.contenu, "Regle", "", { couleur = Style.COULEURS.texteDiscret, tailleMax = 18 })
 	regle.LayoutOrder = 3
-	regle.Size = UDim2.fromScale(1, 0.27)
-	regle.ZIndex = 12
-	local fermerBouton =
-		Style.bouton(panneau, "Fermer", Textes.horsLigneFermer, Style.COULEURS.accent, Vector2.new(140, 48))
-	fermerBouton.LayoutOrder = 4
-	fermerBouton.Size = UDim2.fromScale(0.6, 0.2)
-	fermerBouton.ZIndex = 12
-	local texteBouton = fermerBouton:FindFirstChild("Texte") :: TextLabel
-	texteBouton.ZIndex = 13
+	regle.Size = UDim2.fromScale(1, 0.2)
+	local fermerBouton = BoutonComposant.creer(
+		cadre.contenu,
+		"Fermer",
+		Textes.horsLigneFermer,
+		Style.COULEURS.accent,
+		Vector2.new(140, 48)
+	)
+	fermerBouton.racine.LayoutOrder = 4
+	fermerBouton.racine.Size = UDim2.fromScale(0.6, 0.24)
 	-- Seul bouton de la fenêtre : la sélection à la manette y reste (elle ne sort pas vers les éléments sous le voile).
-	fermerBouton.NextSelectionUp = fermerBouton
-	fermerBouton.NextSelectionDown = fermerBouton
-	fermerBouton.NextSelectionLeft = fermerBouton
-	fermerBouton.NextSelectionRight = fermerBouton
+	fermerBouton.racine.NextSelectionUp = fermerBouton.racine
+	fermerBouton.racine.NextSelectionDown = fermerBouton.racine
+	fermerBouton.racine.NextSelectionLeft = fermerBouton.racine
+	fermerBouton.racine.NextSelectionRight = fermerBouton.racine
 
-	table.insert(connexions, fermerBouton.Activated:Connect(fermer))
+	table.insert(connexions, fermerBouton.racine.Activated:Connect(fermer))
 	Style.parenterModale(neuve)
-	modale, echelle, texteCorps, texteRegle, bouton = neuve, taille, corps, regle, fermerBouton
+	modale, echelle, texteCorps, texteRegle, bouton, echelleIcone =
+		neuve, taille, corps, regle, fermerBouton, echellePiece
 	desabonner = Etat.surGain(ouvrir)
 end
 
@@ -162,7 +188,7 @@ function GainsHorsLigne.detruire()
 	if modale then
 		Style.detruireModale(modale)
 	end
-	modale, echelle, texteCorps, texteRegle, bouton = nil, nil, nil, nil, nil
+	modale, echelle, texteCorps, texteRegle, bouton, echelleIcone = nil, nil, nil, nil, nil, nil
 	ouvert = false
 end
 

@@ -11,6 +11,7 @@ local Disposition = require(ReplicatedStorage.Partage.Disposition)
 local MiseEnPage = require(ReplicatedStorage.Partage.MiseEnPage)
 local Nombres = require(ReplicatedStorage.Partage.Nombres)
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
+local Icones = require(script.Parent.Composants.Icones)
 local Etat = require(script.Parent.Etat)
 local Style = require(script.Parent.Style)
 local Textes = require(script.Parent.Textes)
@@ -94,7 +95,10 @@ local function ajouterBouton(instance: Instance)
 	end
 
 	-- Taille en pixels (Offset) : même lisibilité de près et de loin, sans étiquettes géantes qui se chevauchent.
+	-- Plaque bleu nuit à contour et bandeau de la couleur de famille du bouton (vert générateur, jaune améliorateur,
+	-- cyan décor), comme les boutons du monde.
 	local niveau = niveaux[idBrut :: string] or 0
+	local famille = Style.COULEURS_ACHAT[achat.effet.genre] or Style.COULEURS.info
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "Etiquette"
 	gui.Adornee = instance
@@ -104,34 +108,69 @@ local function ajouterBouton(instance: Instance)
 	local fond = Instance.new("Frame")
 	fond.Name = "Fond"
 	fond.BackgroundColor3 = Style.COULEURS.fond
-	fond.BackgroundTransparency = 0.15
 	fond.BorderSizePixel = 0
+	fond.ClipsDescendants = true -- le bandeau suit l'arrondi de la plaque
 	fond.Size = UDim2.fromScale(1, 1)
 	local coins = Instance.new("UICorner")
-	coins.CornerRadius = UDim.new(0.12, 0)
+	coins.CornerRadius = UDim.new(0.16, 0)
 	coins.Parent = fond
+	Style.degrade(fond)
+	Style.contour(fond, 3, Style.assombrir(famille, 0.55))
+	local bandeau = Instance.new("Frame")
+	bandeau.Name = "Bandeau"
+	bandeau.BackgroundColor3 = famille
+	bandeau.BorderSizePixel = 0
+	bandeau.Size = UDim2.fromScale(1, 0.44)
+	Style.degrade(bandeau, 190)
+	bandeau.Parent = fond
+	local contenu = Instance.new("Frame")
+	contenu.Name = "Contenu"
+	contenu.BackgroundTransparency = 1
+	contenu.Size = UDim2.fromScale(1, 1)
+	contenu.ZIndex = 2
 	local marge = Instance.new("UIPadding")
 	marge.PaddingLeft = UDim.new(0.05, 0)
 	marge.PaddingRight = UDim.new(0.05, 0)
-	marge.PaddingTop = UDim.new(0.06, 0)
-	marge.PaddingBottom = UDim.new(0.06, 0)
-	marge.Parent = fond
+	marge.PaddingTop = UDim.new(0.05, 0)
+	marge.PaddingBottom = UDim.new(0.05, 0)
+	marge.Parent = contenu
 	local colonne = Instance.new("UIListLayout")
 	colonne.SortOrder = Enum.SortOrder.LayoutOrder
-	colonne.Parent = fond
+	colonne.Parent = contenu
 
 	-- Le cadre a une taille fixe en pixels : le texte suit son cadre, borné pour rester lisible.
-	local nom = Style.texte(fond, "Nom", achat.nom, { gras = true, tailleMin = 10, tailleMax = 26 })
+	local nom = Style.texte(contenu, "Nom", achat.nom, { titre = true, contour = 2, tailleMin = 10, tailleMax = 26 })
 	nom.LayoutOrder = 1
 	nom.Size = UDim2.fromScale(1, 0.42)
-	local prix = Style.texte(fond, "Prix", "", { gras = true, tailleMin = 10, tailleMax = 24 })
+	local ligne = Instance.new("Frame")
+	ligne.Name = "LignePrix"
+	ligne.BackgroundTransparency = 1
+	ligne.LayoutOrder = 2
+	ligne.Size = UDim2.fromScale(1, 0.32)
+	local rangee = Instance.new("UIListLayout")
+	rangee.FillDirection = Enum.FillDirection.Horizontal
+	rangee.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	rangee.VerticalAlignment = Enum.VerticalAlignment.Center
+	rangee.SortOrder = Enum.SortOrder.LayoutOrder
+	rangee.Padding = UDim.new(0.03, 0)
+	rangee.Parent = ligne
+	local piece = Icones.piece(ligne, "Piece")
+	piece.LayoutOrder = 1
+	piece.Size = UDim2.fromScale(0, 0.9)
+	local prix = Style.texte(ligne, "Prix", "", { titre = true, contour = 1.5, tailleMin = 10, tailleMax = 24 })
 	prix.LayoutOrder = 2
-	prix.Size = UDim2.fromScale(1, 0.32)
-	local manque =
-		Style.texte(fond, "Manque", "", { couleur = Style.COULEURS.texteDiscret, tailleMin = 10, tailleMax = 18 })
+	prix.Size = UDim2.fromScale(0.78, 1)
+	ligne.Parent = contenu
+	local manque = Style.texte(
+		contenu,
+		"Manque",
+		"",
+		{ gras = true, couleur = Style.COULEURS.texteDiscret, tailleMin = 10, tailleMax = 18 }
+	)
 	manque.LayoutOrder = 3
 	manque.Size = UDim2.fromScale(1, 0.26)
 	manque.Visible = false
+	contenu.Parent = fond
 	fond.Parent = gui
 	gui.Parent = instance
 
@@ -184,22 +223,31 @@ local function poserEnseigne(parcelle: Instance, etiquette: EtiquetteEnseigne, e
 	surface.PixelsPerStud = 40
 	surface.LightInfluence = 0
 	surface.ResetOnSpawn = false
+	-- Plaque bleu nuit ; le contour reprend la couleur de la parcelle (celle de l'enseigne, donnée par la carte).
 	local fond = Instance.new("Frame")
 	fond.Name = "Fond"
 	fond.BackgroundColor3 = Style.COULEURS.fond
-	fond.BackgroundTransparency = 0.2
 	fond.BorderSizePixel = 0
 	fond.Size = UDim2.fromScale(1, 1)
+	local coins = Instance.new("UICorner")
+	coins.CornerRadius = UDim.new(0.14, 0)
+	coins.Parent = fond
+	Style.degrade(fond)
+	Style.contour(fond, 10, Style.eclaircir(enseigne.Color, 0.15))
 	local marge = Instance.new("UIPadding")
 	marge.PaddingLeft = UDim.new(0.06, 0)
 	marge.PaddingRight = UDim.new(0.06, 0)
 	marge.PaddingTop = UDim.new(0.1, 0)
 	marge.PaddingBottom = UDim.new(0.1, 0)
 	marge.Parent = fond
-	local nom = Style.texte(fond, "Nom", "", { gras = true, tailleMin = 1, tailleMax = 400 })
+	local nom = Style.texte(fond, "Nom", "", { titre = true, contour = 5, tailleMin = 1, tailleMax = 400 })
 	nom.Size = UDim2.fromScale(1, 0.62)
-	local numero =
-		Style.texte(fond, "Numero", "", { couleur = Style.COULEURS.texteDiscret, tailleMin = 1, tailleMax = 400 })
+	local numero = Style.texte(
+		fond,
+		"Numero",
+		"",
+		{ gras = true, couleur = Style.COULEURS.texteDiscret, tailleMin = 1, tailleMax = 400 }
+	)
 	numero.Position = UDim2.fromScale(0, 0.66)
 	numero.Size = UDim2.fromScale(1, 0.34)
 	fond.Parent = surface

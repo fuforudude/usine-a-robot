@@ -13,6 +13,9 @@ local MiseEnPage = require(ReplicatedStorage.Partage.MiseEnPage)
 local Regles = require(ReplicatedStorage.Partage.Regles)
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
 local Remotes = require(ReplicatedStorage.Partage.Remotes)
+local BoutonComposant = require(script.Parent.Composants.Bouton)
+local Cadre = require(script.Parent.Composants.Cadre)
+local Icones = require(script.Parent.Composants.Icones)
 local Etat = require(script.Parent.Etat)
 local Notifications = require(script.Parent.Notifications)
 local Style = require(script.Parent.Style)
@@ -24,21 +27,22 @@ local ACTION_FERMER = "UsineRenaissanceFermer"
 local Renaissance = {}
 
 local ecran: ScreenGui? = nil
-local bouton: TextButton? = nil
+local bouton: BoutonComposant.Bouton? = nil
 local titre: TextLabel? = nil
 local progression: TextLabel? = nil
 local remplissage: Frame? = nil
 local modale: Style.Modale? = nil -- confirmation : voile plein écran + fenêtre dans les zones sûres
 local echelleFenetre: UIScale? = nil
 local corps: { TextLabel } = {}
-local boutonAnnuler: TextButton? = nil
-local boutonConfirmer: TextButton? = nil
+local boutonAnnuler: BoutonComposant.Bouton? = nil
+local boutonConfirmer: BoutonComposant.Bouton? = nil
 local demande: RemoteEvent? = nil
 local connexions: { RBXScriptConnection } = {}
 local desabonner: (() -> ())? = nil
 local filRemote: thread? = nil
 local filAttente: thread? = nil
 local derniereRenaissances: number? = nil
+local dernierePrete: boolean? = nil
 local selectionAvant: GuiObject? = nil
 local ouverte = false
 local enAttente = false
@@ -68,7 +72,11 @@ local function fermerConfirmation()
 	if modale then
 		Style.montrerModale(modale, false)
 	end
-	if GuiService.SelectedObject == boutonAnnuler or GuiService.SelectedObject == boutonConfirmer then
+	local selection = GuiService.SelectedObject
+	if
+		(boutonAnnuler and selection == boutonAnnuler.racine)
+		or (boutonConfirmer and selection == boutonConfirmer.racine)
+	then
 		GuiService.SelectedObject = selectionAvant
 	end
 	selectionAvant = nil
@@ -101,7 +109,7 @@ local function ouvrirConfirmation(etat: Etat.EtatJoueur)
 	-- À la manette, la sélection commence sur « Annuler » (le choix sans conséquence). Souris et toucher : pas de cadre.
 	if dernierPeripheriqueEstManette() and boutonAnnuler then
 		selectionAvant = GuiService.SelectedObject
-		GuiService.SelectedObject = boutonAnnuler
+		GuiService.SelectedObject = boutonAnnuler.racine
 	end
 end
 
@@ -146,11 +154,13 @@ local function mettreAJour(etat: Etat.EtatJoueur)
 	local prete = Regles.renaissancePossible(etat.achats)
 	titre.Text = if prete then Textes.renaissancePrete else Textes.renaissanceTitre
 	progression.Text = string.format(Textes.renaissanceProgression, fait, total)
-	-- Prête : bouton vert à texte noir ; sinon fond sombre à texte clair (contraste fort dans les deux cas).
-	local texte = if prete then Color3.new(0, 0, 0) else Style.COULEURS.texte
-	bouton.BackgroundColor3 = if prete then Style.COULEURS.accent else Style.COULEURS.fondClair
-	titre.TextColor3 = texte
-	progression.TextColor3 = texte
+	-- Prête : bouton vert (et un petit « pop » à l'instant où elle le devient) ; sinon bleu-gris (toujours cliquable : il
+	-- dit ce qu'il reste à acheter).
+	if prete and not dernierePrete and dernierePrete ~= nil then
+		BoutonComposant.pulser(bouton)
+	end
+	dernierePrete = prete
+	BoutonComposant.colorer(bouton, if prete then Style.COULEURS.accent else Style.COULEURS.fondClair)
 	TweenService:Create(remplissage, TweenInfo.new(Style.DUREE_ANIMATION), { Size = UDim2.fromScale(fait / total, 1) })
 		:Play()
 
@@ -169,54 +179,52 @@ end
 
 local function creerBouton(parent: Instance)
 	local taille = MiseEnPage.RENAISSANCE -- mêmes valeurs que MiseEnPage.rectRenaissance (zones réservées, testées)
-	local principal = Style.bouton(
+	local principal = BoutonComposant.creer(
 		parent,
 		"Bouton",
 		Textes.renaissanceTitre,
 		Style.COULEURS.fondClair,
 		Vector2.new(taille.minX, taille.minY)
 	)
-	principal.Size = UDim2.fromScale(taille.echelleX, taille.echelleY)
-	local limite = principal:FindFirstChildOfClass("UISizeConstraint")
+	principal.racine.Size = UDim2.fromScale(taille.echelleX, taille.echelleY)
+	local limite = principal.racine:FindFirstChildOfClass("UISizeConstraint")
 	if limite then
 		limite.MaxSize = Vector2.new(taille.maxX, taille.maxY)
 	end
-	local trait = Instance.new("UIStroke")
-	trait.Color = Style.COULEURS.trait
-	trait.Thickness = 1.5
-	trait.ApplyStrokeMode = Enum.ApplyStrokeMode.Border -- le texte du bouton ne doit pas être cerné
-	trait.Parent = principal
 
-	local etiquetteTitre = principal:FindFirstChild("Texte") :: TextLabel
-	etiquetteTitre.Size = UDim2.fromScale(1, 0.42)
-	titre = etiquetteTitre
-	local petit = Style.texte(principal, "Progression", "", { tailleMax = 16 })
-	petit.Position = UDim2.fromScale(0, 0.44)
-	petit.Size = UDim2.fromScale(1, 0.3)
+	principal.texte.Position = UDim2.fromScale(0.5, 0.25)
+	principal.texte.Size = UDim2.fromScale(0.92, 0.38)
+	titre = principal.texte
+	local petit = Style.texte(principal.face, "Progression", "", { gras = true, contour = 1.5, tailleMax = 16 })
+	petit.AnchorPoint = Vector2.new(0.5, 0.5)
+	petit.Position = UDim2.fromScale(0.5, 0.56)
+	petit.Size = UDim2.fromScale(0.92, 0.26)
 	petit.ZIndex = 2
 	progression = petit
 	local piste = Instance.new("Frame")
 	piste.Name = "Piste"
-	piste.BackgroundColor3 = Color3.new(0, 0, 0)
-	piste.BackgroundTransparency = 0.5
+	piste.AnchorPoint = Vector2.new(0.5, 0)
+	piste.BackgroundColor3 = Style.COULEURS.fondSombre
+	piste.BackgroundTransparency = 0.2
 	piste.BorderSizePixel = 0
-	piste.Position = UDim2.fromScale(0, 0.8)
-	piste.Size = UDim2.fromScale(1, 0.16)
+	piste.Position = UDim2.fromScale(0.5, 0.74)
+	piste.Size = UDim2.fromScale(0.86, 0.17)
 	piste.ZIndex = 2
 	local coinsPiste = Instance.new("UICorner")
 	coinsPiste.CornerRadius = UDim.new(1, 0)
 	coinsPiste.Parent = piste
 	local rempli = Instance.new("Frame")
 	rempli.Name = "Remplissage"
-	rempli.BackgroundColor3 = Color3.new(1, 1, 1)
+	rempli.BackgroundColor3 = Style.COULEURS.argent
 	rempli.BorderSizePixel = 0
 	rempli.Size = UDim2.fromScale(0, 1)
 	rempli.ZIndex = 3
 	local coinsRempli = Instance.new("UICorner")
 	coinsRempli.CornerRadius = UDim.new(1, 0)
 	coinsRempli.Parent = rempli
+	Style.degrade(rempli, 190)
 	rempli.Parent = piste
-	piste.Parent = principal
+	piste.Parent = principal.face
 	remplissage = rempli
 	bouton = principal
 end
@@ -233,16 +241,20 @@ local function placerBouton()
 	end
 	dispositionTactile = tactile
 	local place = MiseEnPage.renaissance(tactile)
-	bouton.AnchorPoint = Vector2.new(place.ancreX, place.ancreY)
-	bouton.Position = UDim2.fromScale(place.x, place.y)
+	bouton.racine.AnchorPoint = Vector2.new(place.ancreX, place.ancreY)
+	bouton.racine.Position = UDim2.fromScale(place.x, place.y)
 end
 
 local function creerFenetre(neuve: Style.Modale)
-	local panneau = Style.panneau(neuve.cadre, "Panneau")
+	local cadre = Cadre.panneau(neuve.cadre, "Panneau", {
+		titre = Textes.confirmationTitre,
+		couleurBandeau = Style.COULEURS.orange,
+		rivets = true,
+	})
+	local panneau = cadre.racine
 	panneau.AnchorPoint = Vector2.new(0.5, 0.5)
 	panneau.Position = UDim2.fromScale(0.5, 0.5)
 	panneau.Size = UDim2.fromScale(0.72, 0.72)
-	panneau.ZIndex = 11
 	local limite = Instance.new("UISizeConstraint")
 	limite.MinSize = Vector2.new(300, 240)
 	limite.MaxSize = Vector2.new(520, 440)
@@ -253,73 +265,81 @@ local function creerFenetre(neuve: Style.Modale)
 	local marge = Instance.new("UIPadding")
 	marge.PaddingLeft = UDim.new(0.05, 0)
 	marge.PaddingRight = UDim.new(0.05, 0)
-	marge.PaddingTop = UDim.new(0.05, 0)
-	marge.PaddingBottom = UDim.new(0.05, 0)
-	marge.Parent = panneau
+	marge.PaddingTop = UDim.new(0.04, 0)
+	marge.PaddingBottom = UDim.new(0.04, 0)
+	marge.Parent = cadre.contenu
 	local colonne = Instance.new("UIListLayout")
 	colonne.FillDirection = Enum.FillDirection.Vertical
 	colonne.SortOrder = Enum.SortOrder.LayoutOrder
-	colonne.Padding = UDim.new(0.015, 0)
-	colonne.Parent = panneau
+	colonne.Padding = UDim.new(0.02, 0)
+	colonne.Parent = cadre.contenu
 
-	local entete = Style.texte(panneau, "Titre", Textes.confirmationTitre, { gras = true, tailleMax = 32 })
-	entete.LayoutOrder = 1
-	entete.Size = UDim2.fromScale(1, 0.13)
-	entete.ZIndex = 12
-	local couleurs = { Style.COULEURS.danger, Style.COULEURS.texteDiscret, Style.COULEURS.accent }
+	-- Trois lignes : perdu (rouge, « - »), gardé (violet, « = »), gagné (vert, « + »). Pastille et texte portent la
+	-- même couleur, et le texte dit aussi « Tu perds / gardes / gagnes ».
+	local pastilles = { Style.COULEURS.danger, Style.COULEURS.violet, Style.COULEURS.accent }
+	local symboles = { "-", "=", "+" }
 	for rang = 1, 3 do
-		local ligne = Style.texte(panneau, "Texte" .. rang, "", {
-			couleur = if rang == 2 then Style.COULEURS.texte else couleurs[rang],
+		local ligne = Instance.new("Frame")
+		ligne.Name = "Ligne" .. rang
+		ligne.BackgroundTransparency = 1
+		ligne.LayoutOrder = rang
+		ligne.Size = UDim2.fromScale(1, 0.2)
+		local rangeeLigne = Instance.new("UIListLayout")
+		rangeeLigne.FillDirection = Enum.FillDirection.Horizontal
+		rangeeLigne.VerticalAlignment = Enum.VerticalAlignment.Center
+		rangeeLigne.SortOrder = Enum.SortOrder.LayoutOrder
+		rangeeLigne.Padding = UDim.new(0.03, 0)
+		rangeeLigne.Parent = ligne
+		local pastille = Icones.pastille(ligne, "Pastille", pastilles[rang], symboles[rang])
+		pastille.LayoutOrder = 1
+		pastille.Size = UDim2.fromScale(0, 0.72)
+		local texte = Style.texte(ligne, "Texte", "", {
+			gras = true,
+			couleur = if rang == 2 then Style.COULEURS.texte else Style.eclaircir(pastilles[rang], 0.2),
 			tailleMax = 22,
 			alignement = Enum.TextXAlignment.Left,
 		})
-		ligne.LayoutOrder = 1 + rang
-		ligne.Size = UDim2.fromScale(1, 0.19)
-		ligne.ZIndex = 12
-		corps[rang] = ligne
+		texte.LayoutOrder = 2
+		texte.Size = UDim2.fromScale(0.86, 1)
+		ligne.Parent = cadre.contenu
+		corps[rang] = texte
 	end
 
 	local rangee = Instance.new("Frame")
 	rangee.Name = "Boutons"
 	rangee.BackgroundTransparency = 1
 	rangee.LayoutOrder = 5
-	rangee.Size = UDim2.fromScale(1, 0.2)
-	rangee.ZIndex = 12
+	rangee.Size = UDim2.fromScale(1, 0.22)
 	local cote = Instance.new("UIListLayout")
 	cote.FillDirection = Enum.FillDirection.Horizontal
 	cote.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	cote.SortOrder = Enum.SortOrder.LayoutOrder
 	cote.Padding = UDim.new(0.04, 0)
 	cote.Parent = rangee
-	rangee.Parent = panneau
+	rangee.Parent = cadre.contenu
 
-	local annuler = Style.bouton(rangee, "Annuler", Textes.annuler, Style.COULEURS.fondClair, Vector2.new(110, 48))
-	annuler.LayoutOrder = 1
-	annuler.Size = UDim2.fromScale(0.48, 1)
-	annuler.ZIndex = 12
-	local texteAnnuler = annuler:FindFirstChild("Texte") :: TextLabel
-	texteAnnuler.TextColor3 = Style.COULEURS.texte
-	texteAnnuler.ZIndex = 13
-	local valider = Style.bouton(rangee, "Confirmer", Textes.confirmer, Style.COULEURS.accent, Vector2.new(110, 48))
-	valider.LayoutOrder = 2
-	valider.Size = UDim2.fromScale(0.48, 1)
-	valider.ZIndex = 12
-	local texteValider = valider:FindFirstChild("Texte") :: TextLabel
-	texteValider.ZIndex = 13
+	local annuler =
+		BoutonComposant.creer(rangee, "Annuler", Textes.annuler, Style.COULEURS.fondClair, Vector2.new(110, 48))
+	annuler.racine.LayoutOrder = 1
+	annuler.racine.Size = UDim2.fromScale(0.48, 1)
+	local valider =
+		BoutonComposant.creer(rangee, "Confirmer", Textes.confirmer, Style.COULEURS.accent, Vector2.new(110, 48))
+	valider.racine.LayoutOrder = 2
+	valider.racine.Size = UDim2.fromScale(0.48, 1)
 	-- Navigation à la manette : gauche et droite passent d'un bouton à l'autre, haut et bas restent sur place : la
 	-- sélection ne sort jamais de la fenêtre vers les éléments sous le voile.
-	annuler.NextSelectionRight = valider
-	annuler.NextSelectionLeft = valider
-	annuler.NextSelectionUp = annuler
-	annuler.NextSelectionDown = annuler
-	valider.NextSelectionLeft = annuler
-	valider.NextSelectionRight = annuler
-	valider.NextSelectionUp = valider
-	valider.NextSelectionDown = valider
+	annuler.racine.NextSelectionRight = valider.racine
+	annuler.racine.NextSelectionLeft = valider.racine
+	annuler.racine.NextSelectionUp = annuler.racine
+	annuler.racine.NextSelectionDown = annuler.racine
+	valider.racine.NextSelectionLeft = annuler.racine
+	valider.racine.NextSelectionRight = annuler.racine
+	valider.racine.NextSelectionUp = valider.racine
+	valider.racine.NextSelectionDown = valider.racine
 	boutonAnnuler, boutonConfirmer = annuler, valider
 
-	table.insert(connexions, annuler.Activated:Connect(fermerConfirmation))
-	table.insert(connexions, valider.Activated:Connect(confirmer))
+	table.insert(connexions, annuler.racine.Activated:Connect(fermerConfirmation))
+	table.insert(connexions, valider.racine.Activated:Connect(confirmer))
 end
 
 --- Crée l'écran (une seule fois), caché jusqu'à afficher(). Obtient tout de suite le remote de demande.
@@ -339,7 +359,7 @@ function Renaissance.monter()
 	table.insert(connexions, UserInputService.LastInputTypeChanged:Connect(placerBouton))
 
 	if bouton then
-		table.insert(connexions, bouton.Activated:Connect(demander))
+		table.insert(connexions, bouton.racine.Activated:Connect(demander))
 	end
 	desabonner = Etat.surEtat(function(etat)
 		mettreAJour(etat)
@@ -410,7 +430,7 @@ function Renaissance.detruire()
 	ecran, bouton, titre, progression, remplissage = nil, nil, nil, nil, nil
 	modale, echelleFenetre, boutonAnnuler, boutonConfirmer, demande = nil, nil, nil, nil, nil
 	table.clear(corps)
-	derniereRenaissances, enAttente, ouverte, dispositionTactile = nil, false, false, nil
+	derniereRenaissances, dernierePrete, enAttente, ouverte, dispositionTactile = nil, nil, false, false, nil
 end
 
 return Renaissance

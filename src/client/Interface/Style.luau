@@ -1,6 +1,7 @@
 --!strict
 -- Apparence commune de l'interface : couleurs, police et petites fabriques d'éléments. Changer le style = changer ce fichier.
 local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
 
 export type Genre = "info" | "succes" | "erreur"
 export type Modale = {
@@ -10,6 +11,8 @@ export type Modale = {
 }
 export type OptionsTexte = {
 	gras: boolean?,
+	titre: boolean?, -- police ronde des titres et des chiffres
+	contour: number?, -- épaisseur (px) d'un contour sombre autour des lettres
 	couleur: Color3?,
 	tailleMin: number?,
 	tailleMax: number?,
@@ -18,23 +21,39 @@ export type OptionsTexte = {
 
 local Style = {}
 
--- Contraste fort : texte clair sur fonds sombres. Valeurs par défaut en attendant le choix du Game Director.
+-- Plan visuel : « cartoon coloré, métal peint ». Fonds bleu nuit saturés (contraste fort avec le texte blanc), un jaune
+-- pièce pour l'argent, et les trois couleurs de famille des boutons du monde (vert générateur, jaune améliorateur,
+-- cyan décor) reprises par les étiquettes.
 Style.COULEURS = {
-	fond = Color3.fromRGB(18, 22, 30),
-	fondClair = Color3.fromRGB(34, 41, 56),
-	trait = Color3.fromRGB(120, 132, 156),
-	texte = Color3.fromRGB(245, 247, 250),
-	texteDiscret = Color3.fromRGB(190, 198, 212),
-	argent = Color3.fromRGB(255, 205, 70),
-	accent = Color3.fromRGB(70, 200, 120),
+	fond = Color3.fromRGB(38, 54, 108),
+	fondClair = Color3.fromRGB(86, 104, 160), -- bouton neutre, pas encore actif
+	fondSombre = Color3.fromRGB(14, 20, 46), -- contours, alvéoles, texte sur fond clair
+	trait = Color3.fromRGB(14, 20, 46),
+	texte = Color3.fromRGB(255, 255, 255),
+	texteDiscret = Color3.fromRGB(205, 217, 245),
+	argent = Color3.fromRGB(255, 208, 56),
+	accent = Color3.fromRGB(84, 205, 98),
 	danger = Color3.fromRGB(255, 110, 100),
 	info = Color3.fromRGB(110, 170, 255),
+	violet = Color3.fromRGB(160, 110, 235),
+	orange = Color3.fromRGB(245, 140, 50),
+	inactif = Color3.fromRGB(128, 136, 158), -- bouton désactivé
 }
 
--- Gotham : lisible à petite taille sur mobile. Une seule famille, deux graisses.
-local FAMILLE = "rbxasset://fonts/families/GothamSSm.json"
-Style.POLICE = Font.new(FAMILLE, Enum.FontWeight.Medium)
-Style.POLICE_GRASSE = Font.new(FAMILLE, Enum.FontWeight.Bold)
+-- Même code couleur que les boutons du monde (outils/monde/Parcelles.luau).
+Style.COULEURS_ACHAT = {
+	generateur = Color3.fromRGB(88, 190, 98),
+	ameliorateur = Color3.fromRGB(250, 200, 60),
+	decor = Color3.fromRGB(80, 210, 230),
+} :: { [string]: Color3 }
+
+-- Polices rondes fournies par Roblox : Fredoka One pour les titres et les chiffres, Builder Sans pour le texte courant.
+Style.POLICE = Font.fromEnum(Enum.Font.BuilderSansMedium)
+Style.POLICE_GRASSE = Font.fromEnum(Enum.Font.BuilderSansBold)
+Style.POLICE_TITRE = Font.fromEnum(Enum.Font.FredokaOne)
+
+-- Son de clic des boutons (fichier livré avec Roblox). Chaîne vide : pas de son.
+Style.SON_CLIC = "rbxasset://sounds/switch.mp3"
 
 Style.DUREE_ANIMATION = 0.2 -- s : toute animation d'interface, jamais bloquante
 
@@ -46,6 +65,51 @@ function Style.couleurGenre(genre: Genre): Color3
 		return Style.COULEURS.danger
 	end
 	return Style.COULEURS.info
+end
+
+--- Mélange vers le noir (0 = inchangé, 1 = noir).
+function Style.assombrir(couleur: Color3, part: number): Color3
+	return couleur:Lerp(Color3.new(0, 0, 0), part)
+end
+
+--- Mélange vers le blanc (0 = inchangé, 1 = blanc).
+function Style.eclaircir(couleur: Color3, part: number): Color3
+	return couleur:Lerp(Color3.new(1, 1, 1), part)
+end
+
+--- Petit « pop » : l'échelle monte puis revient (moins de 0,3 s, ne bloque rien).
+function Style.pop(echelle: UIScale, force: number)
+	local montee = TweenService:Create(echelle, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Scale = 1 + force,
+	})
+	montee.Completed:Once(function(etat: Enum.PlaybackState)
+		if etat == Enum.PlaybackState.Completed then
+			TweenService
+				:Create(echelle, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 1 })
+				:Play()
+		end
+	end)
+	montee:Play()
+end
+
+--- Dégradé vertical léger : blanc en haut, un peu plus sombre en bas (multiplie la couleur du fond).
+function Style.degrade(parent: Instance, bas: number?): UIGradient
+	local niveau = bas or 205
+	local degrade = Instance.new("UIGradient")
+	degrade.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(niveau, niveau, niveau + 12))
+	degrade.Rotation = 90
+	degrade.Parent = parent
+	return degrade
+end
+
+--- Contour sombre arrondi, pour les cadres et les boutons.
+function Style.contour(parent: Instance, epaisseur: number, couleur: Color3?): UIStroke
+	local trait = Instance.new("UIStroke")
+	trait.Color = couleur or Style.COULEURS.trait
+	trait.Thickness = epaisseur
+	trait.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	trait.Parent = parent
+	return trait
 end
 
 --- ScreenGui qui garde les zones réservées de Roblox (menu en haut à gauche, encoches) et survit à la mort du personnage.
@@ -67,7 +131,7 @@ function Style.creerModale(nom: string, ordre: number): Modale
 	ecranVoile.ScreenInsets = Enum.ScreenInsets.None
 	local voile = Instance.new("Frame")
 	voile.Name = "Voile"
-	voile.BackgroundColor3 = Color3.new(0, 0, 0)
+	voile.BackgroundColor3 = Color3.fromRGB(6, 10, 28)
 	voile.BackgroundTransparency = 0.45
 	voile.BorderSizePixel = 0
 	voile.Size = UDim2.fromScale(1, 1)
@@ -120,7 +184,10 @@ function Style.texte(parent: Instance, nom: string, texte: string, options: Opti
 	etiquette.Name = nom
 	etiquette.BackgroundTransparency = 1
 	etiquette.Size = UDim2.fromScale(1, 1)
-	etiquette.FontFace = if reglages.gras then Style.POLICE_GRASSE else Style.POLICE
+	etiquette.FontFace = if reglages.titre
+		then Style.POLICE_TITRE
+		elseif reglages.gras then Style.POLICE_GRASSE
+		else Style.POLICE
 	etiquette.Text = texte
 	etiquette.TextColor3 = reglages.couleur or Style.COULEURS.texte
 	etiquette.TextScaled = true
@@ -131,55 +198,15 @@ function Style.texte(parent: Instance, nom: string, texte: string, options: Opti
 	contrainte.MinTextSize = reglages.tailleMin or 12
 	contrainte.MaxTextSize = reglages.tailleMax or 28
 	contrainte.Parent = etiquette
+	if reglages.contour then
+		local trait = Instance.new("UIStroke")
+		trait.Color = Style.COULEURS.fondSombre
+		trait.Thickness = reglages.contour
+		trait.LineJoinMode = Enum.LineJoinMode.Round
+		trait.Parent = etiquette
+	end
 	etiquette.Parent = parent
 	return etiquette
-end
-
---- Panneau sombre aux coins arrondis, avec un liseré.
-function Style.panneau(parent: Instance, nom: string): Frame
-	local cadre = Instance.new("Frame")
-	cadre.Name = nom
-	cadre.BackgroundColor3 = Style.COULEURS.fond
-	cadre.BackgroundTransparency = 0.1
-	cadre.BorderSizePixel = 0
-	local coins = Instance.new("UICorner")
-	coins.CornerRadius = UDim.new(0, 10)
-	coins.Parent = cadre
-	local trait = Instance.new("UIStroke")
-	trait.Color = Style.COULEURS.trait
-	trait.Thickness = 1.5
-	trait.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	trait.Parent = cadre
-	cadre.Parent = parent
-	return cadre
-end
-
---- Bouton d'au moins 44 x 44 pixels, sélectionnable à la manette. La taille (Scale) est à donner par l'appelant.
-function Style.bouton(parent: Instance, nom: string, texte: string, couleur: Color3, tailleMin: Vector2?): TextButton
-	local bouton = Instance.new("TextButton")
-	bouton.Name = nom
-	bouton.AutoButtonColor = true
-	bouton.BackgroundColor3 = couleur
-	bouton.BorderSizePixel = 0
-	bouton.Selectable = true
-	bouton.Text = ""
-	local coins = Instance.new("UICorner")
-	coins.CornerRadius = UDim.new(0, 8)
-	coins.Parent = bouton
-	local minimum = Instance.new("UISizeConstraint")
-	minimum.MinSize = tailleMin or Vector2.new(88, 44)
-	minimum.Parent = bouton
-	local marge = Instance.new("UIPadding")
-	marge.PaddingLeft = UDim.new(0.06, 0)
-	marge.PaddingRight = UDim.new(0.06, 0)
-	marge.PaddingTop = UDim.new(0.14, 0)
-	marge.PaddingBottom = UDim.new(0.14, 0)
-	marge.Parent = bouton
-	local etiquette =
-		Style.texte(bouton, "Texte", texte, { gras = true, couleur = Color3.new(0, 0, 0), tailleMax = 24 })
-	etiquette.ZIndex = 2
-	bouton.Parent = parent
-	return bouton
 end
 
 return Style

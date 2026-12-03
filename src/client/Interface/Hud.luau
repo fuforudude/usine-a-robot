@@ -2,10 +2,13 @@
 -- HUD : argent, revenu par seconde, renaissances et multiplicateur, en haut au centre (sous le menu Roblox, loin des
 -- commandes tactiles du bas). Tout vient de l'EtatJoueur du serveur.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 
 local Nombres = require(ReplicatedStorage.Partage.Nombres)
 local MiseEnPage = require(ReplicatedStorage.Partage.MiseEnPage)
 local Regles = require(ReplicatedStorage.Partage.Regles)
+local Cadre = require(script.Parent.Composants.Cadre)
+local Icones = require(script.Parent.Composants.Icones)
 local Etat = require(script.Parent.Etat)
 local Style = require(script.Parent.Style)
 local Textes = require(script.Parent.Textes)
@@ -16,23 +19,108 @@ local ecran: ScreenGui? = nil
 local valeurArgent: TextLabel? = nil
 local valeurRevenu: TextLabel? = nil
 local valeurRenaissances: TextLabel? = nil
+local echelleArgent: UIScale? = nil -- « pop » du compteur d'argent
+local echelleRenaissances: UIScale? = nil
+local alveoleArgent: Frame? = nil -- porte les « +10 » flottants (zone libre sous le texte)
+local derniereArgent: number? = nil
+local dernieresRenaissances: number? = nil
+local dernierFlottant = 0 -- os.clock() du dernier « +10 » : un seul à la fois à cette cadence
 local desabonner: (() -> ())? = nil
 local connexions: { RBXScriptConnection } = {}
 local connexionCamera: RBXScriptConnection? = nil -- taille de la caméra courante
 
---- Une colonne : petite légende au-dessus d'une grande valeur. Rend l'étiquette de la valeur.
-local function colonne(parent: Instance, nom: string, legende: string, largeur: number, couleur: Color3): TextLabel
-	local cadre = Instance.new("Frame")
-	cadre.Name = nom
-	cadre.BackgroundTransparency = 1
-	cadre.Size = UDim2.fromScale(largeur, 1)
-	local petit = Style.texte(cadre, "Legende", legende, { couleur = Style.COULEURS.texteDiscret, tailleMax = 16 })
+type Colonne = {
+	textes: Frame, -- sans disposition automatique : on peut y poser des éléments libres
+	valeur: TextLabel,
+	echelle: UIScale,
+}
+
+--- Une colonne : alvéole sombre avec une icône, une petite légende au-dessus d'une grande valeur.
+local function colonne(
+	parent: Instance,
+	nom: string,
+	legende: string,
+	largeur: number,
+	couleur: Color3,
+	icone: (Instance) -> Frame
+): Colonne
+	local alveole = Instance.new("Frame")
+	alveole.Name = nom
+	alveole.BackgroundColor3 = Style.COULEURS.fondSombre
+	alveole.BackgroundTransparency = 0.35
+	alveole.BorderSizePixel = 0
+	alveole.Size = UDim2.fromScale(largeur, 1)
+	local coins = Instance.new("UICorner")
+	coins.CornerRadius = UDim.new(0, 10)
+	coins.Parent = alveole
+	Style.contour(alveole, 1.5, Style.assombrir(couleur, 0.35))
+	local marge = Instance.new("UIPadding")
+	marge.PaddingLeft = UDim.new(0.04, 0)
+	marge.PaddingRight = UDim.new(0.03, 0)
+	marge.PaddingTop = UDim.new(0.1, 0)
+	marge.PaddingBottom = UDim.new(0.1, 0)
+	marge.Parent = alveole
+	local ligne = Instance.new("UIListLayout")
+	ligne.FillDirection = Enum.FillDirection.Horizontal
+	ligne.VerticalAlignment = Enum.VerticalAlignment.Center
+	ligne.SortOrder = Enum.SortOrder.LayoutOrder
+	ligne.Padding = UDim.new(0.05, 0)
+	ligne.Parent = alveole
+
+	local pictogramme = icone(alveole)
+	pictogramme.LayoutOrder = 1
+	pictogramme.Size = UDim2.fromScale(0, 0.8)
+	local textes = Instance.new("Frame")
+	textes.Name = "Textes"
+	textes.BackgroundTransparency = 1
+	textes.LayoutOrder = 2
+	textes.Size = UDim2.fromScale(0.62, 1)
+	local petit = Style.texte(textes, "Legende", legende, {
+		gras = true,
+		couleur = Style.COULEURS.texteDiscret,
+		tailleMax = 15,
+		alignement = Enum.TextXAlignment.Left,
+	})
 	petit.Size = UDim2.fromScale(1, 0.3)
-	local grand = Style.texte(cadre, "Valeur", "…", { gras = true, couleur = couleur, tailleMax = 34 })
-	grand.Position = UDim2.fromScale(0, 0.3)
+	local grand = Style.texte(textes, "Valeur", "…", {
+		titre = true,
+		contour = 2,
+		couleur = couleur,
+		tailleMax = 32,
+		alignement = Enum.TextXAlignment.Left,
+	})
+	grand.AnchorPoint = Vector2.new(0, 0.5) -- le « pop » grandit vers la droite, sans bouger le bord gauche
+	grand.Position = UDim2.fromScale(0, 0.65)
 	grand.Size = UDim2.fromScale(1, 0.7)
-	cadre.Parent = parent
-	return grand
+	local echelle = Instance.new("UIScale")
+	echelle.Parent = grand
+	textes.Parent = alveole
+	alveole.Parent = parent
+	return { textes = textes, valeur = grand, echelle = echelle }
+end
+
+--- « +10 » qui descend sous le HUD et s'efface (0,28 s) ; un seul à la fois, pour ne pas noyer l'écran.
+local function flotter(zone: Frame, texte: string, couleur: Color3)
+	local maintenant = os.clock()
+	if maintenant - dernierFlottant < 0.3 then
+		return
+	end
+	dernierFlottant = maintenant
+	local flottant =
+		Style.texte(zone, "Flottant", texte, { titre = true, contour = 2, couleur = couleur, tailleMax = 24 })
+	flottant.AnchorPoint = Vector2.new(0.5, 0)
+	flottant.Position = UDim2.new(0.5, 0, 1, 8)
+	flottant.Size = UDim2.new(1, 0, 0, 24)
+	flottant.ZIndex = 5
+	local info = TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(flottant, info, { Position = UDim2.new(0.5, 0, 1, 24), TextTransparency = 1 }):Play()
+	local trait = flottant:FindFirstChildOfClass("UIStroke")
+	if trait then
+		TweenService:Create(trait, info, { Transparency = 1 }):Play()
+	end
+	task.delay(0.3, function()
+		flottant:Destroy()
+	end)
 end
 
 local function mettreAJour(etat: Etat.EtatJoueur)
@@ -40,13 +128,32 @@ local function mettreAJour(etat: Etat.EtatJoueur)
 		return
 	end
 	-- Argent arrondi vers le bas (contrat EtatJoueur), revenu avec une décimale car il vaut souvent 6,25 ou 1,5.
-	valeurArgent.Text = Nombres.abreger(math.floor(etat.argent))
-	valeurRevenu.Text = string.format(Textes.parSeconde, Nombres.abreger(etat.revenu, 1))
-	valeurRenaissances.Text = string.format(
+	local argent = math.floor(etat.argent)
+	local renaissances = math.floor(etat.renaissances)
+	local avant = derniereArgent
+	local texteRenaissances = string.format(
 		Textes.renaissancesValeur,
-		math.floor(etat.renaissances),
+		renaissances,
 		Nombres.abreger(Regles.multiplicateur(etat.renaissances), 1)
 	)
+	if avant and echelleArgent and alveoleArgent then
+		-- Gain : le compteur grossit puis revient, un « +N » descend. Perte (achat) : il rougit un instant.
+		if argent > avant then
+			Style.pop(echelleArgent, 0.15)
+			flotter(alveoleArgent, string.format(Textes.gain, Nombres.abreger(argent - avant)), Style.COULEURS.argent)
+		elseif argent < avant then
+			Style.pop(echelleArgent, 0.08)
+			valeurArgent.TextColor3 = Style.COULEURS.danger
+			TweenService:Create(valeurArgent, TweenInfo.new(0.28), { TextColor3 = Style.COULEURS.argent }):Play()
+		end
+	end
+	if echelleRenaissances and dernieresRenaissances and renaissances ~= dernieresRenaissances then
+		Style.pop(echelleRenaissances, 0.15)
+	end
+	derniereArgent, dernieresRenaissances = argent, renaissances
+	valeurArgent.Text = Nombres.abreger(argent)
+	valeurRevenu.Text = string.format(Textes.parSeconde, Nombres.abreger(etat.revenu, 1))
+	valeurRenaissances.Text = texteRenaissances
 end
 
 --- Cadre plus compact sur un petit écran (téléphone en paysage) ; suit les rotations et redimensionnements.
@@ -78,7 +185,8 @@ function Hud.monter()
 		return
 	end
 	local neuf = Style.creerEcran("Hud", 10)
-	local panneau = Style.panneau(neuf, "Panneau")
+	local cadre = Cadre.panneau(neuf, "Panneau", { rayon = 18 })
+	local panneau = cadre.racine
 	panneau.AnchorPoint = Vector2.new(0.5, 0)
 	panneau.Position = UDim2.fromScale(0.5, 0.012)
 	panneau.Size = UDim2.fromScale(0.6, 0.13)
@@ -87,19 +195,35 @@ function Hud.monter()
 	limite.MaxSize = Vector2.new(560, 100)
 	limite.Parent = panneau
 	local marge = Instance.new("UIPadding")
-	marge.PaddingLeft = UDim.new(0.03, 0)
-	marge.PaddingRight = UDim.new(0.03, 0)
-	marge.PaddingTop = UDim.new(0.08, 0)
-	marge.PaddingBottom = UDim.new(0.08, 0)
-	marge.Parent = panneau
+	marge.PaddingLeft = UDim.new(0.02, 0)
+	marge.PaddingRight = UDim.new(0.02, 0)
+	marge.PaddingTop = UDim.new(0.1, 0)
+	marge.PaddingBottom = UDim.new(0.1, 0)
+	marge.Parent = cadre.contenu
 	local ligne = Instance.new("UIListLayout")
 	ligne.FillDirection = Enum.FillDirection.Horizontal
 	ligne.SortOrder = Enum.SortOrder.LayoutOrder
-	ligne.Parent = panneau
+	ligne.Padding = UDim.new(0.015, 0)
+	ligne.Parent = cadre.contenu
 
-	valeurArgent = colonne(panneau, "Argent", Textes.argent, 0.34, Style.COULEURS.argent)
-	valeurRevenu = colonne(panneau, "Revenu", Textes.revenu, 0.28, Style.COULEURS.accent)
-	valeurRenaissances = colonne(panneau, "Renaissances", Textes.renaissances, 0.38, Style.COULEURS.texte)
+	local argent = colonne(cadre.contenu, "Argent", Textes.argent, 0.34, Style.COULEURS.argent, function(parent)
+		return Icones.piece(parent, "Icone")
+	end)
+	local revenu = colonne(cadre.contenu, "Revenu", Textes.revenu, 0.28, Style.COULEURS.accent, function(parent)
+		return Icones.engrenage(parent, "Icone", Style.COULEURS.accent)
+	end)
+	local renaissances = colonne(
+		cadre.contenu,
+		"Renaissances",
+		Textes.renaissances,
+		0.35,
+		Style.COULEURS.texte,
+		function(parent)
+			return Icones.etoile(parent, "Icone", Style.COULEURS.violet)
+		end
+	)
+	valeurArgent, valeurRevenu, valeurRenaissances = argent.valeur, revenu.valeur, renaissances.valeur
+	echelleArgent, echelleRenaissances, alveoleArgent = argent.echelle, renaissances.echelle, argent.textes
 
 	neuf.Parent = Style.interfaceJoueur()
 	ecran = neuf
@@ -148,6 +272,8 @@ function Hud.detruire()
 		ecran:Destroy()
 	end
 	ecran, valeurArgent, valeurRevenu, valeurRenaissances = nil, nil, nil, nil
+	echelleArgent, echelleRenaissances, alveoleArgent = nil, nil, nil
+	derniereArgent, dernieresRenaissances = nil, nil
 end
 
 return Hud

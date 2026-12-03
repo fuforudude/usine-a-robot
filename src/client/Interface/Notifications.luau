@@ -2,6 +2,7 @@
 -- Messages courts du serveur (info, succès, erreur), empilés sous le HUD et effacés seuls après quelques secondes.
 local TweenService = game:GetService("TweenService")
 
+local Icones = require(script.Parent.Composants.Icones)
 local Etat = require(script.Parent.Etat)
 local Style = require(script.Parent.Style)
 local Textes = require(script.Parent.Textes)
@@ -27,6 +28,9 @@ local function genreEnTexte(genre: Style.Genre): string
 	end
 	return Textes.genreInfo
 end
+
+-- Symbole de la pastille : double la couleur pour qui ne la distingue pas.
+local SYMBOLES: { [string]: string } = { info = "i", succes = "✓", erreur = "!" }
 
 local function retirer(message: Message)
 	local rang = table.find(messages, message)
@@ -97,41 +101,58 @@ function Notifications.notifier(texte: string, genre: Style.Genre)
 	groupe.Name = "Message"
 	groupe.LayoutOrder = compteur
 	groupe.BackgroundColor3 = Style.COULEURS.fond
-	groupe.BackgroundTransparency = 0.05
 	groupe.BorderSizePixel = 0
 	groupe.GroupTransparency = 1
 	groupe.Size = UDim2.fromScale(1, 0.2)
 	local coins = Instance.new("UICorner")
-	coins.CornerRadius = UDim.new(0, 8)
+	coins.CornerRadius = UDim.new(0, 14)
 	coins.Parent = groupe
-	local trait = Instance.new("UIStroke")
-	trait.Color = couleur
-	trait.Thickness = 2
-	trait.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	trait.Parent = groupe
+	-- Contour de la couleur du genre : le message se lit d'un coup d'œil (info bleu, succès vert, erreur rouge).
+	Style.contour(groupe, 3, couleur)
 	local hauteur = Instance.new("UISizeConstraint")
 	hauteur.MinSize = Vector2.new(0, 48)
 	hauteur.MaxSize = Vector2.new(math.huge, 72)
 	hauteur.Parent = groupe
+	local echelle = Instance.new("UIScale")
+	echelle.Scale = 0.92
+	echelle.Parent = groupe
 	local marge = Instance.new("UIPadding")
 	marge.PaddingLeft = UDim.new(0.02, 0)
 	marge.PaddingRight = UDim.new(0.02, 0)
-	marge.PaddingTop = UDim.new(0.1, 0)
-	marge.PaddingBottom = UDim.new(0.1, 0)
+	marge.PaddingTop = UDim.new(0.12, 0)
+	marge.PaddingBottom = UDim.new(0.12, 0)
 	marge.Parent = groupe
+	local ligne = Instance.new("UIListLayout")
+	ligne.FillDirection = Enum.FillDirection.Horizontal
+	ligne.VerticalAlignment = Enum.VerticalAlignment.Center
+	ligne.SortOrder = Enum.SortOrder.LayoutOrder
+	ligne.Padding = UDim.new(0.015, 0)
+	ligne.Parent = groupe
 
-	-- Le mot du genre double la couleur : le message reste compréhensible sans la distinguer.
-	local mot = Style.texte(groupe, "Genre", genreEnTexte(genre), { gras = true, couleur = couleur, tailleMax = 22 })
-	mot.Size = UDim2.fromScale(0.2, 1)
-	local corps = Style.texte(groupe, "Texte", texte, { tailleMax = 22, alignement = Enum.TextXAlignment.Left })
-	corps.Position = UDim2.fromScale(0.22, 0)
-	corps.Size = UDim2.fromScale(0.78, 1)
+	local pastille = Icones.pastille(groupe, "Pastille", couleur, SYMBOLES[genre] or "i")
+	pastille.LayoutOrder = 1
+	pastille.Size = UDim2.fromScale(0, 0.95)
+	-- Le mot du genre double aussi la couleur : le message reste compréhensible sans la distinguer.
+	local mot = Style.texte(groupe, "Genre", genreEnTexte(genre), {
+		titre = true,
+		contour = 1.5,
+		couleur = Style.eclaircir(couleur, 0.15),
+		tailleMax = 20,
+		alignement = Enum.TextXAlignment.Left,
+	})
+	mot.LayoutOrder = 2
+	mot.Size = UDim2.fromScale(0.17, 1)
+	local corps =
+		Style.texte(groupe, "Texte", texte, { gras = true, tailleMax = 20, alignement = Enum.TextXAlignment.Left })
+	corps.LayoutOrder = 3
+	corps.Size = UDim2.fromScale(0.62, 1)
 	groupe.Parent = conteneur
 
 	local message: Message = { groupe = groupe, fil = nil }
 	table.insert(messages, message)
 	local ouverture = TweenInfo.new(Style.DUREE_ANIMATION)
 	TweenService:Create(groupe, ouverture, { GroupTransparency = 0 }):Play()
+	TweenService:Create(echelle, ouverture, { Scale = 1 }):Play()
 	message.fil = task.delay(DUREE_AFFICHAGE, function()
 		TweenService:Create(groupe, ouverture, { GroupTransparency = 1 }):Play()
 		task.wait(Style.DUREE_ANIMATION)
