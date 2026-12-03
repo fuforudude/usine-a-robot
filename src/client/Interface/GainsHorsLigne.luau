@@ -123,6 +123,11 @@ function GainsHorsLigne.monter()
 	fermerBouton.ZIndex = 12
 	local texteBouton = fermerBouton:FindFirstChild("Texte") :: TextLabel
 	texteBouton.ZIndex = 13
+	-- Seul bouton de la fenêtre : la sélection à la manette y reste (elle ne sort pas vers les éléments sous le voile).
+	fermerBouton.NextSelectionUp = fermerBouton
+	fermerBouton.NextSelectionDown = fermerBouton
+	fermerBouton.NextSelectionLeft = fermerBouton
+	fermerBouton.NextSelectionRight = fermerBouton
 
 	table.insert(connexions, fermerBouton.Activated:Connect(fermer))
 	Style.parenterModale(neuve)

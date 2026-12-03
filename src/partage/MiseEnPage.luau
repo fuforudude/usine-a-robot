@@ -17,6 +17,12 @@ function MiseEnPage.hud(hauteurEcran: number): Hud
 	return { largeur = 0.6, hauteur = 0.13, minLargeur = 280, minHauteur = 64 }
 end
 
+--- Disposition tactile ? Selon la dernière entrée utilisée (nom d'un Enum.UserInputType, par exemple « Touch ») : un
+--- téléphone avec un clavier branché repasse en disposition souris dès qu'on tape une touche, et inversement.
+function MiseEnPage.tactile(typeEntree: string): boolean
+	return typeEntree == "Touch"
+end
+
 --- Place du bouton Renaissance. Au toucher, le bas droite est pris par le bouton de saut et les commandes de Roblox :
 --- le bouton passe en haut à droite (le menu Roblox est en haut à gauche, le HUD au centre). Sinon : milieu droit.
 function MiseEnPage.renaissance(tactile: boolean): Ancrage
@@ -26,17 +32,25 @@ function MiseEnPage.renaissance(tactile: boolean): Ancrage
 	return { ancreX = 1, ancreY = 0.5, x = 0.99, y = 0.5 }
 end
 
-local ECART_BOUTONS = 10 -- studs : écart typique entre deux boutons voisins de la parcelle
-local DISTANCE_MIN, DISTANCE_MAX = 30, 80 -- studs
+MiseEnPage.ECART_BOUTONS = 8 -- studs : plus petit écart entre deux boutons voisins de la parcelle (Disposition)
+MiseEnPage.DISTANCE_MIN, MiseEnPage.DISTANCE_MAX = 45, 80 -- studs
 
 --- Étiquette d'un bouton d'achat : taille fixe en pixels (donc lisible de près comme de loin, jamais géante), bornée
---- selon la hauteur de l'écran. Au-delà de distanceMax elle disparaît : plus loin, deux étiquettes voisines (écart de
---- ECART_BOUTONS studs, soit focale * ECART / distance pixels à l'écran) se recouvriraient.
+--- selon la hauteur de l'écran. Au-delà de distanceMax elle disparaît. distanceMax est la distance où deux étiquettes
+--- voisines (écart de ECART_BOUTONS studs, soit focale * ECART / distance pixels à l'écran) se touchent, bornée par
+--- DISTANCE_MIN et DISTANCE_MAX. Compromis voulu : le plancher de 45 studs garde les prix visibles à distance, au prix
+--- d'un léger chevauchement des étiquettes voisines entre la distance de contact et 45 studs, sur les petits écrans et
+--- les grands champs de vision. Le plafond évite d'afficher tout le monde.
 function MiseEnPage.etiquette(hauteurEcran: number, champVertical: number): Etiquette
-	local largeur = math.clamp(math.floor(hauteurEcran * 0.32 + 0.5), 150, 220)
+	-- Largeur non arrondie : une valeur entière ferait osciller distanceMax d'un pixel à l'autre de hauteur d'écran.
+	local largeur = math.clamp(hauteurEcran * 0.32, 150, 220)
 	local focale = (hauteurEcran / 2) / math.tan(math.rad(champVertical) / 2) -- pixels
-	local distance = math.clamp(focale * ECART_BOUTONS / largeur, DISTANCE_MIN, DISTANCE_MAX)
-	return { largeur = largeur, hauteur = largeur * 0.5, distanceMax = distance }
+	local distance = focale * MiseEnPage.ECART_BOUTONS / largeur
+	return {
+		largeur = largeur,
+		hauteur = largeur * 0.5,
+		distanceMax = math.clamp(distance, MiseEnPage.DISTANCE_MIN, MiseEnPage.DISTANCE_MAX),
+	}
 end
 
 return MiseEnPage

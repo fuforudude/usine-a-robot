@@ -42,6 +42,7 @@ local derniereRenaissances: number? = nil
 local selectionAvant: GuiObject? = nil
 local ouverte = false
 local enAttente = false
+local dispositionTactile: boolean? = nil -- disposition appliquée au bouton (nil : pas encore posée)
 
 --- Achats faits et nombre d'achats du catalogue (un identifiant inconnu d'une ancienne sauvegarde ne compte pas).
 local function compter(achats: { [string]: boolean }): (number, number)
@@ -214,12 +215,18 @@ local function creerBouton(parent: Instance)
 	bouton = principal
 end
 
---- Au toucher, hors de la zone du bouton de saut et des commandes de Roblox (bas droite) : voir MiseEnPage.renaissance.
+--- Au toucher (dernière entrée utilisée), hors de la zone du bouton de saut et des commandes de Roblox (bas droite) :
+--- voir MiseEnPage.renaissance. Ne réécrit rien tant que la disposition ne change pas.
 local function placerBouton()
 	if not bouton then
 		return
 	end
-	local place = MiseEnPage.renaissance(UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled)
+	local tactile = MiseEnPage.tactile(UserInputService:GetLastInputType().Name)
+	if tactile == dispositionTactile then
+		return
+	end
+	dispositionTactile = tactile
+	local place = MiseEnPage.renaissance(tactile)
 	bouton.AnchorPoint = Vector2.new(place.ancreX, place.ancreY)
 	bouton.Position = UDim2.fromScale(place.x, place.y)
 end
@@ -293,11 +300,16 @@ local function creerFenetre(neuve: Style.Modale)
 	valider.ZIndex = 12
 	local texteValider = valider:FindFirstChild("Texte") :: TextLabel
 	texteValider.ZIndex = 13
-	-- Navigation à la manette : gauche et droite passent d'un bouton à l'autre, sans sortir de la fenêtre.
+	-- Navigation à la manette : gauche et droite passent d'un bouton à l'autre, haut et bas restent sur place : la
+	-- sélection ne sort jamais de la fenêtre vers les éléments sous le voile.
 	annuler.NextSelectionRight = valider
 	annuler.NextSelectionLeft = valider
+	annuler.NextSelectionUp = annuler
+	annuler.NextSelectionDown = annuler
 	valider.NextSelectionLeft = annuler
 	valider.NextSelectionRight = annuler
+	valider.NextSelectionUp = valider
+	valider.NextSelectionDown = valider
 	boutonAnnuler, boutonConfirmer = annuler, valider
 
 	table.insert(connexions, annuler.Activated:Connect(fermerConfirmation))
@@ -392,7 +404,7 @@ function Renaissance.detruire()
 	ecran, bouton, titre, progression, remplissage = nil, nil, nil, nil, nil
 	modale, echelleFenetre, boutonAnnuler, boutonConfirmer, demande = nil, nil, nil, nil, nil
 	table.clear(corps)
-	derniereRenaissances, enAttente, ouverte = nil, false, false
+	derniereRenaissances, enAttente, ouverte, dispositionTactile = nil, false, false, nil
 end
 
 return Renaissance
