@@ -24,6 +24,8 @@ Le joueur arrive dans une usine de robots cartoon, colorée et vivante, au nivea
 |---|---|---|---|
 | Ampleur | Passe complète, éclairage et UI, plus tard | Passe complète | Niveau attendu par le plugin 0.2.0 |
 | Style | Cartoon coloré, industriel réaliste, futuriste néon | Cartoon coloré | Lisible sur mobile, une couleur par parcelle |
+| Réaction du compteur d'argent | Gains cumulés, seuil, à chaque état | Gains cumulés, environ une fois par seconde | Plus calme, aucun gain oublié |
+| Son de clic | Son livré avec Roblox, aucun | `rbxasset://sounds/volume_slider.ogg` | Sûr de marcher, remplaçable plus tard |
 
 ## Tâches
 1. World (Studio à lui) : plan de détail, éclairage, objets générés ou pris au Creator Store, constructions mises à jour, liste des objets à enregistrer. Durée estimée : 1 h 30
