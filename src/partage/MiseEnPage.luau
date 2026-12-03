@@ -17,10 +17,21 @@ function MiseEnPage.hud(hauteurEcran: number): Hud
 	return { largeur = 0.6, hauteur = 0.13, minLargeur = 280, minHauteur = 64 }
 end
 
---- Disposition tactile ? Selon la dernière entrée utilisée (nom d'un Enum.UserInputType, par exemple « Touch ») : un
---- téléphone avec un clavier branché repasse en disposition souris dès qu'on tape une touche, et inversement.
-function MiseEnPage.tactile(typeEntree: string): boolean
-	return typeEntree == "Touch"
+--- Disposition tactile ? Selon la dernière vraie entrée du joueur (nom d'un Enum.UserInputType) : toucher, souris,
+--- clavier ou manette. Un téléphone avec un clavier branché repasse en disposition souris dès qu'on tape une touche.
+--- Les autres types (Focus, None, TextInput, capteurs de mouvement…) ne sont pas une entrée du joueur : on garde `avant`.
+function MiseEnPage.tactile(typeEntree: string, avant: boolean): boolean
+	if typeEntree == "Touch" then
+		return true
+	end
+	if
+		string.sub(typeEntree, 1, 5) == "Mouse"
+		or typeEntree == "Keyboard"
+		or string.sub(typeEntree, 1, 7) == "Gamepad"
+	then
+		return false
+	end
+	return avant
 end
 
 --- Place du bouton Renaissance. Au toucher, le bas droite est pris par le bouton de saut et les commandes de Roblox :

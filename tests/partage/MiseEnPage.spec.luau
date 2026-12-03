@@ -28,10 +28,19 @@ return function()
 	end)
 
 	describe("tactile", function()
-		it("ne l'est que si la dernière entrée est le toucher", function()
-			expect(MiseEnPage.tactile("Touch")).to.equal(true)
-			for _, autre in { "MouseMovement", "MouseButton1", "Keyboard", "Gamepad1", "Focus", "None" } do
-				expect(MiseEnPage.tactile(autre)).to.equal(false)
+		it("suit la dernière vraie entrée : toucher oui, souris, clavier et manette non", function()
+			for _, avant in { true, false } do
+				expect(MiseEnPage.tactile("Touch", avant)).to.equal(true)
+				for _, autre in { "MouseMovement", "MouseButton1", "MouseWheel", "Keyboard", "Gamepad1", "Gamepad4" } do
+					expect(MiseEnPage.tactile(autre, avant)).to.equal(false)
+				end
+			end
+		end)
+
+		it("garde la valeur précédente pour une entrée qui n'en est pas une (Focus, None…)", function()
+			for _, autre in { "Focus", "None", "TextInput", "Accelerometer", "InputMethod" } do
+				expect(MiseEnPage.tactile(autre, true)).to.equal(true)
+				expect(MiseEnPage.tactile(autre, false)).to.equal(false)
 			end
 		end)
 	end)

@@ -221,7 +221,7 @@ local function placerBouton()
 	if not bouton then
 		return
 	end
-	local tactile = MiseEnPage.tactile(UserInputService:GetLastInputType().Name)
+	local tactile = MiseEnPage.tactile(UserInputService:GetLastInputType().Name, dispositionTactile == true)
 	if tactile == dispositionTactile then
 		return
 	end
