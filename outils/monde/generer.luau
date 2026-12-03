@@ -7,6 +7,7 @@ local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
+local R = require("./R") -- constructeurs de Lune, plus R.charger et R.placer
 local serde = require("@lune/serde")
 
 local manifeste = serde.decode("json", fs.readFile("outils/monde/monde.json"))
@@ -28,7 +29,15 @@ for nom, entree in manifeste do
 		continue
 	end
 	local construire = luau.load(fs.readFile(entree.generateur), { debugName = entree.generateur })()
-	local modele = construire(roblox, Disposition, Reglages)
+	local ok, modele = pcall(construire, R, Disposition, Reglages)
+	if not ok then
+		if string.find(tostring(modele), R.MANQUANT, 1, true) then
+			-- L'objet généré dans Studio attend son enregistrement : l'ancien fichier (s'il existe) reste en place.
+			print(`{nom} : non régénéré, {modele}`)
+			continue
+		end
+		error(modele, 0)
+	end
 	fs.writeFile(entree.sortie, roblox.serializeModel({ modele }))
 	print(`{nom} : {entree.sortie} écrit`)
 	faits += 1

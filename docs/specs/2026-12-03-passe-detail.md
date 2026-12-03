@@ -25,6 +25,16 @@ Le joueur arrive dans une usine de robots cartoon, colorée et vivante, au nivea
 | Ampleur | Passe complète, éclairage et UI, plus tard | Passe complète | Niveau attendu par le plugin 0.2.0 |
 | Style | Cartoon coloré, industriel réaliste, futuriste néon | Cartoon coloré | Lisible sur mobile, une couleur par parcelle |
 
+## Plan de détail du monde (World)
+- Ambiance : une zone industrielle de jouet, ensoleillée, un après-midi clair (ClockTime 14,5), chaque usine à sa couleur.
+- Palette : gazon (110, 186, 84), pavés clairs (232, 226, 210), allée ocre (250, 196, 92), métal sombre (52, 58, 70), accent de la parcelle (rouge, bleu, vert, orange, violet, cyan) et son pastel au sol.
+- Matériaux : métal peint (Metal) pour les machines, béton (Concrete) en panneaux pour les dalles, carrelage (CeramicTiles) dans le U, tôle (DiamondPlate) pour les socles et emplacements, Pavement, Brick, Grass, LeafyGrass, WoodPlanks, Rubber pour le tapis ; SmoothPlastic seulement pour les bandes peintes et les fleurs.
+- Grand : collines rondes et usines lointaines tout autour (horizon), haie arrondie, deux monuments engrenages, lisière d'arbres et de sapins au fond, cheminées, antennes.
+- Moyen : 12 lampadaires de la place et 4 par parcelle (PointLight), bancs, bacs à fleurs le long de l'allée, cadre d'enseigne, bac au centre du U, établi, palettes, emplacements de tôle pour chaque futur bâtiment.
+- Petit : fleurs, caisses, barils, cônes en groupes dans les coins libres, buissons en touffes, rochers, joints de dalle, rond d'arrivée, bandes jaunes de zone de travail.
+- Bâtiments : générateurs aux arêtes arrondies, couvercle et liseré jaune ; améliorateurs sur pieds de tôle avec liseré ; murs à plinthe, portail rayé, bureau avec auvent et clim, cuve avec tuyau et vanne, entrepôt à porte à lames.
+- Objets générés (`bibliotheque/`) : Arbre, Sapin, Buisson, Rocher, Caisses, Baril, Cone, posés par `outils/monde/Decor.luau`.
+
 ## Tâches
 1. World (Studio à lui) : plan de détail, éclairage, objets générés ou pris au Creator Store, constructions mises à jour, liste des objets à enregistrer. Durée estimée : 1 h 30
 2. UI (après la correction tablette en cours) : plan visuel, profondeur, matières, états des boutons. Durée estimée : 50 min

@@ -53,7 +53,7 @@ return function(R, Disposition, Reglages)
 		p.CanCollide = not o.traversable
 		p.CanQuery = not o.traversable
 		p.CastShadow = not o.traversable
-		p.Material = o.materiau or MATERIAU.SmoothPlastic
+		p.Material = o.materiau or MATERIAU.Metal -- métal peint : le style cartoon de la passe de détail
 		p.Color = couleur
 		p.Transparency = o.transparence or 0
 		p.Reflectance = o.reflet or 0
@@ -76,6 +76,20 @@ return function(R, Disposition, Reglages)
 	end
 
 	local NEON = { materiau = MATERIAU.Neon, traversable = true }
+	local PEINTURE = { materiau = MATERIAU.SmoothPlastic, traversable = true } -- bandes peintes, sans relief
+
+	-- Bloc aux arêtes verticales arrondies (cartoon) : deux blocs croisés et quatre colonnes rondes, même encombrement.
+	local function blocArrondi(poser, nom, taille, centre, couleur, rayon)
+		local x, y, z = taille[1], taille[2], taille[3]
+		poser(nom, { x - 2 * rayon, y, z }, centre, couleur)
+		poser(nom, { x, y, z - 2 * rayon }, centre, couleur)
+		for _, sx in { -1, 1 } do
+			for _, sz in { -1, 1 } do
+				local c = { centre[1] + sx * (x / 2 - rayon), centre[2], centre[3] + sz * (z / 2 - rayon) }
+				poser("Arrondi", { 2 * rayon, y, 2 * rayon }, c, couleur, { axe = "Y" })
+			end
+		end
+	end
 
 	-- Engrenage debout, face à Z, de rayon inférieur à 0,52 x diametre.
 	local function engrenage(poser, centre, diametre, epaisseur, couleur)
@@ -179,8 +193,10 @@ return function(R, Disposition, Reglages)
 	end
 
 	local function generateur(id, poser)
-		poser("Socle", { 7.8, 0.6, 7.8 }, { 0, 0.3, 0 }, SOMBRE)
-		poser("Corps", { 6.4, 4.8, 6 }, { 0, 3, 0.6 }, COULEUR_GENERATEUR[id])
+		poser("Socle", { 7.8, 0.6, 7.8 }, { 0, 0.3, 0 }, SOMBRE, { materiau = MATERIAU.DiamondPlate })
+		poser("Lisere", { 7.9, 0.2, 7.9 }, { 0, 0.5, 0 }, JAUNE, PEINTURE)
+		blocArrondi(poser, "Corps", { 6.4, 4.8, 6 }, { 0, 3, 0.6 }, COULEUR_GENERATEUR[id], 0.7)
+		poser("Couvercle", { 6.6, 0.4, 6.2 }, { 0, 5.6, 0.6 }, SOMBRE)
 		-- Le bec va jusqu'à l'axe du tapis (z = -8), au-dessus de y = 4 ; on peut marcher au travers.
 		poser("Bec", { 2.4, 1.2, 5.4 }, { 0, 4.7, -5 }, SOMBRE, { traversable = true })
 		poser("Hublot", { 4, 1.4, 0.2 }, { 0, 2.4, -2.5 }, CYAN, NEON)
@@ -285,6 +301,8 @@ return function(R, Disposition, Reglages)
 		local couleur = COULEUR_AMELIORATEUR[id]
 		for _, x in { -4, 4 } do
 			poser("Montant", { 1.4, 7.2, 3.2 }, { x, 3.6, 0 }, couleur)
+			poser("Pied", { 2, 0.5, 4 }, { x, 0.25, 0 }, SOMBRE, { materiau = MATERIAU.DiamondPlate })
+			poser("Lisere", { 1.5, 0.5, 3.3 }, { x, 1.6, 0 }, JAUNE, PEINTURE)
 		end
 		poser("Traverse", { 9.4, 0.7, 3.2 }, { 0, 7.55, 0 }, couleur)
 		portiques[id](poser)
@@ -298,6 +316,11 @@ return function(R, Disposition, Reglages)
 		for _, x in { -8.1, 8.1 } do
 			poser("Pilier", { 3.6, 10, 2 }, { x, 5, 0 }, SOMBRE)
 		end
+		for _, x in { -8.1, 8.1 } do
+			for i, y in { 1.2, 2.8 } do
+				poser("Lisere", { 3.7, 0.8, 2 }, { x, y, 0 }, if i == 1 then JAUNE else SOMBRE, PEINTURE)
+			end
+		end
 		poser("Linteau", { 20, 2.4, 1.8 }, { 0, 10.4, 0 }, accent)
 		engrenage(poser, { 0, 11.8, 0 }, 4.2, 1.4, OR)
 	end
@@ -309,7 +332,8 @@ return function(R, Disposition, Reglages)
 			local t = if selonX then { l, h, e } else { e, h, l }
 			poser(nom, t, if selonX then { d, y, 0 } else { 0, y, d }, couleur, options)
 		end
-		pan("Bas", longueur - 1, 4, 1.4, 0, 2, BLANC)
+		pan("Bas", longueur - 1, 4, 1.4, 0, 2, BLANC, { materiau = MATERIAU.Concrete })
+		pan("Plinthe", longueur - 1, 0.6, 1.6, 0, 0.3, accent)
 		pan("Vitre", longueur - 1, 5.5, 0.5, 0, 6.75, VERRE, { transparence = 0.5 })
 		pan("Haut", longueur - 1, 1.5, 1.4, 0, 10.25, BLANC)
 		pan("Bandeau", longueur, 1, 2, 0, 11.5, accent)
@@ -323,6 +347,8 @@ return function(R, Disposition, Reglages)
 		poser("Corps", { 11, 8.4, 9 }, { 0, 4.2, 0 }, BLANC)
 		poser("Vitres", { 11.2, 2, 9.2 }, { 0, 6.7, 0 }, BLEU, { traversable = true, reflet = 0.2 })
 		poser("Porte", { 3, 5.4, 0.3 }, { 0, 2.7, -4.6 }, SOMBRE, { traversable = true })
+		poser("Auvent", { 4.4, 0.3, 1.2 }, { 0, 5.8, -4.4 }, accent, { traversable = true })
+		poser("Clim", { 2.4, 1.4, 2 }, { 4, 9.9, 3 }, ACIER, { materiau = MATERIAU.DiamondPlate })
 		poser("Toit", { 12, 0.8, 10 }, { 0, 8.8, 0 }, accent)
 		poser("Etage", { 7, 3.6, 6 }, { 0, 11, 0 }, BLANC)
 		poser("VitresEtage", { 7.2, 1.6, 6.2 }, { 0, 11, 0 }, BLEU, { traversable = true, reflet = 0.2 })
@@ -338,6 +364,8 @@ return function(R, Disposition, Reglages)
 			poser("Cerclage", { 7.9, 0.6, 7.9 }, { 0, y, 0 }, SOMBRE, { axe = "Y" })
 		end
 		poser("Jauge", { 0.4, 5, 0.8 }, { -3.75, 5.8, 0 }, JAUNE, NEON)
+		poser("Tuyau", { 0.8, 9, 0.8 }, { 3.1, 4.5, 3.1 }, ACIER, { axe = "Y" })
+		poser("Vanne", { 1.6, 0.3, 1.6 }, { 3.1, 3, 3.1 }, ROUGE, { axe = "Y", traversable = true })
 	end
 
 	function decors.antenne(poser)
@@ -379,6 +407,9 @@ return function(R, Disposition, Reglages)
 			poser("Toit", { 16, 4.4, 5 }, { 2.5 * sens, 11.6, 0 }, SOMBRE, options)
 		end
 		poser("Porte", { 0.3, 6.4, 9 }, { -4.8, 3.2, 0 }, ORANGE, { traversable = true })
+		for _, y in { 2, 4.4 } do
+			poser("Lame", { 0.35, 0.4, 9 }, { -4.8, y, 0 }, SOMBRE, { traversable = true })
+		end
 	end
 
 	function decors.statue_robot(poser)
@@ -424,7 +455,123 @@ return function(R, Disposition, Reglages)
 			local troncon = piece(parent, repere, `Troncon{i}`, taille(largeur, a.y), centre, accent)
 			centre[2] = a.y
 			-- La bande dépasse de 0,025 : juste assez pour se voir entre les rails.
-			piece(troncon, repere, "Bande", taille(largeur - 1, 0.05), centre, SOMBRE, { traversable = true })
+			local bande = { traversable = true, materiau = MATERIAU.Rubber }
+			piece(troncon, repere, "Bande", taille(largeur - 1, 0.05), centre, SOMBRE, bande)
+		end
+	end
+
+	-- Décor permanent d'une parcelle (dossier Decor, toujours visible, hors de tout emplacement du plan : controler.luau) :
+	-- sol peint, lampadaires, cadre de l'enseigne, bac à fleurs, palettes, établi. Les objets générés sont dans Decor.luau.
+	local function decorParcelle(poser, accent)
+		-- Sol peint : carrelage pastel dans le U du tapis, allée jaune du portail jusqu'à l'usine.
+		local pastel = R.Color3.new(
+			accent.R + (1 - accent.R) * 0.65,
+			accent.G + (1 - accent.G) * 0.65,
+			accent.B + (1 - accent.B) * 0.65
+		)
+		local carreaux = { materiau = MATERIAU.CeramicTiles, traversable = true }
+		poser("Carrelage", { 35, 0.04, 63 }, { 0, 0.02, 10 }, pastel, carreaux)
+		for _, x in { -6.5, 6.5 } do
+			poser("Allee", { 0.8, 0.04, 26 }, { x, 0.02, -38 }, JAUNE, PEINTURE)
+		end
+		-- Joints de la dalle tous les 8 studs (le béton se lit en panneaux), rond d'arrivée et bande de zone de travail.
+		local t = Disposition.TAILLE_PARCELLE
+		local joint = rgb(150, 156, 166)
+		for x = -t.x / 2 + 8, t.x / 2 - 8, 8 do
+			poser("Joint", { 0.15, 0.02, t.z }, { x, 0.01, 0 }, joint, PEINTURE)
+		end
+		for z = -t.z / 2 + 8, t.z / 2 - 8, 8 do
+			poser("Joint", { t.x, 0.02, 0.15 }, { 0, 0.01, z }, joint, PEINTURE)
+		end
+		local a = Disposition.APPARITION.position
+		local plat = { axe = "Y", materiau = MATERIAU.SmoothPlastic, traversable = true }
+		poser("Arrivee", { 9, 0.05, 9 }, { a.x, 0.025, a.z }, accent, plat)
+		poser("Arrivee", { 7, 0.06, 7 }, { a.x, 0.03, a.z }, pastel, plat)
+		poser("ZoneTravail", { 36, 0.05, 1.2 }, { 0, 0.025, -28 }, JAUNE, PEINTURE)
+
+		-- Emplacement de chaque machine et bâtiment à venir (hors murs et portail) : une plaque de tôle au sol. Une parcelle
+		-- qui démarre se lit comme une usine à construire, et la plaque disparaît sous le socle quand le bâtiment arrive.
+		for _, achat in Reglages.ACHATS do
+			local place, genre = Disposition.BATIMENTS[achat.id], achat.effet.genre
+			if genre ~= "ameliorateur" and math.min(place.taille.x, place.taille.z) > 2 then
+				local t = place.taille
+				poser(
+					"Emplacement",
+					{ t.x - 0.4, 0.06, t.z - 0.4 },
+					{ place.position.x, 0.04, place.position.z },
+					rgb(96, 104, 118),
+					{
+						materiau = MATERIAU.DiamondPlate,
+						traversable = true,
+					}
+				)
+			end
+		end
+
+		-- Quatre lampadaires dans les coins, couleur de la parcelle : de vraies lumières pour les soirs et l'intérieur.
+		for _, coin in { { -40.5, -48.5 }, { 38.5, -48.5 }, { -40.5, 48.5 }, { 38.5, 48.5 } } do
+			local x, z = coin[1], coin[2]
+			poser("Socle", { 1.6, 1, 1.6 }, { x, 0.5, z }, SOMBRE, { axe = "Y" })
+			poser("Mat", { 0.6, 11, 0.6 }, { x, 6, z }, SOMBRE)
+			poser("Chapeau", { 2.6, 0.5, 2.6 }, { x, 12.75, z }, accent, { axe = "Y", traversable = true })
+			local lampe = poser("Lampe", { 1.8, 1.8, 1.8 }, { x, 11.6, z }, rgb(214, 140, 62), {
+				boule = true,
+				materiau = MATERIAU.Neon,
+				traversable = true,
+				transparence = 0.25,
+			})
+			local lumiere = R.Instance.new("PointLight")
+			lumiere.Color = rgb(255, 214, 160)
+			lumiere.Range = 20
+			lumiere.Brightness = 1
+			lumiere.Shadows = false
+			lumiere.Parent = lampe
+		end
+
+		-- Cadre de l'enseigne : deux poteaux et un fronton, l'enseigne reste une seule Part (le nom y est affiché).
+		local e = Disposition.ENSEIGNE
+		for _, sens in { -1, 1 } do
+			poser(
+				"Poteau",
+				{ 1.2, 9, 1.2 },
+				{ e.position.x + sens * (e.taille.x / 2 + 0.6), 4.5, e.position.z },
+				SOMBRE
+			)
+		end
+		poser("Fronton", { e.taille.x + 2.4, 1, 2.4 }, { e.position.x, e.taille.y + 0.5, e.position.z }, accent)
+
+		-- Bac à fleurs au milieu du U : un repère au centre de l'usine.
+		poser("Bac", { 4, 1.2, 4 }, { 3, 0.6, 6 }, accent, { axe = "Y" })
+		poser("Terre", { 3.4, 0.2, 3.4 }, { 3, 1.25, 6 }, rgb(96, 66, 44), {
+			axe = "Y",
+			materiau = MATERIAU.Ground,
+			traversable = true,
+		})
+		poser("Buisson", { 3, 2.6, 3 }, { 3, 2.4, 6 }, rgb(82, 168, 72), {
+			boule = true,
+			materiau = MATERIAU.LeafyGrass,
+			traversable = true,
+		})
+
+		-- Établi au fond à gauche, palettes chargées près de l'entrée.
+		poser("Plateau", { 6, 0.4, 2.4 }, { -34, 3, 46 }, CARTON, { materiau = MATERIAU.WoodPlanks })
+		for _, x in { -36.6, -31.4 } do
+			poser("Pied", { 0.4, 2.8, 2.2 }, { x, 1.4, 46 }, SOMBRE)
+		end
+		poser("Caisse", { 1.4, 0.8, 0.7 }, { -35, 3.6, 46 }, ROUGE, { angles = { 0, 12, 0 } })
+		for _, palette in { { 34, -44, 8 }, { -11, -47, -15 } } do
+			local x, z, angle = palette[1], palette[2], palette[3]
+			poser(
+				"Palette",
+				{ 4, 0.5, 4 },
+				{ x, 0.25, z },
+				CARTON,
+				{ materiau = MATERIAU.WoodPlanks, angles = { 0, angle, 0 } }
+			)
+			poser("Carton", { 3, 2, 3 }, { x, 1.5, z }, rgb(205, 160, 105), {
+				materiau = MATERIAU.Cardboard,
+				angles = { 0, angle * 1.6, 0 },
+			})
 		end
 	end
 
@@ -457,7 +604,12 @@ return function(R, Disposition, Reglages)
 		end
 
 		local t = Disposition.TAILLE_PARCELLE
-		piece(parcelle, repere, NOMS.dalle, { t.x, 0.5, t.z }, { 0, -0.25, 0 }, rgb(205, 209, 214))
+		local dalle = { materiau = MATERIAU.Concrete }
+		piece(parcelle, repere, NOMS.dalle, { t.x, 0.5, t.z }, { 0, -0.25, 0 }, rgb(205, 209, 214), dalle)
+		decorParcelle(
+			poseur(nouveau("Folder", "Decor", parcelle), { position = { x = 0, y = 0, z = 0 }, lacet = 0 }),
+			accent
+		)
 		tapis(nouveau("Model", NOMS.tapis, parcelle), repere, accent)
 		vente(poseur(nouveau("Model", NOMS.vente, parcelle), Disposition.VENTE), accent)
 		local e = Disposition.ENSEIGNE
