@@ -53,7 +53,7 @@ Style.POLICE_GRASSE = Font.fromEnum(Enum.Font.BuilderSansBold)
 Style.POLICE_TITRE = Font.fromEnum(Enum.Font.FredokaOne)
 
 -- Son de clic des boutons (fichier livré avec Roblox). Chaîne vide : pas de son.
-Style.SON_CLIC = "rbxasset://sounds/switch.mp3"
+Style.SON_CLIC = "rbxasset://sounds/volume_slider.ogg"
 
 Style.DUREE_ANIMATION = 0.2 -- s : toute animation d'interface, jamais bloquante
 

@@ -14,6 +14,7 @@ local ecran: ScreenGui? = nil
 local etiquette: TextLabel? = nil
 local engrenage: Frame? = nil
 local rotation: Tween? = nil
+local enEchec = false -- retenu : afficher() ne relance pas l'engrenage après un échec
 
 local function arreterRotation()
 	if rotation then
@@ -64,7 +65,7 @@ function Chargement.afficher()
 	if ecran then
 		ecran.Enabled = true
 	end
-	if engrenage and not rotation then
+	if engrenage and not rotation and not enEchec then
 		engrenage.Rotation = 0
 		local tour = TweenService:Create(
 			engrenage,
@@ -89,6 +90,7 @@ function Chargement.echec(texte: string)
 		etiquette.Text = texte
 		etiquette.TextColor3 = Style.COULEURS.danger
 	end
+	enEchec = true
 	Chargement.afficher()
 	arreterRotation()
 end
@@ -98,7 +100,7 @@ function Chargement.detruire()
 	if ecran then
 		ecran:Destroy()
 	end
-	ecran, etiquette, engrenage = nil, nil, nil
+	ecran, etiquette, engrenage, enEchec = nil, nil, nil, false
 end
 
 return Chargement

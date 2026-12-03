@@ -18,6 +18,8 @@ local Textes = require(script.Parent.Textes)
 
 local HAUTEUR_DEFAUT, CHAMP_DEFAUT = 720, 70 -- sans caméra (démarrage) : écran moyen, champ de vision par défaut
 
+local RAYON_PLAQUE = 12 -- px : coins de la plaque d'une étiquette de bouton
+
 type EtiquetteBouton = {
 	bouton: BasePart,
 	achat: Reglages.Achat,
@@ -109,10 +111,9 @@ local function ajouterBouton(instance: Instance)
 	fond.Name = "Fond"
 	fond.BackgroundColor3 = Style.COULEURS.fond
 	fond.BorderSizePixel = 0
-	fond.ClipsDescendants = true -- le bandeau suit l'arrondi de la plaque
 	fond.Size = UDim2.fromScale(1, 1)
 	local coins = Instance.new("UICorner")
-	coins.CornerRadius = UDim.new(0.16, 0)
+	coins.CornerRadius = UDim.new(0, RAYON_PLAQUE)
 	coins.Parent = fond
 	Style.degrade(fond)
 	Style.contour(fond, 3, Style.assombrir(famille, 0.55))
@@ -121,7 +122,19 @@ local function ajouterBouton(instance: Instance)
 	bandeau.BackgroundColor3 = famille
 	bandeau.BorderSizePixel = 0
 	bandeau.Size = UDim2.fromScale(1, 0.44)
-	Style.degrade(bandeau, 190)
+	-- ClipsDescendants ignore UICorner : le bandeau a les mêmes coins que la plaque, et une bande droite sur sa moitié
+	-- basse redresse ses coins du bas.
+	local coinsBandeau = Instance.new("UICorner")
+	coinsBandeau.CornerRadius = UDim.new(0, RAYON_PLAQUE)
+	coinsBandeau.Parent = bandeau
+	local bande = Instance.new("Frame")
+	bande.Name = "Bande"
+	bande.AnchorPoint = Vector2.new(0, 1)
+	bande.Position = UDim2.fromScale(0, 1)
+	bande.Size = UDim2.fromScale(1, 0.5)
+	bande.BackgroundColor3 = famille
+	bande.BorderSizePixel = 0
+	bande.Parent = bandeau
 	bandeau.Parent = fond
 	local contenu = Instance.new("Frame")
 	contenu.Name = "Contenu"

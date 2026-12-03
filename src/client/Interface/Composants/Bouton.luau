@@ -1,13 +1,16 @@
 --!strict
 -- Bouton commun : bouton « peint » en relief (contour sombre, face dégradée avec reflet, épaisseur en bas), au moins
 -- 44 x 44 px, sélectionnable à la manette. Quatre états, tous animés en moins de 0,3 s :
---   normal ; survolé (souris ou sélection manette) : plus clair, échelle x 1,05 ; appuyé : plus foncé, la face
+--   normal ; survolé (souris ou sélection manette, jamais au toucher) : plus clair, échelle x 1,05 ; appuyé : plus foncé, la face
 --   s'enfonce, échelle x 0,96 ; désactivé : gris, plus d'événement, plus de sélection.
 -- Un clic joue Style.SON_CLIC par SoundService. La taille (Scale) et la place sont à donner par l'appelant sur `racine` ;
 -- le contenu supplémentaire (progression, icône) se pose dans `face`.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
+local MiseEnPage = require(ReplicatedStorage.Partage.MiseEnPage)
 local Style = require(script.Parent.Parent.Style)
 
 export type Bouton = {
@@ -36,7 +39,10 @@ local function appliquer(bouton: Bouton)
 	elseif bouton.actif and bouton.survol then
 		teinte = Style.eclaircir(teinte, 0.2)
 	end
-	local echelle = if enfonce then 0.96 elseif bouton.actif and bouton.survol then 1.05 else 1
+	local echelle = if enfonce
+		then 0.96
+		elseif bouton.actif and bouton.survol then MiseEnPage.ECHELLE_BOUTON.survol
+		else 1
 	TweenService:Create(bouton.racine, INFO, { BackgroundColor3 = Style.assombrir(teinte, 0.45) }):Play()
 	TweenService:Create(bouton.trait, INFO, { Color = Style.assombrir(teinte, 0.75) }):Play()
 	TweenService:Create(bouton.echelle, INFO, { Scale = echelle }):Play()
@@ -61,7 +67,7 @@ function Bouton.creer(parent: Instance, nom: string, texte: string, couleur: Col
 	local coins = Instance.new("UICorner")
 	coins.CornerRadius = UDim.new(0, 12)
 	coins.Parent = racine
-	local trait = Style.contour(racine, 2.5, Style.assombrir(couleur, 0.75))
+	local trait = Style.contour(racine, MiseEnPage.CONTOUR_BOUTON, Style.assombrir(couleur, 0.75))
 	local minimum = Instance.new("UISizeConstraint")
 	minimum.MinSize = tailleMin or Vector2.new(88, 44)
 	minimum.Parent = racine
@@ -119,6 +125,10 @@ function Bouton.creer(parent: Instance, nom: string, texte: string, couleur: Col
 		trait = trait,
 	}
 	racine.MouseEnter:Connect(function()
+		-- Au toucher, MouseLeave n'arrive souvent pas : le bouton resterait agrandi.
+		if UserInputService:GetLastInputType() == Enum.UserInputType.Touch then
+			return
+		end
 		bouton.survol = true
 		appliquer(bouton)
 	end)
@@ -166,14 +176,13 @@ end
 function Bouton.activer(bouton: Bouton, actif: boolean)
 	bouton.actif = actif
 	bouton.survol, bouton.appui = false, false
-	bouton.racine.Active = actif
-	bouton.racine.Selectable = actif
+	bouton.racine.Interactable = actif
 	appliquer(bouton)
 end
 
 --- Petit « pop » pour attirer l'œil (l'action vient de devenir possible).
 function Bouton.pulser(bouton: Bouton)
-	Style.pop(bouton.echelle, 0.12)
+	Style.pop(bouton.echelle, MiseEnPage.ECHELLE_BOUTON.pop - 1)
 end
 
 return Bouton

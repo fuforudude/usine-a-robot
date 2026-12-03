@@ -36,8 +36,30 @@ end
 
 export type Zone = { x0: number, y0: number, x1: number, y1: number } -- px, coin haut gauche et bas droite
 
--- Taille du bouton Renaissance : Scale de l'écran, bornée en pixels (Style.bouton applique les bornes).
+-- Taille du bouton Renaissance : Scale de l'écran, bornée en pixels (Composants/Bouton applique les bornes).
 MiseEnPage.RENAISSANCE = { echelleX = 0.17, echelleY = 0.2, minX = 120, minY = 64, maxX = 190, maxY = 100 }
+
+-- Échelles des boutons (Composants/Bouton) : survol à la souris ou à la manette, « pop » d'attention. Ils grandissent
+-- depuis l'ancre du bouton, donc vers l'intérieur de l'écran pour le bouton Renaissance.
+MiseEnPage.ECHELLE_BOUTON = { survol = 1.05, pop = 1.12 }
+MiseEnPage.CONTOUR_BOUTON = 2.5 -- px : épaisseur du contour sombre, dessiné autour du bouton
+
+--- Échelle maximale que prend le bouton Renaissance. Au toucher, il n'y a ni survol ni « pop » : le bas droit est trop
+--- serré (saut), le bouton reste à sa taille.
+function MiseEnPage.echelleMaxRenaissance(tactile: boolean): number
+	return if tactile then 1 else MiseEnPage.ECHELLE_BOUTON.pop
+end
+
+MiseEnPage.DELAI_ANNONCE = 1 -- s : au plus une annonce de gains cumulés (« +total ») du compteur d'argent par seconde
+
+--- Temps à attendre avant d'annoncer les gains cumulés : 0 si la dernière annonce date de plus de `delai` secondes (ou
+--- n'a jamais eu lieu), sinon le temps qu'il reste. Les gains arrivés entre-temps s'ajoutent, aucun n'est perdu.
+function MiseEnPage.attenteAnnonce(derniere: number?, maintenant: number, delai: number): number
+	if not derniere then
+		return 0
+	end
+	return math.max(0, derniere + delai - maintenant)
+end
 
 local LISTE_BAS = 0.42 -- part de la hauteur réservée sous le haut droit : la liste des joueurs de Roblox (6 joueurs au plus)
 local SAUT = 230 -- px : largeur du bouton de saut (bas droite) et du joystick (bas gauche)
@@ -71,14 +93,17 @@ function MiseEnPage.renaissance(tactile: boolean): Ancrage
 	return { ancreX = 1, ancreY = 0.5, x = 0.99, y = 0.5 }
 end
 
---- Rectangle en pixels occupé par le bouton Renaissance sur un écran de cette taille.
+--- Rectangle en pixels que peut occuper le bouton Renaissance sur un écran de cette taille : à son échelle maximale
+--- (échelle depuis l'ancre) et avec son contour.
 function MiseEnPage.rectRenaissance(tactile: boolean, largeur: number, hauteur: number): Zone
 	local t, place = MiseEnPage.RENAISSANCE, MiseEnPage.renaissance(tactile)
-	local l = math.clamp(t.echelleX * largeur, t.minX, t.maxX)
-	local h = math.clamp(t.echelleY * hauteur, t.minY, t.maxY)
-	local x1 = place.x * largeur - (1 - place.ancreX) * l
+	local echelle = MiseEnPage.echelleMaxRenaissance(tactile)
+	local l = math.clamp(t.echelleX * largeur, t.minX, t.maxX) * echelle
+	local h = math.clamp(t.echelleY * hauteur, t.minY, t.maxY) * echelle
+	local x0 = place.x * largeur - place.ancreX * l
 	local y0 = place.y * hauteur - place.ancreY * h
-	return { x0 = x1 - l, y0 = y0, x1 = x1, y1 = y0 + h }
+	local c = MiseEnPage.CONTOUR_BOUTON
+	return { x0 = x0 - c, y0 = y0 - c, x1 = x0 + l + c, y1 = y0 + h + c }
 end
 
 MiseEnPage.ECART_BOUTONS = 8 -- studs : plus petit écart entre deux boutons voisins de la parcelle (Disposition)

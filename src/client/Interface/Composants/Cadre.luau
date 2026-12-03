@@ -58,7 +58,6 @@ function Cadre.panneau(parent: Instance, nom: string, options: OptionsCadre?): C
 	face.Name = "Face"
 	face.BackgroundColor3 = couleur
 	face.BorderSizePixel = 0
-	face.ClipsDescendants = reglages.titre ~= nil -- les coins du bandeau suivent l'arrondi de la face
 	face.Size = UDim2.new(1, 0, 1, -EPAISSEUR)
 	local coinsFace = Instance.new("UICorner")
 	coinsFace.CornerRadius = rayon
@@ -90,7 +89,19 @@ function Cadre.panneau(parent: Instance, nom: string, options: OptionsCadre?): C
 		bandeau.BorderSizePixel = 0
 		bandeau.Size = UDim2.fromScale(1, HAUTEUR_BANDEAU)
 		bandeau.ZIndex = 2
-		Style.degrade(bandeau, 190)
+		-- ClipsDescendants ignore UICorner : le bandeau a les mêmes coins que la face, et une bande droite sur sa
+		-- moitié basse redresse ses coins du bas.
+		local coinsBandeau = Instance.new("UICorner")
+		coinsBandeau.CornerRadius = rayon
+		coinsBandeau.Parent = bandeau
+		local bande = Instance.new("Frame")
+		bande.Name = "Bande"
+		bande.AnchorPoint = Vector2.new(0, 1)
+		bande.Position = UDim2.fromScale(0, 1)
+		bande.Size = UDim2.fromScale(1, 0.5)
+		bande.BackgroundColor3 = couleurBandeau
+		bande.BorderSizePixel = 0
+		bande.Parent = bandeau
 		local filet = Instance.new("Frame") -- trait sombre sous le bandeau
 		filet.Name = "Filet"
 		filet.AnchorPoint = Vector2.new(0, 1)
@@ -98,6 +109,7 @@ function Cadre.panneau(parent: Instance, nom: string, options: OptionsCadre?): C
 		filet.Size = UDim2.new(1, 0, 0, 3)
 		filet.BackgroundColor3 = Style.assombrir(couleurBandeau, 0.6)
 		filet.BorderSizePixel = 0
+		filet.ZIndex = 2
 		filet.Parent = bandeau
 		titre =
 			Style.texte(bandeau, "Titre", reglages.titre, { titre = true, contour = 2, tailleMin = 14, tailleMax = 34 })
