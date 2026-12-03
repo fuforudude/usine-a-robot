@@ -18,6 +18,7 @@ local valeurRevenu: TextLabel? = nil
 local valeurRenaissances: TextLabel? = nil
 local desabonner: (() -> ())? = nil
 local connexions: { RBXScriptConnection } = {}
+local connexionCamera: RBXScriptConnection? = nil -- taille de la caméra courante
 
 --- Une colonne : petite légende au-dessus d'une grande valeur. Rend l'étiquette de la valeur.
 local function colonne(parent: Instance, nom: string, legende: string, largeur: number, couleur: Color3): TextLabel
@@ -56,6 +57,21 @@ local function adapter(panneau: Frame, limite: UISizeConstraint)
 	limite.MinSize = Vector2.new(cadre.minLargeur, cadre.minHauteur)
 end
 
+--- Écoute la taille de la fenêtre de la caméra courante (elle peut être remplacée) et adapte le cadre.
+local function suivreCamera(panneau: Frame, limite: UISizeConstraint)
+	if connexionCamera then
+		connexionCamera:Disconnect()
+		connexionCamera = nil
+	end
+	local camera = workspace.CurrentCamera
+	if camera then
+		connexionCamera = camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+			adapter(panneau, limite)
+		end)
+	end
+	adapter(panneau, limite)
+end
+
 --- Crée l'écran (une seule fois), caché jusqu'à afficher().
 function Hud.monter()
 	if ecran then
@@ -87,16 +103,13 @@ function Hud.monter()
 
 	neuf.Parent = Style.interfaceJoueur()
 	ecran = neuf
-	adapter(panneau, limite)
-	local camera = workspace.CurrentCamera
-	if camera then
-		table.insert(
-			connexions,
-			camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
-				adapter(panneau, limite)
-			end)
-		)
-	end
+	suivreCamera(panneau, limite)
+	table.insert(
+		connexions,
+		workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+			suivreCamera(panneau, limite)
+		end)
+	)
 	desabonner = Etat.surEtat(function(etat)
 		mettreAJour(etat)
 	end)
@@ -127,6 +140,10 @@ function Hud.detruire()
 		connexion:Disconnect()
 	end
 	table.clear(connexions)
+	if connexionCamera then
+		connexionCamera:Disconnect()
+		connexionCamera = nil
+	end
 	if ecran then
 		ecran:Destroy()
 	end
