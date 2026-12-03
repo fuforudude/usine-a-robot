@@ -24,6 +24,7 @@ type EtiquetteBouton = {
 	gui: BillboardGui,
 	prix: TextLabel,
 	manque: TextLabel,
+	niveau: number, -- 0, 1, 2 : hauteur de l'étiquette (voisins à des hauteurs différentes, voir MiseEnPage)
 }
 
 type EtiquetteEnseigne = {
@@ -40,18 +41,21 @@ local boutons: { [Instance]: EtiquetteBouton } = {}
 local enseignes: { [Instance]: EtiquetteEnseigne } = {}
 local connexions: { RBXScriptConnection } = {}
 local connexionsCamera: { RBXScriptConnection } = {}
+local niveaux: { [string]: number } = {} -- par identifiant d'achat, calculé au montage depuis Disposition
 local desabonner: (() -> ())? = nil
 local actif = false
 
---- Taille en pixels et distance d'affichage des étiquettes, selon l'écran et la caméra (voir MiseEnPage.etiquette).
-local function appliquerTaille(gui: BillboardGui)
+--- Taille en pixels, distance d'affichage et hauteur des étiquettes, selon l'écran et la caméra (voir
+--- MiseEnPage.etiquette et MiseEnPage.pasEtiquette).
+local function appliquerTaille(gui: BillboardGui, niveau: number)
 	local camera = workspace.CurrentCamera
-	local mesure = MiseEnPage.etiquette(
-		if camera then camera.ViewportSize.Y else HAUTEUR_DEFAUT,
-		if camera then camera.FieldOfView else CHAMP_DEFAUT
-	)
+	local hauteurEcran = if camera then camera.ViewportSize.Y else HAUTEUR_DEFAUT
+	local champ = if camera then camera.FieldOfView else CHAMP_DEFAUT
+	local mesure = MiseEnPage.etiquette(hauteurEcran, champ)
 	gui.Size = UDim2.fromOffset(mesure.largeur, mesure.hauteur)
 	gui.MaxDistance = mesure.distanceMax
+	gui.StudsOffsetWorldSpace =
+		Vector3.new(0, MiseEnPage.HAUTEUR_BASE + niveau * MiseEnPage.pasEtiquette(hauteurEcran, champ), 0)
 end
 
 local function parcelleDuJoueur(): number?
@@ -90,11 +94,11 @@ local function ajouterBouton(instance: Instance)
 	end
 
 	-- Taille en pixels (Offset) : même lisibilité de près et de loin, sans étiquettes géantes qui se chevauchent.
+	local niveau = niveaux[idBrut :: string] or 0
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "Etiquette"
 	gui.Adornee = instance
-	gui.StudsOffsetWorldSpace = Vector3.new(0, 4, 0)
-	appliquerTaille(gui)
+	appliquerTaille(gui, niveau)
 	gui.LightInfluence = 0
 	gui.ResetOnSpawn = false
 	local fond = Instance.new("Frame")
@@ -131,8 +135,15 @@ local function ajouterBouton(instance: Instance)
 	fond.Parent = gui
 	gui.Parent = instance
 
-	local etiquette: EtiquetteBouton =
-		{ bouton = instance, achat = achat, parcelle = parcelle, gui = gui, prix = prix, manque = manque }
+	local etiquette: EtiquetteBouton = {
+		bouton = instance,
+		achat = achat,
+		parcelle = parcelle,
+		gui = gui,
+		prix = prix,
+		manque = manque,
+		niveau = niveau,
+	}
 	boutons[instance] = etiquette
 	rafraichirBouton(etiquette)
 end
@@ -244,7 +255,7 @@ end
 
 local function retaillerEtiquettes()
 	for _, etiquette in boutons do
-		appliquerTaille(etiquette.gui)
+		appliquerTaille(etiquette.gui, etiquette.niveau)
 	end
 end
 
@@ -274,6 +285,11 @@ function EtiquettesMonde.monter()
 		return
 	end
 	actif = true
+	local positions: { [string]: { x: number, z: number } } = {}
+	for id, place in Disposition.BOUTONS do
+		positions[id] = { x = place.position.x, z = place.position.z }
+	end
+	niveaux = MiseEnPage.niveauxEtiquettes(positions, MiseEnPage.SEUIL_VOISINS)
 	local tagBouton, tagParcelle = Disposition.TAGS.bouton, Disposition.TAGS.parcelle
 	table.insert(connexions, CollectionService:GetInstanceAddedSignal(tagBouton):Connect(ajouterBouton))
 	table.insert(connexions, CollectionService:GetInstanceRemovedSignal(tagBouton):Connect(retirerBouton))

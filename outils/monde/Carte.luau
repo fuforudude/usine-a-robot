@@ -111,7 +111,7 @@ return function(R, Disposition)
 			local x = parcelle.position.x + cote * 12
 			piece(eclairage, "Mat", { 0.8, 12, 0.8 }, { x, 6, z }, SOMBRE)
 			local options = { forme = FORME.Ball, materiau = MATERIAU.Neon, traversable = true }
-			-- Neon ambré sombre et translucide : un Neon presque blanc sature sous le Bloom de la place.
+			-- Neon ambré sombre et translucide : un Neon presque blanc sature à l'écran (la place n'a aucun BloomEffect).
 			local lampe = piece(eclairage, "Lampe", { 2, 2, 2 }, { x, 12.9, z }, rgb(214, 140, 62), options)
 			lampe.Transparency = 0.25
 		end
