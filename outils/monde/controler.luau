@@ -6,11 +6,14 @@ local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
+local R = require("./R") -- les constructeurs que generer.luau donne aux constructions
 local serde = require("@lune/serde")
 
 local DOSSIER = process.args[1] or "monde"
 local TOLERANCE = 0.01
-local BUDGET = 3000 -- pièces au plus dans le monde entier
+-- Pièces au plus dans le monde entier (carte, parcelles, décor de la bibliothèque). Passe de détail : environ 3 450
+-- mesurées (dont ~230 MeshPart), 41 000 à 90 000 triangles et 56 à 82 appels de dessin selon la vue.
+local BUDGET = 4500
 
 local function donnees(nom)
 	return luau.load(fs.readFile(`src/partage/{nom}.luau`), { debugName = nom })()
@@ -170,7 +173,77 @@ local function charger(nom)
 	return racines[1]
 end
 
-local CLASSES = { Model = true, Folder = true, Part = true, WedgePart = true, SpawnLocation = true }
+-- MeshPart : objets de la bibliothèque (Decor) ; PointLight : lumières des lampadaires.
+local CLASSES = {
+	Model = true,
+	Folder = true,
+	Part = true,
+	WedgePart = true,
+	SpawnLocation = true,
+	MeshPart = true,
+	PointLight = true,
+}
+
+-- Le décor d'une parcelle (dossier Decor, construction Decor) ne gêne rien de ce que le plan réserve : bâtiments (au-dessus
+-- du sol peint), boutons, tapis et trajet des pièces, vente, enseigne, apparition, passage du portail. Une pièce plate
+-- (dessus à y <= 0,1 : peinture au sol) peut passer dessous.
+local function zonesReservees()
+	local zones = {}
+	local function ajouter(boite, nom)
+		table.insert(zones, { boite = boite, nom = nom })
+	end
+	for id, emplacement in Disposition.BATIMENTS do
+		local b = boiteDe(emplacement)
+		b.y1 = 0.1
+		ajouter(b, `bâtiment {id}`)
+	end
+	for id, emplacement in Disposition.BOUTONS do
+		local b = boiteDe(emplacement)
+		b.y2 = 6 -- le joueur doit pouvoir marcher dessus
+		ajouter(b, `bouton {id}`)
+	end
+	local points, demi = Disposition.TAPIS.points, Disposition.TAPIS.largeur / 2
+	for i = 1, #points - 1 do
+		local a, b = points[i], points[i + 1]
+		ajouter({
+			x1 = math.min(a.x, b.x) - demi,
+			x2 = math.max(a.x, b.x) + demi,
+			y1 = 0.1,
+			y2 = 3,
+			z1 = math.min(a.z, b.z) - demi,
+			z2 = math.max(a.z, b.z) + demi,
+		}, `tapis {i}`)
+	end
+	ajouter(boiteDe(Disposition.VENTE), "vente")
+	ajouter(boiteDe(Disposition.ENSEIGNE), "enseigne")
+	local a = Disposition.APPARITION
+	ajouter({
+		x1 = a.position.x - a.taille.x / 2,
+		x2 = a.position.x + a.taille.x / 2,
+		y1 = 0,
+		y2 = 7,
+		z1 = a.position.z - a.taille.z / 2,
+		z2 = a.position.z + a.taille.z / 2,
+	}, "apparition")
+	ajouter({ x1 = -6, x2 = 6, y1 = 0, y2 = 9, z1 = -52, z2 = -44 }, "passage du portail")
+	return zones
+end
+local ZONES = zonesReservees()
+
+local function decorLibre(racine, repere, ou)
+	for _, piece in racine:GetDescendants() do
+		if not estPiece(piece) then
+			continue
+		end
+		local b = boitePiece(piece, repere)
+		if b.y2 <= 0.1 + TOLERANCE then
+			continue
+		end
+		for _, zone in ZONES do
+			verifier(not seTouchent(zone.boite, b), `{ou} : {piece.Name} empiète sur {zone.nom}`)
+		end
+	end
+end
 
 -- Règles communes : ni script ni texte, tout ancré, rien ne reçoit Touched hors boutons. Rend le nombre de pièces.
 local function communs(racine)
@@ -269,7 +342,15 @@ for numero, plan in Disposition.PARCELLES do
 		[ATTRIBUTS.proprietaireId] = 0,
 		[ATTRIBUTS.proprietaireNom] = "",
 	}, TAGS.parcelle)
-	verifier(#parcelle:GetChildren() == 6, `{nom} : {#parcelle:GetChildren()} enfants au lieu de 6`)
+	verifier(#parcelle:GetChildren() == 7, `{nom} : {#parcelle:GetChildren()} enfants au lieu de 7`)
+
+	local decor = enfant(parcelle, "Decor", "Folder", nom)
+	if decor then
+		decorLibre(decor, repere, `{nom}.Decor`)
+		for _, d in decor:GetDescendants() do
+			verifier(#d:GetTags() == 0 and next(d:GetAttributes()) == nil, `{nom}.Decor.{d.Name} : tag ou attribut`)
+		end
+	end
 
 	local dalle = enfant(parcelle, NOMS.dalle, "Part", nom)
 	if dalle then
@@ -377,9 +458,21 @@ for numero, plan in Disposition.PARCELLES do
 	end
 end
 
+-- Le décor des objets de la bibliothèque (construction Decor), s'il a déjà été généré : mêmes règles communes, rien
+-- dans ce que le plan réserve, dans aucune parcelle.
+local racines, piecesDecor = { carte, parcelles }, 0
+if fs.isFile(`{DOSSIER}/Decor.rbxm`) then
+	local decor = charger("Decor")
+	piecesDecor = communs(decor)
+	for numero, plan in Disposition.PARCELLES do
+		decorLibre(decor, repereDe(plan), `Decor dans la parcelle {numero}`)
+	end
+	table.insert(racines, decor)
+end
+
 -- Aucun tag en trop, nulle part.
 local tags = {}
-for _, racine in { carte, parcelles } do
+for _, racine in racines do
 	for _, instance in racine:GetDescendants() do
 		for _, tag in instance:GetTags() do
 			tags[tag] = (tags[tag] or 0) + 1
@@ -396,17 +489,30 @@ do
 	verifier(tags[tag] == attendu, `tag {tag} : {tags[tag] or 0} au lieu de {attendu}`)
 end
 
--- Le .rbxm est à jour avec sa construction (sauf ceux que l'utilisateur a retouchés).
+-- Le .rbxm est à jour avec sa construction (sauf ceux que l'utilisateur a retouchés). Une construction qui attend un
+-- objet pas encore enregistré dans bibliotheque/ n'est pas un défaut tant que son .rbxm n'existe pas : elle est signalée.
+local enAttente = {}
 for nom, entree in serde.decode("json", fs.readFile("outils/monde/monde.json")) do
 	if entree.auteur ~= "utilisateur" then
-		local modele = luau.load(fs.readFile(entree.generateur), { debugName = nom })()(roblox, Disposition, Reglages)
-		local octets = roblox.serializeModel({ modele })
-		verifier(octets == fs.readFile(`{DOSSIER}/{nom}.rbxm`), `{nom}.rbxm : pas à jour, relancer generer.luau`)
+		local construire = luau.load(fs.readFile(entree.generateur), { debugName = nom })()
+		local ok, modele = pcall(construire, R, Disposition, Reglages)
+		local fichier = `{DOSSIER}/{nom}.rbxm`
+		if not ok and string.find(tostring(modele), R.MANQUANT, 1, true) then
+			verifier(not fs.isFile(fichier), `{nom}.rbxm : impossible de vérifier qu'il est à jour ({modele})`)
+			table.insert(enAttente, `{nom} ({modele})`)
+		elseif verifier(ok, `{nom} : la construction échoue ({modele})`) then
+			local octets = roblox.serializeModel({ modele })
+			verifier(octets == fs.readFile(fichier), `{nom}.rbxm : pas à jour, relancer generer.luau`)
+		end
 	end
 end
 
-verifier(piecesCarte + piecesParcelles <= BUDGET, "budget de pièces dépassé")
-print(`Pièces : {piecesCarte} (carte) + {piecesParcelles} (parcelles) = {piecesCarte + piecesParcelles}`)
+local total = piecesCarte + piecesParcelles + piecesDecor
+verifier(total <= BUDGET, "budget de pièces dépassé")
+print(`Pièces : {piecesCarte} (carte) + {piecesParcelles} (parcelles) + {piecesDecor} (décor) = {total}`)
+for _, attente in enAttente do
+	print(`En attente de la bibliothèque, non généré : {attente}`)
+end
 print(`{controles} contrôles, {#defauts} défauts`)
 for i, defaut in defauts do
 	if i > 40 then

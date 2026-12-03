@@ -1,0 +1,9 @@
+{
+  "ClassName": "ColorCorrectionEffect",
+  "Properties": {
+    "Brightness": 0.02,
+    "Contrast": 0.08,
+    "Saturation": 0.15,
+    "TintColor": [1, 0.98, 0.95]
+  }
+}

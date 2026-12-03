@@ -9,6 +9,12 @@
     "generateur": "outils/monde/Parcelles.luau",
     "sortie": "monde/Parcelles.rbxm",
     "auteur": "claude",
-    "note": "Les 6 parcelles : dalle, tapis, vente, enseigne, boutons et bâtiments, d'après Disposition et Reglages."
+    "note": "Les 6 parcelles : dalle, tapis, vente, enseigne, boutons, bâtiments et décor peint, d'après Disposition et Reglages."
+  },
+  "Decor": {
+    "generateur": "outils/monde/Decor.luau",
+    "sortie": "monde/Decor.rbxm",
+    "auteur": "claude",
+    "note": "Arbres, sapins, buissons, rochers, caisses, barils et cônes de bibliotheque/ (générés dans Studio), hors de ce que Disposition réserve."
   }
 }
