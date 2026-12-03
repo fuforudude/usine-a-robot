@@ -1,5 +1,5 @@
 --!strict
--- Renaissance : bouton avec la progression des achats (toujours visible, à droite), et fenêtre de confirmation qui dit ce
+-- Renaissance : bouton avec la progression des achats (toujours visible, à droite ; sous la liste des joueurs au toucher), et fenêtre de confirmation qui dit ce
 -- qui est perdu et gagné. Le bouton n'envoie que DemandeRenaissance, sans argument : le serveur revérifie tout.
 -- Entrées : souris et toucher (boutons), clavier R et manette Y (ouvrir), manette B et retour arrière (fermer).
 local ContextActionService = game:GetService("ContextActionService")
@@ -168,12 +168,18 @@ local function mettreAJour(etat: Etat.EtatJoueur)
 end
 
 local function creerBouton(parent: Instance)
-	local principal =
-		Style.bouton(parent, "Bouton", Textes.renaissanceTitre, Style.COULEURS.fondClair, Vector2.new(120, 64))
-	principal.Size = UDim2.fromScale(0.17, 0.2)
+	local taille = MiseEnPage.RENAISSANCE -- mêmes valeurs que MiseEnPage.rectRenaissance (zones réservées, testées)
+	local principal = Style.bouton(
+		parent,
+		"Bouton",
+		Textes.renaissanceTitre,
+		Style.COULEURS.fondClair,
+		Vector2.new(taille.minX, taille.minY)
+	)
+	principal.Size = UDim2.fromScale(taille.echelleX, taille.echelleY)
 	local limite = principal:FindFirstChildOfClass("UISizeConstraint")
 	if limite then
-		limite.MaxSize = Vector2.new(190, 100)
+		limite.MaxSize = Vector2.new(taille.maxX, taille.maxY)
 	end
 	local trait = Instance.new("UIStroke")
 	trait.Color = Style.COULEURS.trait
@@ -215,8 +221,8 @@ local function creerBouton(parent: Instance)
 	bouton = principal
 end
 
---- Au toucher (dernière entrée utilisée), hors de la zone du bouton de saut et des commandes de Roblox (bas droite) :
---- voir MiseEnPage.renaissance. Ne réécrit rien tant que la disposition ne change pas.
+--- Au toucher (dernière entrée utilisée), hors de la liste des joueurs, du menu Roblox, du HUD et du saut : voir
+--- MiseEnPage.renaissance. Ne réécrit rien tant que la disposition ne change pas.
 local function placerBouton()
 	if not bouton then
 		return

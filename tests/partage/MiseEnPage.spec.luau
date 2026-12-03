@@ -19,11 +19,49 @@ return function()
 			expect(a.y).to.equal(0.5)
 		end)
 
-		it("passe en haut à droite au toucher, hors de la zone du saut (bas droite)", function()
+		it("se met à droite, sous la zone de la liste des joueurs, au toucher", function()
 			local a = MiseEnPage.renaissance(true)
 			expect(a.ancreY).to.equal(0)
-			expect(a.y < 0.1).to.equal(true)
 			expect(a.x > 0.9).to.equal(true)
+			expect(a.y > 0.4).to.equal(true)
+		end)
+
+		-- Écrans de la QA : téléphone 800x360 et 874x402, tablette 1179x819, PC tactile 1365x768.
+		local ECRANS = { { 800, 360 }, { 874, 402 }, { 1179, 819 }, { 1365, 768 } }
+
+		local function recouvre(a: MiseEnPage.Zone, b: MiseEnPage.Zone): boolean
+			return a.x0 < b.x1 and b.x0 < a.x1 and a.y0 < b.y1 and b.y0 < a.y1
+		end
+
+		it("ne recouvre ni la liste des joueurs, ni la barre Roblox, ni le HUD, ni le saut et le joystick", function()
+			for _, tactile in { true, false } do
+				for _, ecran in ECRANS do
+					local largeur, hauteur = ecran[1], ecran[2]
+					if not tactile and hauteur < 700 then
+						continue -- milieu droit à la souris : pensé pour un écran d'ordinateur
+					end
+					local rect = MiseEnPage.rectRenaissance(tactile, largeur, hauteur)
+					for nom, zone in MiseEnPage.zonesReservees(largeur, hauteur) do
+						if tactile or (nom ~= "saut" and nom ~= "joystick") then
+							expect(recouvre(rect, zone)).to.equal(false)
+						end
+					end
+					-- Entier dans l'écran.
+					expect(rect.x0 >= 0 and rect.y0 >= 0 and rect.x1 <= largeur and rect.y1 <= hauteur).to.equal(true)
+				end
+			end
+		end)
+
+		it("la zone de la liste couvre la capture de la QA (tablette 1179x819 : 1009,4 à 1182,68)", function()
+			local liste = MiseEnPage.zonesReservees(1179, 819).listeJoueurs
+			expect(liste.x0 <= 1009 and liste.y0 <= 4 and liste.y1 >= 68).to.equal(true)
+		end)
+		it("garde les zones réservées à leur place (le test ci-dessus ne passe pas par des zones vides)", function()
+			for _, ecran in ECRANS do
+				for _, zone in MiseEnPage.zonesReservees(ecran[1], ecran[2]) do
+					expect(zone.x1 > zone.x0 and zone.y1 > zone.y0).to.equal(true)
+				end
+			end
 		end)
 	end)
 
@@ -128,6 +166,95 @@ return function()
 				end
 			end
 			expect(MiseEnPage.ECART_BOUTONS <= plusPetit + 1e-6).to.equal(true)
+		end)
+	end)
+
+	describe("niveauxEtiquettes", function()
+		local Disposition = require(ReplicatedStorage.Partage.Disposition)
+		local function positions()
+			local p = {}
+			for id, b in Disposition.BOUTONS do
+				p[id] = { x = b.position.x, z = b.position.z }
+			end
+			return p
+		end
+		local function distance(a, b)
+			return math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2)
+		end
+
+		it(
+			"donne des niveaux différents à deux boutons plus proches que le seuil, y compris la rangée à 8 studs",
+			function()
+				local p = positions()
+				local niveaux = MiseEnPage.niveauxEtiquettes(p, MiseEnPage.SEUIL_VOISINS)
+				local paires, huit = 0, 0
+				for a, pa in p do
+					for b, pb in p do
+						if a < b and distance(pa, pb) < MiseEnPage.SEUIL_VOISINS then
+							paires += 1
+							expect(niveaux[a] ~= niveaux[b]).to.equal(true)
+							if math.abs(distance(pa, pb) - MiseEnPage.ECART_BOUTONS) < 1e-6 then
+								huit += 1
+							end
+						end
+					end
+				end
+				expect(paires > 0 and huit > 0).to.equal(true) -- le test exerce de vraies paires
+				-- Disposition : seconde branche, z = -22 + 8 * rang, x = 12.
+				expect(niveaux.vernis ~= niveaux.calibrage).to.equal(true)
+				expect(niveaux.calibrage ~= niveaux.programmation).to.equal(true)
+			end
+		)
+
+		it("est le même à chaque appel, quel que soit l'ordre d'itération", function()
+			local a = MiseEnPage.niveauxEtiquettes(positions(), MiseEnPage.SEUIL_VOISINS)
+			local inverse = {}
+			local ids = {}
+			for id in positions() do
+				table.insert(ids, id)
+			end
+			table.sort(ids, function(x, y)
+				return x > y
+			end)
+			local p = positions()
+			for _, id in ids do
+				inverse[id] = p[id]
+			end
+			local b = MiseEnPage.niveauxEtiquettes(inverse, MiseEnPage.SEUIL_VOISINS)
+			for id, niveau in a do
+				expect(b[id]).to.equal(niveau)
+			end
+		end)
+
+		it("garde peu de niveaux (les étiquettes ne montent pas trop haut)", function()
+			local haut = 0
+			for _, niveau in MiseEnPage.niveauxEtiquettes(positions(), MiseEnPage.SEUIL_VOISINS) do
+				haut = math.max(haut, niveau)
+			end
+			expect(haut <= 2).to.equal(true)
+		end)
+
+		it("sépare deux étiquettes voisines d'au moins la hauteur d'une étiquette, de 12 à 30 studs", function()
+			local p = positions()
+			local niveaux = MiseEnPage.niveauxEtiquettes(p, MiseEnPage.SEUIL_VOISINS)
+			for _, hauteur in { 360, 402, 768, 819, 1080 } do
+				for _, champ in { 55, 70, 90 } do
+					local pas = MiseEnPage.pasEtiquette(hauteur, champ)
+					local focale = (hauteur / 2) / math.tan(math.rad(champ) / 2)
+					local pixels = MiseEnPage.etiquette(hauteur, champ).hauteur
+					for a, pa in p do
+						for b, pb in p do
+							if a < b and distance(pa, pb) < MiseEnPage.SEUIL_VOISINS then
+								local ecart = math.abs(niveaux[a] - niveaux[b]) * pas
+								for dist = 12, 30, 6 do
+									-- écart vertical à l'écran, en pixels, au moins la hauteur d'une étiquette
+									expect(ecart * focale / dist >= pixels - 1e-6).to.equal(true)
+								end
+							end
+						end
+					end
+				end
+			end
 		end)
 	end)
 end
