@@ -3,6 +3,11 @@
 local Players = game:GetService("Players")
 
 export type Genre = "info" | "succes" | "erreur"
+export type Modale = {
+	ecrans: { ScreenGui }, -- voile puis fenêtre : à parenter, activer et détruire ensemble
+	voile: Frame,
+	cadre: Frame, -- zone sûre de la fenêtre, transparente : y poser le panneau
+}
 export type OptionsTexte = {
 	gras: boolean?,
 	couleur: Color3?,
@@ -53,6 +58,54 @@ function Style.creerEcran(nom: string, ordre: number): ScreenGui
 	ecran.DisplayOrder = ordre
 	ecran.Enabled = false
 	return ecran
+end
+
+--- Fenêtre modale en deux ScreenGui : le voile sombre couvre tout l'écran (ScreenInsets = None : zones sûres, encoches et
+--- barre du haut comprises), la fenêtre reste dans les zones sûres, au-dessus du voile. Cachée jusqu'à montrerModale.
+function Style.creerModale(nom: string, ordre: number): Modale
+	local ecranVoile = Style.creerEcran(nom .. "Voile", ordre - 1)
+	ecranVoile.ScreenInsets = Enum.ScreenInsets.None
+	local voile = Instance.new("Frame")
+	voile.Name = "Voile"
+	voile.BackgroundColor3 = Color3.new(0, 0, 0)
+	voile.BackgroundTransparency = 0.45
+	voile.BorderSizePixel = 0
+	voile.Size = UDim2.fromScale(1, 1)
+	voile.Active = true -- avale les clics et touchers : rien ne se passe derrière la fenêtre
+	voile.Visible = false
+	voile.Parent = ecranVoile
+	local ecranFenetre = Style.creerEcran(nom, ordre)
+	local cadre = Instance.new("Frame")
+	cadre.Name = "Fenetre"
+	cadre.BackgroundTransparency = 1
+	cadre.BorderSizePixel = 0
+	cadre.Size = UDim2.fromScale(1, 1)
+	cadre.Visible = false
+	cadre.Parent = ecranFenetre
+	return { ecrans = { ecranVoile, ecranFenetre }, voile = voile, cadre = cadre }
+end
+
+function Style.montrerModale(modale: Modale, visible: boolean)
+	modale.voile.Visible = visible
+	modale.cadre.Visible = visible
+end
+
+function Style.activerModale(modale: Modale, actif: boolean)
+	for _, ecran in modale.ecrans do
+		ecran.Enabled = actif
+	end
+end
+
+function Style.parenterModale(modale: Modale)
+	for _, ecran in modale.ecrans do
+		ecran.Parent = Style.interfaceJoueur()
+	end
+end
+
+function Style.detruireModale(modale: Modale)
+	for _, ecran in modale.ecrans do
+		ecran:Destroy()
+	end
 end
 
 --- Le PlayerGui du joueur local (attend sa création).

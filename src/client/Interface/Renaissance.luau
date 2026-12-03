@@ -9,6 +9,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Nombres = require(ReplicatedStorage.Partage.Nombres)
+local MiseEnPage = require(ReplicatedStorage.Partage.MiseEnPage)
 local Regles = require(ReplicatedStorage.Partage.Regles)
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
 local Remotes = require(ReplicatedStorage.Partage.Remotes)
@@ -27,7 +28,7 @@ local bouton: TextButton? = nil
 local titre: TextLabel? = nil
 local progression: TextLabel? = nil
 local remplissage: Frame? = nil
-local fenetre: Frame? = nil -- fond sombre de la confirmation
+local modale: Style.Modale? = nil -- confirmation : voile plein écran + fenêtre dans les zones sûres
 local echelleFenetre: UIScale? = nil
 local corps: { TextLabel } = {}
 local boutonAnnuler: TextButton? = nil
@@ -63,8 +64,8 @@ local function fermerConfirmation()
 	end
 	ouverte = false
 	ContextActionService:UnbindAction(ACTION_FERMER)
-	if fenetre then
-		fenetre.Visible = false
+	if modale then
+		Style.montrerModale(modale, false)
 	end
 	if GuiService.SelectedObject == boutonAnnuler or GuiService.SelectedObject == boutonConfirmer then
 		GuiService.SelectedObject = selectionAvant
@@ -73,7 +74,7 @@ local function fermerConfirmation()
 end
 
 local function ouvrirConfirmation(etat: Etat.EtatJoueur)
-	if ouverte or not fenetre or not echelleFenetre then
+	if ouverte or not modale or not echelleFenetre then
 		return
 	end
 	local fait = compter(etat.achats)
@@ -86,7 +87,7 @@ local function ouvrirConfirmation(etat: Etat.EtatJoueur)
 		Nombres.abreger(Regles.multiplicateur(renaissances), 1)
 	)
 	ouverte = true
-	fenetre.Visible = true
+	Style.montrerModale(modale, true)
 	echelleFenetre.Scale = 0.92
 	TweenService:Create(echelleFenetre, TweenInfo.new(Style.DUREE_ANIMATION), { Scale = 1 }):Play()
 	-- Retour : manette B ou retour arrière, avant tout le reste (le menu Roblox ne s'ouvre pas pour un B de la fenêtre).
@@ -168,8 +169,6 @@ end
 local function creerBouton(parent: Instance)
 	local principal =
 		Style.bouton(parent, "Bouton", Textes.renaissanceTitre, Style.COULEURS.fondClair, Vector2.new(120, 64))
-	principal.AnchorPoint = Vector2.new(1, 0.5)
-	principal.Position = UDim2.fromScale(0.99, 0.5)
 	principal.Size = UDim2.fromScale(0.17, 0.2)
 	local limite = principal:FindFirstChildOfClass("UISizeConstraint")
 	if limite then
@@ -215,18 +214,18 @@ local function creerBouton(parent: Instance)
 	bouton = principal
 end
 
-local function creerFenetre(parent: Instance)
-	local fond = Instance.new("Frame")
-	fond.Name = "Confirmation"
-	fond.BackgroundColor3 = Color3.new(0, 0, 0)
-	fond.BackgroundTransparency = 0.45
-	fond.BorderSizePixel = 0
-	fond.Size = UDim2.fromScale(1, 1)
-	fond.Active = true -- avale les clics et touchers : rien ne se passe derrière la fenêtre
-	fond.Visible = false
-	fond.ZIndex = 10
+--- Au toucher, hors de la zone du bouton de saut et des commandes de Roblox (bas droite) : voir MiseEnPage.renaissance.
+local function placerBouton()
+	if not bouton then
+		return
+	end
+	local place = MiseEnPage.renaissance(UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled)
+	bouton.AnchorPoint = Vector2.new(place.ancreX, place.ancreY)
+	bouton.Position = UDim2.fromScale(place.x, place.y)
+end
 
-	local panneau = Style.panneau(fond, "Panneau")
+local function creerFenetre(neuve: Style.Modale)
+	local panneau = Style.panneau(neuve.cadre, "Panneau")
 	panneau.AnchorPoint = Vector2.new(0.5, 0.5)
 	panneau.Position = UDim2.fromScale(0.5, 0.5)
 	panneau.Size = UDim2.fromScale(0.72, 0.72)
@@ -303,8 +302,6 @@ local function creerFenetre(parent: Instance)
 
 	table.insert(connexions, annuler.Activated:Connect(fermerConfirmation))
 	table.insert(connexions, valider.Activated:Connect(confirmer))
-	fond.Parent = parent
-	fenetre = fond
 end
 
 --- Crée l'écran (une seule fois), caché jusqu'à afficher(). Obtient tout de suite le remote de demande.
@@ -314,9 +311,14 @@ function Renaissance.monter()
 	end
 	local neuf = Style.creerEcran("Renaissance", 40)
 	creerBouton(neuf)
-	creerFenetre(neuf)
+	local neuve = Style.creerModale("RenaissanceConfirmation", 42)
+	creerFenetre(neuve)
 	neuf.Parent = Style.interfaceJoueur()
-	ecran = neuf
+	Style.parenterModale(neuve)
+	ecran, modale = neuf, neuve
+	placerBouton()
+	-- Le type d'entrée change (toucher, souris, manette) : la place suit.
+	table.insert(connexions, UserInputService.LastInputTypeChanged:Connect(placerBouton))
 
 	if bouton then
 		table.insert(connexions, bouton.Activated:Connect(demander))
@@ -348,12 +350,18 @@ function Renaissance.afficher()
 	if ecran then
 		ecran.Enabled = true
 	end
+	if modale then
+		Style.activerModale(modale, true)
+	end
 end
 
 function Renaissance.cacher()
 	fermerConfirmation()
 	if ecran then
 		ecran.Enabled = false
+	end
+	if modale then
+		Style.activerModale(modale, false)
 	end
 end
 
@@ -378,8 +386,11 @@ function Renaissance.detruire()
 	if ecran then
 		ecran:Destroy()
 	end
+	if modale then
+		Style.detruireModale(modale)
+	end
 	ecran, bouton, titre, progression, remplissage = nil, nil, nil, nil, nil
-	fenetre, echelleFenetre, boutonAnnuler, boutonConfirmer, demande = nil, nil, nil, nil, nil
+	modale, echelleFenetre, boutonAnnuler, boutonConfirmer, demande = nil, nil, nil, nil, nil
 	table.clear(corps)
 	derniereRenaissances, enAttente, ouverte = nil, false, false
 end

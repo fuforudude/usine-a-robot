@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Nombres = require(ReplicatedStorage.Partage.Nombres)
+local MiseEnPage = require(ReplicatedStorage.Partage.MiseEnPage)
 local Regles = require(ReplicatedStorage.Partage.Regles)
 local Etat = require(script.Parent.Etat)
 local Style = require(script.Parent.Style)
@@ -16,6 +17,7 @@ local valeurArgent: TextLabel? = nil
 local valeurRevenu: TextLabel? = nil
 local valeurRenaissances: TextLabel? = nil
 local desabonner: (() -> ())? = nil
+local connexions: { RBXScriptConnection } = {}
 
 --- Une colonne : petite légende au-dessus d'une grande valeur. Rend l'étiquette de la valeur.
 local function colonne(parent: Instance, nom: string, legende: string, largeur: number, couleur: Color3): TextLabel
@@ -44,6 +46,14 @@ local function mettreAJour(etat: Etat.EtatJoueur)
 		math.floor(etat.renaissances),
 		Nombres.abreger(Regles.multiplicateur(etat.renaissances), 1)
 	)
+end
+
+--- Cadre plus compact sur un petit écran (téléphone en paysage) ; suit les rotations et redimensionnements.
+local function adapter(panneau: Frame, limite: UISizeConstraint)
+	local camera = workspace.CurrentCamera
+	local cadre = MiseEnPage.hud(if camera then camera.ViewportSize.Y else 720) -- la caméra connaît la taille même écran caché
+	panneau.Size = UDim2.fromScale(cadre.largeur, cadre.hauteur)
+	limite.MinSize = Vector2.new(cadre.minLargeur, cadre.minHauteur)
 end
 
 --- Crée l'écran (une seule fois), caché jusqu'à afficher().
@@ -77,6 +87,16 @@ function Hud.monter()
 
 	neuf.Parent = Style.interfaceJoueur()
 	ecran = neuf
+	adapter(panneau, limite)
+	local camera = workspace.CurrentCamera
+	if camera then
+		table.insert(
+			connexions,
+			camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+				adapter(panneau, limite)
+			end)
+		)
+	end
 	desabonner = Etat.surEtat(function(etat)
 		mettreAJour(etat)
 	end)
@@ -103,6 +123,10 @@ function Hud.detruire()
 		desabonner()
 		desabonner = nil
 	end
+	for _, connexion in connexions do
+		connexion:Disconnect()
+	end
+	table.clear(connexions)
 	if ecran then
 		ecran:Destroy()
 	end

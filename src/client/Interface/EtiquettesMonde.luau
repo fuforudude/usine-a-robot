@@ -8,13 +8,14 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Disposition = require(ReplicatedStorage.Partage.Disposition)
+local MiseEnPage = require(ReplicatedStorage.Partage.MiseEnPage)
 local Nombres = require(ReplicatedStorage.Partage.Nombres)
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
 local Etat = require(script.Parent.Etat)
 local Style = require(script.Parent.Style)
 local Textes = require(script.Parent.Textes)
 
-local DISTANCE_MAX = 70 -- studs : au-delà, l'étiquette d'un bouton disparaît
+local HAUTEUR_DEFAUT, CHAMP_DEFAUT = 720, 70 -- sans caméra (démarrage) : écran moyen, champ de vision par défaut
 
 type EtiquetteBouton = {
 	bouton: BasePart,
@@ -38,8 +39,20 @@ local EtiquettesMonde = {}
 local boutons: { [Instance]: EtiquetteBouton } = {}
 local enseignes: { [Instance]: EtiquetteEnseigne } = {}
 local connexions: { RBXScriptConnection } = {}
+local connexionsCamera: { RBXScriptConnection } = {}
 local desabonner: (() -> ())? = nil
 local actif = false
+
+--- Taille en pixels et distance d'affichage des étiquettes, selon l'écran et la caméra (voir MiseEnPage.etiquette).
+local function appliquerTaille(gui: BillboardGui)
+	local camera = workspace.CurrentCamera
+	local mesure = MiseEnPage.etiquette(
+		if camera then camera.ViewportSize.Y else HAUTEUR_DEFAUT,
+		if camera then camera.FieldOfView else CHAMP_DEFAUT
+	)
+	gui.Size = UDim2.fromOffset(mesure.largeur, mesure.hauteur)
+	gui.MaxDistance = mesure.distanceMax
+end
 
 local function parcelleDuJoueur(): number?
 	local valeur = Players.LocalPlayer:GetAttribute(Disposition.ATTRIBUTS.parcelle)
@@ -76,13 +89,12 @@ local function ajouterBouton(instance: Instance)
 		return
 	end
 
-	-- Taille en studs (Scale d'un BillboardGui) : l'étiquette rétrécit avec la distance, comme le décor.
+	-- Taille en pixels (Offset) : même lisibilité de près et de loin, sans étiquettes géantes qui se chevauchent.
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "Etiquette"
 	gui.Adornee = instance
-	gui.Size = UDim2.fromScale(10, 4)
 	gui.StudsOffsetWorldSpace = Vector3.new(0, 4, 0)
-	gui.MaxDistance = DISTANCE_MAX
+	appliquerTaille(gui)
 	gui.LightInfluence = 0
 	gui.ResetOnSpawn = false
 	local fond = Instance.new("Frame")
@@ -104,15 +116,15 @@ local function ajouterBouton(instance: Instance)
 	colonne.SortOrder = Enum.SortOrder.LayoutOrder
 	colonne.Parent = fond
 
-	-- Pas de borne de taille de texte en pixels : la taille réelle dépend de la distance, le texte suit son cadre.
-	local nom = Style.texte(fond, "Nom", achat.nom, { gras = true, tailleMin = 1, tailleMax = 200 })
+	-- Le cadre a une taille fixe en pixels : le texte suit son cadre, borné pour rester lisible.
+	local nom = Style.texte(fond, "Nom", achat.nom, { gras = true, tailleMin = 10, tailleMax = 26 })
 	nom.LayoutOrder = 1
 	nom.Size = UDim2.fromScale(1, 0.42)
-	local prix = Style.texte(fond, "Prix", "", { gras = true, tailleMin = 1, tailleMax = 200 })
+	local prix = Style.texte(fond, "Prix", "", { gras = true, tailleMin = 10, tailleMax = 24 })
 	prix.LayoutOrder = 2
 	prix.Size = UDim2.fromScale(1, 0.32)
 	local manque =
-		Style.texte(fond, "Manque", "", { couleur = Style.COULEURS.texteDiscret, tailleMin = 1, tailleMax = 200 })
+		Style.texte(fond, "Manque", "", { couleur = Style.COULEURS.texteDiscret, tailleMin = 10, tailleMax = 18 })
 	manque.LayoutOrder = 3
 	manque.Size = UDim2.fromScale(1, 0.26)
 	manque.Visible = false
@@ -230,6 +242,26 @@ local function retirerParcelle(parcelle: Instance)
 	end
 end
 
+local function retaillerEtiquettes()
+	for _, etiquette in boutons do
+		appliquerTaille(etiquette.gui)
+	end
+end
+
+--- Écoute la taille de la fenêtre et le champ de vision de la caméra courante (rotation du téléphone, zoom).
+local function suivreCamera()
+	for _, connexion in connexionsCamera do
+		connexion:Disconnect()
+	end
+	table.clear(connexionsCamera)
+	local camera = workspace.CurrentCamera
+	if camera then
+		table.insert(connexionsCamera, camera:GetPropertyChangedSignal("ViewportSize"):Connect(retaillerEtiquettes))
+		table.insert(connexionsCamera, camera:GetPropertyChangedSignal("FieldOfView"):Connect(retaillerEtiquettes))
+	end
+	retaillerEtiquettes()
+end
+
 local function rafraichirTout()
 	for _, etiquette in boutons do
 		rafraichirBouton(etiquette)
@@ -253,6 +285,8 @@ function EtiquettesMonde.monter()
 		Players.LocalPlayer:GetAttributeChangedSignal(Disposition.ATTRIBUTS.parcelle):Connect(rafraichirTout)
 	)
 	desabonner = Etat.surEtat(rafraichirTout)
+	table.insert(connexions, workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(suivreCamera))
+	suivreCamera()
 	for _, instance in CollectionService:GetTagged(tagBouton) do
 		ajouterBouton(instance)
 	end
@@ -271,6 +305,10 @@ function EtiquettesMonde.detruire()
 		connexion:Disconnect()
 	end
 	table.clear(connexions)
+	for _, connexion in connexionsCamera do
+		connexion:Disconnect()
+	end
+	table.clear(connexionsCamera)
 	for instance in boutons do
 		retirerBouton(instance)
 	end

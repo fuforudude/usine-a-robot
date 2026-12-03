@@ -17,8 +17,7 @@ local ACTION_FERMER = "UsineGainsHorsLigneFermer"
 
 local GainsHorsLigne = {}
 
-local ecran: ScreenGui? = nil
-local fond: Frame? = nil
+local modale: Style.Modale? = nil
 local echelle: UIScale? = nil
 local texteCorps: TextLabel? = nil
 local texteRegle: TextLabel? = nil
@@ -34,8 +33,8 @@ local function fermer()
 	end
 	ouvert = false
 	ContextActionService:UnbindAction(ACTION_FERMER)
-	if fond then
-		fond.Visible = false
+	if modale then
+		Style.montrerModale(modale, false)
 	end
 	if bouton and GuiService.SelectedObject == bouton then
 		GuiService.SelectedObject = selectionAvant
@@ -44,7 +43,7 @@ local function fermer()
 end
 
 local function ouvrir(montant: number, duree: number)
-	if not (fond and echelle and texteCorps and texteRegle and bouton) then
+	if not (modale and echelle and texteCorps and texteRegle and bouton) then
 		return
 	end
 	texteCorps.Text = string.format(Textes.horsLigneCorps, Nombres.duree(duree), Nombres.abreger(math.floor(montant)))
@@ -59,10 +58,8 @@ local function ouvrir(montant: number, duree: number)
 		return -- déjà affiché : le texte est à jour, rien d'autre à faire
 	end
 	ouvert = true
-	if ecran then
-		ecran.Enabled = true -- un gain annoncé veut dire que le jeu est affiché
-	end
-	fond.Visible = true
+	Style.activerModale(modale, true) -- un gain annoncé veut dire que le jeu est affiché
+	Style.montrerModale(modale, true)
 	echelle.Scale = 0.92
 	TweenService:Create(echelle, TweenInfo.new(Style.DUREE_ANIMATION), { Scale = 1 }):Play()
 	ContextActionService:BindActionAtPriority(ACTION_FERMER, function(_nom, etatEntree)
@@ -79,20 +76,11 @@ end
 
 --- Crée l'écran (une seule fois) et écoute les gains. Le panneau s'ouvre tout seul quand le serveur en annonce un.
 function GainsHorsLigne.monter()
-	if ecran then
+	if modale then
 		return
 	end
-	local neuf = Style.creerEcran("GainsHorsLigne", 50)
-	local voile = Instance.new("Frame")
-	voile.Name = "Voile"
-	voile.BackgroundColor3 = Color3.new(0, 0, 0)
-	voile.BackgroundTransparency = 0.45
-	voile.BorderSizePixel = 0
-	voile.Size = UDim2.fromScale(1, 1)
-	voile.Active = true
-	voile.Visible = false
-	voile.ZIndex = 10
-	local panneau = Style.panneau(voile, "Panneau")
+	local neuve = Style.creerModale("GainsHorsLigne", 50)
+	local panneau = Style.panneau(neuve.cadre, "Panneau")
 	panneau.AnchorPoint = Vector2.new(0.5, 0.5)
 	panneau.Position = UDim2.fromScale(0.5, 0.5)
 	panneau.Size = UDim2.fromScale(0.7, 0.66)
@@ -137,23 +125,22 @@ function GainsHorsLigne.monter()
 	texteBouton.ZIndex = 13
 
 	table.insert(connexions, fermerBouton.Activated:Connect(fermer))
-	voile.Parent = neuf
-	neuf.Parent = Style.interfaceJoueur()
-	ecran, fond, echelle, texteCorps, texteRegle, bouton = neuf, voile, taille, corps, regle, fermerBouton
+	Style.parenterModale(neuve)
+	modale, echelle, texteCorps, texteRegle, bouton = neuve, taille, corps, regle, fermerBouton
 	desabonner = Etat.surGain(ouvrir)
 end
 
 --- afficher() active l'écran (le panneau lui-même ne s'ouvre qu'à un gain) ; cacher() ferme le panneau et masque l'écran.
 function GainsHorsLigne.afficher()
-	if ecran then
-		ecran.Enabled = true
+	if modale then
+		Style.activerModale(modale, true)
 	end
 end
 
 function GainsHorsLigne.cacher()
 	fermer()
-	if ecran then
-		ecran.Enabled = false
+	if modale then
+		Style.activerModale(modale, false)
 	end
 end
 
@@ -167,10 +154,10 @@ function GainsHorsLigne.detruire()
 		connexion:Disconnect()
 	end
 	table.clear(connexions)
-	if ecran then
-		ecran:Destroy()
+	if modale then
+		Style.detruireModale(modale)
 	end
-	ecran, fond, echelle, texteCorps, texteRegle, bouton = nil, nil, nil, nil, nil, nil
+	modale, echelle, texteCorps, texteRegle, bouton = nil, nil, nil, nil, nil
 	ouvert = false
 end
 
