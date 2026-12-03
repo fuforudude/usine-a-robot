@@ -52,6 +52,20 @@ return function()
 			end
 		end)
 
+		it("compte l'échelle maximale : plus grand à la souris (survol, pop), à sa taille au toucher", function()
+			local souris = MiseEnPage.rectRenaissance(false, 1365, 768)
+			local toucher = MiseEnPage.rectRenaissance(true, 1365, 768)
+			local c = MiseEnPage.CONTOUR_BOUTON
+			expect(MiseEnPage.echelleMaxRenaissance(true)).to.equal(1)
+			expect(MiseEnPage.echelleMaxRenaissance(false) >= MiseEnPage.ECHELLE_BOUTON.survol).to.equal(true)
+			expect(MiseEnPage.echelleMaxRenaissance(false) >= MiseEnPage.ECHELLE_BOUTON.pop).to.equal(true)
+			-- Taille de base 190 x 100 (bornée) : tactile = base + contour, souris = base x pop + contour.
+			expect(math.abs((toucher.x1 - toucher.x0) - (190 + 2 * c)) < 1e-6).to.equal(true)
+			expect(math.abs((souris.y1 - souris.y0) - (100 * MiseEnPage.ECHELLE_BOUTON.pop + 2 * c)) < 1e-6).to.equal(
+				true
+			)
+		end)
+
 		it("la zone de la liste couvre la capture de la QA (tablette 1179x819 : 1009,4 à 1182,68)", function()
 			local liste = MiseEnPage.zonesReservees(1179, 819).listeJoueurs
 			expect(liste.x0 <= 1009 and liste.y0 <= 4 and liste.y1 >= 68).to.equal(true)
@@ -62,6 +76,15 @@ return function()
 					expect(zone.x1 > zone.x0 and zone.y1 > zone.y0).to.equal(true)
 				end
 			end
+		end)
+	end)
+
+	describe("annonce des gains cumulés", function()
+		it("annonce tout de suite la première fois, puis au plus une fois par délai", function()
+			expect(MiseEnPage.attenteAnnonce(nil, 5, 1)).to.equal(0)
+			expect(MiseEnPage.attenteAnnonce(10, 11.5, 1)).to.equal(0)
+			expect(MiseEnPage.attenteAnnonce(10, 10, 1)).to.equal(1)
+			expect(math.abs(MiseEnPage.attenteAnnonce(10, 10.25, 1) - 0.75) < 1e-9).to.equal(true)
 		end)
 	end)
 

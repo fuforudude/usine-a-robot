@@ -24,7 +24,9 @@ local echelleRenaissances: UIScale? = nil
 local alveoleArgent: Frame? = nil -- porte les « +10 » flottants (zone libre sous le texte)
 local derniereArgent: number? = nil
 local dernieresRenaissances: number? = nil
-local dernierFlottant = 0 -- os.clock() du dernier « +10 » : un seul à la fois à cette cadence
+local gainEnAttente = 0 -- gains pas encore annoncés : cumulés en un seul « +total »
+local filAnnonce: thread? = nil -- annonce programmée
+local derniereAnnonce: number? = nil -- os.clock() de la dernière annonce
 local desabonner: (() -> ())? = nil
 local connexions: { RBXScriptConnection } = {}
 local connexionCamera: RBXScriptConnection? = nil -- taille de la caméra courante
@@ -99,13 +101,8 @@ local function colonne(
 	return { textes = textes, valeur = grand, echelle = echelle }
 end
 
---- « +10 » qui descend sous le HUD et s'efface (0,28 s) ; un seul à la fois, pour ne pas noyer l'écran.
+--- « +10 » qui descend sous le HUD et s'efface (0,28 s).
 local function flotter(zone: Frame, texte: string, couleur: Color3)
-	local maintenant = os.clock()
-	if maintenant - dernierFlottant < 0.3 then
-		return
-	end
-	dernierFlottant = maintenant
 	local flottant =
 		Style.texte(zone, "Flottant", texte, { titre = true, contour = 2, couleur = couleur, tailleMax = 24 })
 	flottant.AnchorPoint = Vector2.new(0.5, 0)
@@ -123,6 +120,18 @@ local function flotter(zone: Frame, texte: string, couleur: Color3)
 	end)
 end
 
+--- Annonce les gains cumulés depuis la dernière annonce : un seul « +total » et un pop du compteur.
+local function annoncer()
+	filAnnonce = nil
+	local total = gainEnAttente
+	gainEnAttente = 0
+	derniereAnnonce = os.clock()
+	if total > 0 and echelleArgent and alveoleArgent then
+		Style.pop(echelleArgent, 0.15)
+		flotter(alveoleArgent, string.format(Textes.gain, Nombres.abreger(total)), Style.COULEURS.argent)
+	end
+end
+
 local function mettreAJour(etat: Etat.EtatJoueur)
 	if not (valeurArgent and valeurRevenu and valeurRenaissances) then
 		return
@@ -137,10 +146,16 @@ local function mettreAJour(etat: Etat.EtatJoueur)
 		Nombres.abreger(Regles.multiplicateur(etat.renaissances), 1)
 	)
 	if avant and echelleArgent and alveoleArgent then
-		-- Gain : le compteur grossit puis revient, un « +N » descend. Perte (achat) : il rougit un instant.
+		-- Gain : cumulé, annoncé au plus une fois par seconde (le compteur grossit, un « +total » descend) ; aucun gain
+		-- n'est perdu. Perte (achat) : le compteur rougit tout de suite.
 		if argent > avant then
-			Style.pop(echelleArgent, 0.15)
-			flotter(alveoleArgent, string.format(Textes.gain, Nombres.abreger(argent - avant)), Style.COULEURS.argent)
+			gainEnAttente += argent - avant
+			if not filAnnonce then
+				filAnnonce = task.delay(
+					MiseEnPage.attenteAnnonce(derniereAnnonce, os.clock(), MiseEnPage.DELAI_ANNONCE),
+					annoncer
+				)
+			end
 		elseif argent < avant then
 			Style.pop(echelleArgent, 0.08)
 			valeurArgent.TextColor3 = Style.COULEURS.danger
@@ -273,7 +288,11 @@ function Hud.detruire()
 	end
 	ecran, valeurArgent, valeurRevenu, valeurRenaissances = nil, nil, nil, nil
 	echelleArgent, echelleRenaissances, alveoleArgent = nil, nil, nil
-	derniereArgent, dernieresRenaissances = nil, nil
+	derniereArgent, dernieresRenaissances, derniereAnnonce, gainEnAttente = nil, nil, nil, 0
+	if filAnnonce and coroutine.status(filAnnonce) == "suspended" then
+		task.cancel(filAnnonce)
+	end
+	filAnnonce = nil
 end
 
 return Hud

@@ -154,13 +154,16 @@ local function mettreAJour(etat: Etat.EtatJoueur)
 	local prete = Regles.renaissancePossible(etat.achats)
 	titre.Text = if prete then Textes.renaissancePrete else Textes.renaissanceTitre
 	progression.Text = string.format(Textes.renaissanceProgression, fait, total)
-	-- Prête : bouton vert (et un petit « pop » à l'instant où elle le devient) ; sinon bleu-gris (toujours cliquable : il
-	-- dit ce qu'il reste à acheter).
-	if prete and not dernierePrete and dernierePrete ~= nil then
-		BoutonComposant.pulser(bouton)
+	-- Prête : bouton vert ; sinon bleu-gris (toujours cliquable : il dit ce qu'il reste à acheter). La couleur ne change
+	-- que si l'état change, et le « pop » vient après : le tween de couleur ne l'annule pas (même échelle). Pas de « pop »
+	-- au toucher : le bouton n'a pas de place pour grandir (MiseEnPage.echelleMaxRenaissance).
+	if prete ~= dernierePrete then
+		BoutonComposant.colorer(bouton, if prete then Style.COULEURS.accent else Style.COULEURS.fondClair)
+		if prete and dernierePrete ~= nil and dispositionTactile ~= true then
+			BoutonComposant.pulser(bouton)
+		end
+		dernierePrete = prete
 	end
-	dernierePrete = prete
-	BoutonComposant.colorer(bouton, if prete then Style.COULEURS.accent else Style.COULEURS.fondClair)
 	TweenService:Create(remplissage, TweenInfo.new(Style.DUREE_ANIMATION), { Size = UDim2.fromScale(fait / total, 1) })
 		:Play()
 
