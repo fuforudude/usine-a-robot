@@ -276,23 +276,25 @@ return function(R, Disposition)
 	end
 
 	-- Horizon : le bord du monde est relevé. La caméra peut s'éloigner de 40 studs (jusqu'à 44 de haut) : tout rayon qui
-	-- passe la haie doit retomber sur du relief, jamais sur le vide ni sous une colline. Deux rangées de collines rondes,
-	-- hors du terrain, sans collision ni ombre (le calcul de rayons qui le justifie est dans la spec, ligne « Horizon vu d'en haut ») :
-	-- - devant, des bosses basses collées à la haie, pour qu'aucune fente ne reste entre la haie et le relief ;
-	-- - derrière, de grandes collines plus hautes que la caméra (crête > 44), qui se recouvrent, avec des usines à leur sommet.
+	-- passe la haie doit retomber sur du relief, jamais sur le vide ni sous une colline. Hors du terrain, sans collision ni
+	-- ombre (le calcul de rayons qui le justifie est dans la spec, ligne « Horizon vu d'en haut ») :
+	-- - un talus continu (bloc) derrière la haie : aucune fente entre la haie et les bosses, quelle que soit leur forme ;
+	-- - devant, des bosses basses, puis de grandes collines plus hautes que la caméra (crête > 44) qui se recouvrent, avec des
+	--   usines à leur sommet.
+	-- Les collines sont des SPHÈRES (taille identique sur les trois axes) : Roblox donne à une Ball de taille inégale une
+	-- collision et un lancer de rayon en sphère de la plus petite dimension, donc ce qu'on calcule ne serait plus ce qu'on voit.
 	local horizon = dossier("Horizon")
 	local lointain = { traversable = true, sansOmbre = true }
 	local demiX, demiZ = TERRAIN.x / 2, TERRAIN.z / 2
 	local ENTRE_HAIE = 2 -- une colline mord de 2 studs, l'épaisseur de la haie, jamais sur l'herbe
 	local COLLINES = {} -- pour poser les usines : { x, z, crete }
 
-	-- Colline de rayon r (horizontal au sol), crête à la hauteur crete ; l'équateur est sous le sol (yc), le dessous ne se voit pas.
+	-- Colline sphérique de rayon rayon, crête à la hauteur crete ; le centre est sous le sol (yc), le dessous ne se voit pas.
 	-- cote : 1 ou -1 ; axe : "z" (bords nord et sud) ou "x" ; s : position le long du bord. Le centre est reculé du bord du
 	-- terrain pour que la colline touche la haie au niveau du sol.
-	local function colline(axe, cote, s, r, crete, couleur)
-		local yc = -0.45 * crete
-		local b = crete - yc -- rayon vertical
-		local r0 = r * math.sqrt(1 - (yc / b) ^ 2) -- rayon de la colline au niveau du sol
+	local function colline(axe, cote, s, rayon, crete, couleur)
+		local yc = crete - rayon
+		local r0 = math.sqrt(rayon ^ 2 - yc ^ 2) -- rayon de la colline au niveau du sol
 		local q = r0 - ENTRE_HAIE
 		local options = table.clone(lointain)
 		options.forme, options.materiau = FORME.Ball, MATERIAU.Grass
@@ -300,25 +302,54 @@ return function(R, Disposition)
 		if axe == "x" then
 			x, z = cote * (demiX + q), s
 		end
-		piece(horizon, "Colline", { 2 * r, 2 * b, 2 * r }, { x, yc, z }, couleur, options)
+		piece(horizon, "Colline", { 2 * rayon, 2 * rayon, 2 * rayon }, { x, yc, z }, couleur, options)
 		table.insert(COLLINES, { x = x, z = z, crete = crete, axe = axe, cote = cote })
 	end
 	local VERT_PROCHE, VERT_LOIN = rgb(104, 180, 88), rgb(86, 160, 98)
-	local function rangee(r, crete, pas, depassement, couleur, jitter)
+	local function rangee(rayon, crete, pas, depassement, couleur, jitter)
 		for _, axe in { "z", "x" } do
 			local demi = if axe == "z" then demiX else demiZ
 			for _, cote in { -1, 1 } do
 				local s = -demi - depassement
 				while s <= demi + depassement do
 					local k = 1 + (math.random() - 0.5) * jitter
-					colline(axe, cote, s, r * k, crete * (1 + (math.random() - 0.5) * jitter), varier(couleur, 0.04))
+					colline(
+						axe,
+						cote,
+						s,
+						rayon * k,
+						crete * (1 + (math.random() - 0.5) * jitter),
+						varier(couleur, 0.04)
+					)
 					s += pas * (1 + (math.random() - 0.5) * 0.3)
 				end
 			end
 		end
 	end
-	rangee(22, 14, 13, 14, VERT_PROCHE, 0.25)
-	rangee(100, 46, 56, 90, VERT_LOIN, 0.2)
+	-- Talus : 6 studs de large, dessus à 3 studs, collé à la haie ; il déborde de 6 studs aux coins pour fermer l'angle.
+	local TALUS = 6
+	for _, cote in { -1, 1 } do
+		local options = table.clone(lointain)
+		options.materiau = MATERIAU.Grass
+		piece(
+			horizon,
+			"Talus",
+			{ TERRAIN.x + 2 * TALUS, TALUS, TALUS },
+			{ 0, 0, cote * (demiZ + TALUS / 2) },
+			varier(rgb(104, 180, 88), 0.03),
+			options
+		)
+		piece(
+			horizon,
+			"Talus",
+			{ TALUS, TALUS, TERRAIN.z },
+			{ cote * (demiX + TALUS / 2), 0, 0 },
+			varier(rgb(104, 180, 88), 0.03),
+			options
+		)
+	end
+	rangee(20, 14, 13, 14, VERT_PROCHE, 0.25)
+	rangee(70, 46, 56, 90, VERT_LOIN, 0.2)
 
 	local PASTELS =
 		{ rgb(236, 120, 110), rgb(110, 160, 230), rgb(250, 200, 90), rgb(160, 130, 220), rgb(110, 200, 200) }
