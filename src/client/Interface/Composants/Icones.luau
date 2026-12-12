@@ -1,8 +1,11 @@
 --!strict
 -- Petites icônes dessinées en code (formes arrondies et contours sombres), faute d'images téléversées : pièce,
 -- engrenage, étoile et pastille à symbole. Chaque fonction rend un cadre carré transparent : l'appelant donne la
--- HAUTEUR (Scale ou Offset), la largeur suit (UIAspectRatioConstraint dominé par la hauteur).
+-- HAUTEUR avec Icones.dimensionner (largeur pleine, la hauteur borne : voir MiseEnPage.tailleIcone).
 -- Quand des icônes sur mesure existeront (rbxassetid), il suffira de remplacer le corps de ces fonctions.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local MiseEnPage = require(ReplicatedStorage.Partage.MiseEnPage)
 local Style = require(script.Parent.Parent.Style)
 
 local Icones = {}
@@ -14,10 +17,9 @@ local function conteneur(parent: Instance, nom: string): Frame
 	cadre.Name = nom
 	cadre.BackgroundTransparency = 1
 	cadre.BorderSizePixel = 0
-	cadre.Size = UDim2.fromScale(0, 1)
-	local ratio = Instance.new("UIAspectRatioConstraint")
+	cadre.Size = UDim2.fromScale(1, 1)
+	local ratio = Instance.new("UIAspectRatioConstraint") -- FitWithinMaxSize : carré dans la taille donnée
 	ratio.AspectRatio = 1
-	ratio.DominantAxis = Enum.DominantAxis.Height
 	ratio.Parent = cadre
 	cadre.Parent = parent
 	return cadre
@@ -45,6 +47,13 @@ local function forme(
 	coins.Parent = cadre
 	cadre.Parent = parent
 	return cadre
+end
+
+--- Donne à l'icône `hauteur` fois la hauteur de son parent, en carré. Jamais une largeur Scale nulle : avec
+--- FitWithinMaxSize, le cadre rétrécit pour tenir dans sa taille, et une largeur nulle le laisse à 0 x 0.
+function Icones.dimensionner(icone: Frame, hauteur: number)
+	local taille = MiseEnPage.tailleIcone(hauteur)
+	icone.Size = UDim2.fromScale(taille.x, taille.y)
 end
 
 --- Pièce d'or : anneau foncé, face dorée avec reflet.

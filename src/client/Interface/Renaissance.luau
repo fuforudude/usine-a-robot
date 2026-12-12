@@ -248,6 +248,18 @@ local function placerBouton()
 	bouton.racine.Position = UDim2.fromScale(place.x, place.y)
 end
 
+--- Pose la fenêtre : centrée, mais sous le HUD quand la zone sûre est basse (MiseEnPage.fenetreRenaissance).
+local function placerFenetre(neuve: Style.Modale, panneau: Frame)
+	local zone = neuve.cadre.AbsoluteSize
+	if zone.X < 1 or zone.Y < 1 then
+		return -- pas encore mise en page : le signal AbsoluteSize repasse ici
+	end
+	local rect = MiseEnPage.fenetreRenaissance(zone.X, zone.Y)
+	panneau.AnchorPoint = Vector2.new(0.5, 0)
+	panneau.Position = UDim2.fromScale(0.5, rect.y0 / zone.Y)
+	panneau.Size = UDim2.fromScale((rect.x1 - rect.x0) / zone.X, (rect.y1 - rect.y0) / zone.Y)
+end
+
 local function creerFenetre(neuve: Style.Modale)
 	local cadre = Cadre.panneau(neuve.cadre, "Panneau", {
 		titre = Textes.confirmationTitre,
@@ -255,13 +267,18 @@ local function creerFenetre(neuve: Style.Modale)
 		rivets = true,
 	})
 	local panneau = cadre.racine
-	panneau.AnchorPoint = Vector2.new(0.5, 0.5)
-	panneau.Position = UDim2.fromScale(0.5, 0.5)
-	panneau.Size = UDim2.fromScale(0.72, 0.72)
+	local f = MiseEnPage.FENETRE
 	local limite = Instance.new("UISizeConstraint")
-	limite.MinSize = Vector2.new(300, 240)
-	limite.MaxSize = Vector2.new(520, 440)
+	limite.MinSize = Vector2.new(f.minX, f.minY)
+	limite.MaxSize = Vector2.new(f.maxX, f.maxY)
 	limite.Parent = panneau
+	placerFenetre(neuve, panneau)
+	table.insert(
+		connexions,
+		neuve.cadre:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+			placerFenetre(neuve, panneau)
+		end)
+	)
 	local echelle = Instance.new("UIScale")
 	echelle.Parent = panneau
 	echelleFenetre = echelle
@@ -274,7 +291,7 @@ local function creerFenetre(neuve: Style.Modale)
 	local colonne = Instance.new("UIListLayout")
 	colonne.FillDirection = Enum.FillDirection.Vertical
 	colonne.SortOrder = Enum.SortOrder.LayoutOrder
-	colonne.Padding = UDim.new(0.02, 0)
+	colonne.Padding = UDim.new(f.ecart, 0)
 	colonne.Parent = cadre.contenu
 
 	-- Trois lignes : perdu (rouge, « - »), gardé (violet, « = »), gagné (vert, « + »). Pastille et texte portent la
@@ -286,7 +303,7 @@ local function creerFenetre(neuve: Style.Modale)
 		ligne.Name = "Ligne" .. rang
 		ligne.BackgroundTransparency = 1
 		ligne.LayoutOrder = rang
-		ligne.Size = UDim2.fromScale(1, 0.2)
+		ligne.Size = UDim2.fromScale(1, f.ligne)
 		local rangeeLigne = Instance.new("UIListLayout")
 		rangeeLigne.FillDirection = Enum.FillDirection.Horizontal
 		rangeeLigne.VerticalAlignment = Enum.VerticalAlignment.Center
@@ -295,7 +312,7 @@ local function creerFenetre(neuve: Style.Modale)
 		rangeeLigne.Parent = ligne
 		local pastille = Icones.pastille(ligne, "Pastille", pastilles[rang], symboles[rang])
 		pastille.LayoutOrder = 1
-		pastille.Size = UDim2.fromScale(0, 0.72)
+		Icones.dimensionner(pastille, 0.72)
 		local texte = Style.texte(ligne, "Texte", "", {
 			gras = true,
 			couleur = if rang == 2 then Style.COULEURS.texte else Style.eclaircir(pastilles[rang], 0.2),
@@ -312,7 +329,7 @@ local function creerFenetre(neuve: Style.Modale)
 	rangee.Name = "Boutons"
 	rangee.BackgroundTransparency = 1
 	rangee.LayoutOrder = 5
-	rangee.Size = UDim2.fromScale(1, 0.22)
+	rangee.Size = UDim2.fromScale(1, f.boutons)
 	local cote = Instance.new("UIListLayout")
 	cote.FillDirection = Enum.FillDirection.Horizontal
 	cote.HorizontalAlignment = Enum.HorizontalAlignment.Center

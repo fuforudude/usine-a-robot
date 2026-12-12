@@ -131,7 +131,7 @@ function Notifications.notifier(texte: string, genre: Style.Genre)
 
 	local pastille = Icones.pastille(groupe, "Pastille", couleur, SYMBOLES[genre] or "i")
 	pastille.LayoutOrder = 1
-	pastille.Size = UDim2.fromScale(0, 0.95)
+	Icones.dimensionner(pastille, 0.95)
 	-- Le mot du genre double aussi la couleur : le message reste compréhensible sans la distinguer.
 	local mot = Style.texte(groupe, "Genre", genreEnTexte(genre), {
 		titre = true,
