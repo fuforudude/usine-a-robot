@@ -26,6 +26,8 @@ Le joueur arrive dans une usine de robots cartoon, colorée et vivante, au nivea
 | Style | Cartoon coloré, industriel réaliste, futuriste néon | Cartoon coloré | Lisible sur mobile, une couleur par parcelle |
 | Réaction du compteur d'argent | Gains cumulés, seuil, à chaque état | Gains cumulés, environ une fois par seconde | Plus calme, aucun gain oublié |
 | Objets générés : stockage | Fichiers .rbxm enregistrés à la main, identifiants dans le dépôt, mise à jour de Rojo et Lune | Identifiants dans le dépôt (Lune recrée chaque objet), à reporter dans le plugin | Plus d'enregistrement à la main ; les .rbxm de Studio actuels sont illisibles par Rojo 7.4.4 et Lune 0.8.9 |
+| Horizon vu d'en haut | Sol lointain, zoom limité, les deux | Limiter le zoom arrière de la caméra | Rapide, sans pièce en plus ; le bord du monde ne se voit plus |
+| Feuillage pâle de l'Arbre | Assombrir, régénérer, laisser | Teinte verte plus soutenue appliquée par la construction | Même objet, rapide |
 | Son de clic | Son livré avec Roblox, aucun | `rbxasset://sounds/volume_slider.ogg` | Sûr de marcher, remplaçable plus tard |
 
 ## Plan de détail du monde (World)
