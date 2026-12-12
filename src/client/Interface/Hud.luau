@@ -39,12 +39,13 @@ type Colonne = {
 }
 
 -- Légendes des colonnes, avec leur libellé court : on met le court quand le long ne se lit pas à 10 px au moins.
-local legendes: { { etiquette: TextLabel, nom: string, longue: string, courte: string? } } = {}
+local legendes: { { etiquette: TextLabel, cle: string, longue: string, courte: string? } } = {}
 
 --- Une colonne : alvéole sombre avec une icône, une petite légende au-dessus d'une grande valeur.
 local function colonne(
 	parent: Instance,
-	nom: string,
+	cle: string, -- clé de MiseEnPage.HUD.colonnes : jamais le nom affiché
+	nom: string, -- nom de l'instance
 	legende: string,
 	courte: string?,
 	couleur: Color3,
@@ -56,7 +57,7 @@ local function colonne(
 	alveole.BackgroundColor3 = Style.COULEURS.fondSombre
 	alveole.BackgroundTransparency = 0.35
 	alveole.BorderSizePixel = 0
-	alveole.Size = UDim2.fromScale(mesures.colonnes[nom:lower()], 1)
+	alveole.Size = UDim2.fromScale(mesures.colonnes[cle], 1)
 	local coins = Instance.new("UICorner")
 	coins.CornerRadius = UDim.new(0, 10)
 	coins.Parent = alveole
@@ -90,7 +91,7 @@ local function colonne(
 		alignement = Enum.TextXAlignment.Left,
 	})
 	petit.Size = UDim2.fromScale(1, mesures.legende)
-	table.insert(legendes, { etiquette = petit, nom = nom, longue = legende, courte = courte })
+	table.insert(legendes, { etiquette = petit, cle = cle, longue = legende, courte = courte })
 	local grand = Style.texte(textes, "Valeur", "…", {
 		titre = true,
 		contour = 2,
@@ -180,13 +181,12 @@ end
 
 --- Cadre plus compact sur un petit écran (téléphone en paysage) ; suit les rotations et redimensionnements.
 local function adapter(panneau: Frame, limite: UISizeConstraint)
-	local camera = workspace.CurrentCamera
-	local taille = if camera then camera.ViewportSize else Vector2.new(1280, 720) -- la caméra connaît la taille même écran caché
+	local taille = Style.zoneSure() -- zone du ScreenGui (inset du haut déduit), pas la fenêtre entière
 	local cadre = MiseEnPage.hud(taille.Y)
 	panneau.Size = UDim2.fromScale(cadre.largeur, cadre.hauteur)
 	limite.MinSize = Vector2.new(cadre.minLargeur, cadre.minHauteur)
 	for _, legende in legendes do
-		legende.etiquette.Text = MiseEnPage.legendeHud(legende.longue, legende.courte, taille.X, taille.Y, legende.nom)
+		legende.etiquette.Text = MiseEnPage.legendeHud(legende.longue, legende.courte, taille.X, taille.Y, legende.cle)
 	end
 end
 
@@ -232,14 +232,31 @@ function Hud.monter()
 	ligne.Padding = UDim.new(MiseEnPage.HUD.ecartColonnes, 0)
 	ligne.Parent = cadre.contenu
 
-	local argent = colonne(cadre.contenu, "Argent", Textes.argent, nil, Style.COULEURS.argent, function(parent)
-		return Icones.piece(parent, "Icone")
-	end)
-	local revenu = colonne(cadre.contenu, "Revenu", Textes.revenu, nil, Style.COULEURS.accent, function(parent)
-		return Icones.engrenage(parent, "Icone", Style.COULEURS.accent)
-	end)
+	local argent = colonne(
+		cadre.contenu,
+		"argent",
+		"Argent",
+		Textes.argent,
+		nil,
+		Style.COULEURS.argent,
+		function(parent)
+			return Icones.piece(parent, "Icone")
+		end
+	)
+	local revenu = colonne(
+		cadre.contenu,
+		"revenu",
+		"Revenu",
+		Textes.revenu,
+		nil,
+		Style.COULEURS.accent,
+		function(parent)
+			return Icones.engrenage(parent, "Icone", Style.COULEURS.accent)
+		end
+	)
 	local renaissances = colonne(
 		cadre.contenu,
+		"renaissances",
 		"Renaissances",
 		Textes.renaissances,
 		Textes.renaissancesCourt,

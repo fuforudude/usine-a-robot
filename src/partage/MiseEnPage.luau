@@ -52,13 +52,18 @@ export type ColonneHud = {
 	legende: number, -- px : hauteur de la légende
 }
 
---- Dimensions en pixels d'une colonne du HUD (« argent », « revenu », « renaissances »).
+--- Dimensions en pixels d'une colonne du HUD, désignée par sa CLÉ de MiseEnPage.HUD.colonnes (« argent », « revenu »,
+--- « renaissances »), jamais par son nom affiché.
 function MiseEnPage.hudColonne(largeur: number, hauteur: number, colonne: string): ColonneHud
 	local h = MiseEnPage.HUD
+	local part = h.colonnes[colonne]
+	if part == nil then
+		error(`colonne de HUD inconnue : "{colonne}" (clés admises : argent, revenu, renaissances)`, 2)
+	end
 	local cadreL, cadreH = MiseEnPage.hudPixels(largeur, hauteur)
 	local contenuL = cadreL * (1 - 2 * h.margeX)
 	local contenuH = (cadreH - h.epaisseur) * (1 - 2 * h.margeY)
-	local utileL = contenuL * h.colonnes[colonne] * (1 - h.alveoleGauche - h.alveoleDroite)
+	local utileL = contenuL * part * (1 - h.alveoleGauche - h.alveoleDroite)
 	local utileH = contenuH * (1 - 2 * h.alveoleY)
 	return {
 		largeur = utileL,
@@ -197,20 +202,29 @@ end
 MiseEnPage.FENETRE = {
 	echelle = 0.72, -- part de la zone sûre, en largeur et en hauteur
 	minX = 300,
-	minY = 240,
+	minY = 180,
 	maxX = 520,
-	maxY = 440, -- px (UISizeConstraint)
+	maxY = 440, -- px (UISizeConstraint) ; sous minY, il n'y a plus de place pour des boutons de 50 px et trois lignes lisibles
+	epaisseur = 5, -- px : bande d'ombre du cadre (Composants/Cadre)
+	bandeau = 0.17, -- part de la face prise par le bandeau de titre (Composants/Cadre)
+	margeY = 0.04, -- UIPadding haut et bas du contenu
+	boutonMin = 50, -- px : hauteur minimale des boutons (au moins 48, la taille minimale de Composants/Bouton)
 	ecartHud = 8, -- px : au moins entre le bas du HUD et le haut de la fenêtre
 	margeBas = 8, -- px : au moins entre le bas de la fenêtre et celui de l'écran
-	ligne = 0.24, -- hauteur d'une ligne (x 3), en part de la hauteur utile
-	boutons = 0.22,
+	boutons = 0.22, -- hauteur de la rangée de boutons, en part de la hauteur utile (davantage si 50 px l'exigent)
 	ecart = 0.02, -- entre deux blocs (x 3)
 }
 
---- Part de la hauteur utile que remplit le contenu de la fenêtre (1 : tout).
-function MiseEnPage.remplissageFenetre(): number
+export type DispositionFenetre = { ligne: number, boutons: number, ecart: number, utile: number }
+
+--- Hauteurs des blocs de la fenêtre (Scale de la hauteur utile) pour une fenêtre de `hauteur` px. Trois lignes, la
+--- rangée de boutons et trois écarts remplissent EXACTEMENT la hauteur utile (rien de vide sous les boutons) ; les
+--- boutons gardent au moins boutonMin px, les lignes se partagent le reste. `utile` : hauteur utile en pixels.
+function MiseEnPage.disposeFenetre(hauteur: number): DispositionFenetre
 	local f = MiseEnPage.FENETRE
-	return 3 * f.ligne + f.boutons + 3 * f.ecart
+	local utile = (hauteur - f.epaisseur) * (1 - f.bandeau) * (1 - 2 * f.margeY)
+	local boutons = math.max(f.boutons, f.boutonMin / utile)
+	return { ligne = (1 - boutons - 3 * f.ecart) / 3, boutons = boutons, ecart = f.ecart, utile = utile }
 end
 
 --- Rectangle en pixels de la fenêtre de confirmation, dans la zone sûre de `largeur` x `hauteur` : centrée, mais
