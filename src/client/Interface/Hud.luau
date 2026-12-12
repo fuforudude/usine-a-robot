@@ -39,12 +39,12 @@ type Colonne = {
 }
 
 -- Légendes des colonnes, avec leur libellé court : on met le court quand le long ne se lit pas à 10 px au moins.
-local legendes: { { etiquette: TextLabel, cle: string, longue: string, courte: string? } } = {}
+local legendes: { { etiquette: TextLabel, cle: MiseEnPage.CleColonne, longue: string, courte: string? } } = {}
 
 --- Une colonne : alvéole sombre avec une icône, une petite légende au-dessus d'une grande valeur.
 local function colonne(
 	parent: Instance,
-	cle: string, -- clé de MiseEnPage.HUD.colonnes : jamais le nom affiché
+	cle: MiseEnPage.CleColonne, -- clé de MiseEnPage.HUD.colonnes : jamais le nom affiché
 	nom: string, -- nom de l'instance
 	legende: string,
 	courte: string?,
@@ -181,7 +181,7 @@ end
 
 --- Cadre plus compact sur un petit écran (téléphone en paysage) ; suit les rotations et redimensionnements.
 local function adapter(panneau: Frame, limite: UISizeConstraint)
-	local taille = Style.zoneSure() -- zone du ScreenGui (inset du haut déduit), pas la fenêtre entière
+	local taille = Style.zoneSure(ecran) -- zone du ScreenGui (insets déduits), pas la fenêtre entière
 	local cadre = MiseEnPage.hud(taille.Y)
 	panneau.Size = UDim2.fromScale(cadre.largeur, cadre.hauteur)
 	limite.MinSize = Vector2.new(cadre.minLargeur, cadre.minHauteur)
@@ -271,6 +271,13 @@ function Hud.monter()
 	neuf.Parent = Style.interfaceJoueur()
 	ecran = neuf
 	suivreCamera(panneau, limite)
+	-- La zone réelle peut changer après la fenêtre de la caméra (insets, encoches) : on la suit aussi.
+	table.insert(
+		connexions,
+		neuf:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+			adapter(panneau, limite)
+		end)
+	)
 	table.insert(
 		connexions,
 		workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
