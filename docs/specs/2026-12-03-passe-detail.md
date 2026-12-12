@@ -30,6 +30,8 @@ Le joueur arrive dans une usine de robots cartoon, colorée et vivante, au nivea
 | Feuillage pâle de l'Arbre | Assombrir, régénérer, laisser | Teinte verte plus soutenue appliquée par la construction (`Decor.luau`, SurfaceAppearance.Color 140, 195, 120 : `Color` d'une MeshPart à TextureID est ignorée) | Même objet, rapide |
 | Zoom : recul ou bord caché | 20 studs (vide rare, usine vue par morceaux), 40 + bord relevé, 60 + sol lointain | 40 studs, haie ou collines du bord relevées pour cacher le vide | Usine entière visible depuis l'entrée ; remplace la valeur 20 |
 | Tronc olive de l'Arbre teinté | Garder, régénérer | Garder | Peu visible dans le style cartoon |
+| Confirmation sur très petit écran | Remonter la fenêtre, cacher le HUD | Remonter la fenêtre quand le bas manque (recouvre un peu le HUD sous le voile) | Rien ne change sur les écrans normaux |
+| Contrôle des clés de colonne du HUD | Type vérifié, test local par lecture du texte | Type `CleColonne` vérifié par l'analyse de types ; test par lecture du texte supprimé | Les specs tournent aussi dans `roblox tests` |
 | Son de clic | Son livré avec Roblox, aucun | `rbxasset://sounds/volume_slider.ogg` | Sûr de marcher, remplaçable plus tard |
 
 ## Plan de détail du monde (World)
