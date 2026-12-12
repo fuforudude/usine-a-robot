@@ -1,0 +1,236 @@
+-- Plan des parcelles : rien ne se chevauche, tout tient dans la parcelle, tout achat a sa place.
+return function()
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local Disposition = require(ReplicatedStorage.Partage.Disposition)
+	local Reglages = require(ReplicatedStorage.Partage.Reglages)
+
+	local function presque(a, b)
+		return math.abs(a - b) < 1e-6
+	end
+
+	-- Rectangle au sol d'un emplacement (la taille est déjà donnée selon les axes de la parcelle).
+	local function rectangle(nom, position, taille)
+		return {
+			nom = nom,
+			x1 = position.x - taille.x / 2,
+			x2 = position.x + taille.x / 2,
+			z1 = position.z - taille.z / 2,
+			z2 = position.z + taille.z / 2,
+		}
+	end
+
+	local function seTouchent(a, b)
+		return a.x1 < b.x2 and b.x1 < a.x2 and a.z1 < b.z2 and b.z1 < a.z2
+	end
+
+	local function verifierSansChevauchement(rectangles)
+		for i, a in rectangles do
+			for j = i + 1, #rectangles do
+				if seTouchent(a, rectangles[j]) then
+					error(`{a.nom} chevauche {rectangles[j].nom}`)
+				end
+			end
+		end
+	end
+
+	local function emprises()
+		local liste = {
+			rectangle("vente", Disposition.VENTE.position, Disposition.VENTE.taille),
+			rectangle("enseigne", Disposition.ENSEIGNE.position, Disposition.ENSEIGNE.taille),
+			rectangle("apparition", Disposition.APPARITION.position, Disposition.APPARITION.taille),
+		}
+		for id, batiment in Disposition.BATIMENTS do
+			table.insert(liste, rectangle(`bâtiment {id}`, batiment.position, batiment.taille))
+		end
+		for id, bouton in Disposition.BOUTONS do
+			table.insert(liste, rectangle(`bouton {id}`, bouton.position, bouton.taille))
+		end
+		return liste
+	end
+
+	local function rectanglesTapis()
+		local liste = {}
+		local points, largeur = Disposition.TAPIS.points, Disposition.TAPIS.largeur
+		for i = 1, #points - 1 do
+			local a, b = points[i], points[i + 1]
+			table.insert(liste, {
+				nom = `tapis {i}`,
+				x1 = math.min(a.x, b.x) - largeur / 2,
+				x2 = math.max(a.x, b.x) + largeur / 2,
+				z1 = math.min(a.z, b.z) - largeur / 2,
+				z2 = math.max(a.z, b.z) + largeur / 2,
+			})
+		end
+		return liste
+	end
+
+	describe("Catalogue et plan", function()
+		it("donnent un bâtiment à chaque achat, et rien de plus", function()
+			for _, achat in Reglages.ACHATS do
+				expect(Disposition.BATIMENTS[achat.id]).to.be.ok()
+			end
+			for id in Disposition.BATIMENTS do
+				expect(Reglages.PAR_ID[id]).to.be.ok()
+			end
+		end)
+
+		it("donnent un bouton à chaque achat payant, et pas à l'achat offert", function()
+			for _, achat in Reglages.ACHATS do
+				expect(Disposition.BOUTONS[achat.id] ~= nil).to.equal(achat.prix > 0)
+			end
+			for id in Disposition.BOUTONS do
+				expect(Reglages.PAR_ID[id]).to.be.ok()
+			end
+		end)
+
+		it("ne placent sur le tapis que générateurs et améliorateurs", function()
+			for _, achat in Reglages.ACHATS do
+				local distance = Disposition.BATIMENTS[achat.id].distanceTapis
+				expect(distance ~= nil).to.equal(achat.effet.genre ~= "decor")
+			end
+		end)
+	end)
+
+	describe("Une parcelle", function()
+		it("n'a aucun chevauchement entre bâtiments, boutons, vente, enseigne et apparition", function()
+			verifierSansChevauchement(emprises())
+		end)
+
+		it("ne laisse que les améliorateurs enjamber le tapis", function()
+			for _, emprise in emprises() do
+				local id = string.match(emprise.nom, "^bâtiment (.+)$")
+				local enjambe = id ~= nil and Reglages.PAR_ID[id].effet.genre == "ameliorateur"
+				local touche = false
+				for _, troncon in rectanglesTapis() do
+					touche = touche or seTouchent(emprise, troncon)
+				end
+				if touche ~= enjambe then
+					error(`{emprise.nom} : touche le tapis = {touche}, attendu = {enjambe}`)
+				end
+			end
+		end)
+
+		it("contient tout", function()
+			local liste = emprises()
+			for _, troncon in rectanglesTapis() do
+				table.insert(liste, troncon)
+			end
+			local demiX, demiZ = Disposition.TAILLE_PARCELLE.x / 2, Disposition.TAILLE_PARCELLE.z / 2
+			for _, r in liste do
+				if r.x1 < -demiX or r.x2 > demiX or r.z1 < -demiZ or r.z2 > demiZ then
+					error(`{r.nom} sort de la parcelle`)
+				end
+			end
+		end)
+	end)
+
+	describe("Le tapis", function()
+		local points = Disposition.TAPIS.points
+
+		it("commence et finit aux bons points", function()
+			local debut = Disposition.pointTapis(0)
+			local fin = Disposition.pointTapis(Disposition.longueurTapis())
+			expect(presque(debut.x, points[1].x) and presque(debut.z, points[1].z)).to.equal(true)
+			expect(presque(fin.x, points[#points].x) and presque(fin.z, points[#points].z)).to.equal(true)
+			expect(Disposition.longueurTapis()).to.equal(168)
+		end)
+
+		it("ne sort pas de ses bouts", function()
+			expect(presque(Disposition.pointTapis(-5).z, points[1].z)).to.equal(true)
+			expect(presque(Disposition.pointTapis(1e6).z, points[#points].z)).to.equal(true)
+		end)
+
+		it("passe sous chaque améliorateur, à sa distance", function()
+			for _, achat in Reglages.ACHATS do
+				if achat.effet.genre == "ameliorateur" then
+					local batiment = Disposition.BATIMENTS[achat.id]
+					local point = Disposition.pointTapis(batiment.distanceTapis)
+					expect(presque(point.x, batiment.position.x)).to.equal(true)
+					expect(presque(point.z, batiment.position.z)).to.equal(true)
+					-- l'avant de l'améliorateur (-Z local) suit le sens du tapis
+					local suite = Disposition.pointTapis(batiment.distanceTapis + 1)
+					local angle = math.rad(batiment.lacet)
+					expect(presque(suite.x - point.x, -math.sin(angle))).to.equal(true)
+					expect(presque(suite.z - point.z, -math.cos(angle))).to.equal(true)
+				end
+			end
+		end)
+
+		it("reçoit la pièce de chaque générateur en face de lui", function()
+			for _, achat in Reglages.ACHATS do
+				if achat.effet.genre == "generateur" then
+					local batiment = Disposition.BATIMENTS[achat.id]
+					local point = Disposition.pointTapis(batiment.distanceTapis)
+					expect(presque(point.z, batiment.position.z)).to.equal(true)
+					expect(math.abs(point.x - batiment.position.x)).to.equal(8)
+					-- l'avant du générateur (-Z local) regarde le tapis
+					local avantX = -math.sin(math.rad(batiment.lacet))
+					expect(avantX * (point.x - batiment.position.x) > 0).to.equal(true)
+				end
+			end
+		end)
+
+		it("fait passer toute pièce avant tous les améliorateurs", function()
+			local dernierDepot, premierAmeliorateur = 0, math.huge
+			for _, achat in Reglages.ACHATS do
+				local distance = Disposition.BATIMENTS[achat.id].distanceTapis
+				if achat.effet.genre == "generateur" then
+					dernierDepot = math.max(dernierDepot, distance)
+				elseif achat.effet.genre == "ameliorateur" then
+					premierAmeliorateur = math.min(premierAmeliorateur, distance)
+				end
+			end
+			expect(dernierDepot < premierAmeliorateur).to.equal(true)
+		end)
+	end)
+
+	describe("Le plan du monde", function()
+		local function rectangleMonde(numero)
+			local demi = { x = Disposition.TAILLE_PARCELLE.x / 2, y = 0, z = Disposition.TAILLE_PARCELLE.z / 2 }
+			local a = Disposition.versMonde(numero, demi)
+			local b = Disposition.versMonde(numero, { x = -demi.x, y = 0, z = -demi.z })
+			return {
+				nom = `parcelle {numero}`,
+				x1 = math.min(a.x, b.x),
+				x2 = math.max(a.x, b.x),
+				z1 = math.min(a.z, b.z),
+				z2 = math.max(a.z, b.z),
+			}
+		end
+
+		it("a autant de parcelles que le réglage", function()
+			expect(#Disposition.PARCELLES).to.equal(Reglages.PARCELLES)
+		end)
+
+		it("n'a aucun chevauchement entre parcelles et place centrale, et tient sur le terrain", function()
+			local liste = { rectangle("place", { x = 0, z = 0 }, Disposition.PLACE) }
+			for numero in Disposition.PARCELLES do
+				table.insert(liste, rectangleMonde(numero))
+			end
+			verifierSansChevauchement(liste)
+			local terrain = Disposition.TERRAIN
+			for _, r in liste do
+				expect(math.max(-r.x1, r.x2) <= terrain.x / 2 and math.max(-r.z1, r.z2) <= terrain.z / 2).to.equal(true)
+			end
+		end)
+
+		it("tourne l'entrée de chaque parcelle vers la place", function()
+			for numero, parcelle in Disposition.PARCELLES do
+				local entree = Disposition.versMonde(numero, { x = 0, y = 0, z = -Disposition.TAILLE_PARCELLE.z / 2 })
+				expect(math.abs(entree.z) < math.abs(parcelle.position.z)).to.equal(true)
+			end
+		end)
+
+		it("tourne comme CFrame.Angles(0, lacet, 0)", function()
+			-- parcelle 1 : lacet 0 ; parcelle 4 : lacet 180
+			local p1, p4 = Disposition.PARCELLES[1], Disposition.PARCELLES[4]
+			local m1 = Disposition.versMonde(1, { x = 3, y = 2, z = 5 })
+			expect(presque(m1.x, p1.position.x + 3)).to.equal(true)
+			expect(presque(m1.y, p1.position.y + 2)).to.equal(true)
+			expect(presque(m1.z, p1.position.z + 5)).to.equal(true)
+			local m4 = Disposition.versMonde(4, { x = 3, y = 2, z = 5 })
+			expect(presque(m4.x, p4.position.x - 3)).to.equal(true)
+			expect(presque(m4.z, p4.position.z - 5)).to.equal(true)
+		end)
+	end)
+end

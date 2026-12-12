@@ -1,5 +1,27 @@
 --!strict
 -- Point d'entrée du client : démarre les contrôleurs (un ModuleScript par contrôleur) et l'interface (Interface/).
+-- Chaque démarrage est protégé : une erreur dans l'un n'empêche pas l'autre.
 local Players = game:GetService("Players")
+
+-- Tout ce que le jeu livre au départ (dont ReplicatedStorage.Partage) est là avant le premier require.
+if not game:IsLoaded() then
+	game.Loaded:Wait()
+end
+
+local AnimationPieces = require(script.AnimationPieces)
+local Interface = require(script.Interface)
+
+xpcall(AnimationPieces.demarrer, function(erreur: unknown)
+	warn(`[Client] animation des pièces : {erreur}`)
+end)
+xpcall(Interface.demarrer, function(erreur: unknown)
+	warn(`[Client] interface : {erreur}`)
+end)
+
+-- Si le script est retiré (arrêt, rechargement), tout est nettoyé : connexions, écrans, pièces.
+script.Destroying:Connect(function()
+	AnimationPieces.arreter()
+	Interface.detruire()
+end)
 
 print(`[Client] prêt pour {Players.LocalPlayer.Name}`)

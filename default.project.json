@@ -3,18 +3,63 @@
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
-      "Partage": { "$path": "src/partage" }
+      "Partage": {
+        "$path": "src/partage"
+      }
     },
     "ServerScriptService": {
-      "Serveur": { "$path": "src/serveur" }
+      "Serveur": {
+        "$path": "src/serveur"
+      },
+      "ServerPackages": {
+        "$path": "ServerPackages"
+      }
     },
     "StarterPlayer": {
+      "$properties": {
+        "CameraMaxZoomDistance": 40
+      },
       "StarterPlayerScripts": {
-        "Client": { "$path": "src/client" }
+        "Client": {
+          "$path": "src/client"
+        }
+      }
+    },
+    "Lighting": {
+      "$path": "eclairage",
+      "$properties": {
+        "Technology": "Future",
+        "Ambient": [
+          0.42,
+          0.44,
+          0.5
+        ],
+        "OutdoorAmbient": [
+          0.55,
+          0.57,
+          0.62
+        ],
+        "Brightness": 2.4,
+        "ClockTime": 14.5,
+        "GeographicLatitude": 35,
+        "GlobalShadows": true,
+        "EnvironmentDiffuseScale": 1,
+        "EnvironmentSpecularScale": 1
       }
     },
     "Workspace": {
-      "Monde": { "$path": "monde" }
+      "$properties": {
+        "StreamingEnabled": false,
+        "SignalBehavior": "Deferred"
+      },
+      "Monde": {
+        "$path": "monde"
+      }
+    },
+    "ServerStorage": {
+      "Bibliotheque": {
+        "$path": "bibliotheque"
+      }
     }
   }
 }

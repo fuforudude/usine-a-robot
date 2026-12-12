@@ -1,0 +1,220 @@
+--!strict
+-- Les six parcelles : attribution, propriétaire affiché, apparition du personnage, boutons et bâtiments montrés ou masqués
+-- (contrat en tête de Disposition.luau). Ne connaît ni argent ni sauvegarde.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Disposition = require(ReplicatedStorage.Partage.Disposition)
+local Reglages = require(ReplicatedStorage.Partage.Reglages)
+local Regles = require(ReplicatedStorage.Partage.Regles)
+local Validation = require(script.Parent.Validation)
+
+type Parcelle = {
+	numero: number,
+	modele: Instance,
+	apparition: CFrame,
+	dossierBoutons: Instance,
+	dossierBatiments: Instance,
+	boutons: { [string]: BasePart },
+	batiments: { [string]: Instance },
+	proprietaire: Player?,
+	suiviPersonnage: RBXScriptConnection?,
+}
+
+--- Contact validé d'un personnage vivant et proche. proprietaire : UserId, 0 si la parcelle est libre.
+export type SurContact = (joueur: Player, id: string, proprietaire: number) -> ()
+
+local DELAI_CARTE = 30 -- s d'attente, au total, des instances de la carte
+local DELAI_PERSONNAGE = 10 -- s
+local PORTEE_BOUTON = 10 -- studs entre le personnage et le bouton : un faux contact à distance est ignoré
+
+local NOMS, ATTRIBUTS = Disposition.NOMS, Disposition.ATTRIBUTS
+
+local parcelles: { Parcelle } = {}
+local parJoueur: { [Player]: Parcelle } = {}
+
+local Parcelles = {}
+
+local function enCFrame(p: Disposition.Point, lacet: number): CFrame
+	return CFrame.new(p.x, p.y, p.z) * CFrame.Angles(0, math.rad(lacet), 0)
+end
+
+-- Attend une instance de la carte jusqu'à `limite`, puis échoue en disant laquelle manque.
+local function attendre(parent: Instance, nom: string, limite: number): Instance
+	local enfant = parent:FindFirstChild(nom) or parent:WaitForChild(nom, math.max(0.1, limite - os.clock()))
+	if not enfant then
+		error(`[Parcelles] carte incomplète : {parent:GetFullName()}.{nom} est absent (monde/Parcelles.rbxm)`, 0)
+	end
+	return enfant
+end
+
+-- Position du personnage s'il est vivant et à portée du bouton.
+local function corpsProche(personnage: Model, bouton: BasePart): Vector3?
+	local humanoide = personnage:FindFirstChildOfClass("Humanoid")
+	local racine = personnage:FindFirstChild("HumanoidRootPart")
+	if not humanoide or humanoide.Health <= 0 or not racine or not racine:IsA("BasePart") then
+		return nil
+	end
+	return if Validation.aPortee(racine.Position, bouton.Position, PORTEE_BOUTON) then racine.Position else nil
+end
+
+-- Le joueur à qui appartient cette part, si son personnage est vivant et à portée du bouton.
+local function joueurEnContact(partie: BasePart, bouton: BasePart): Player?
+	local personnage = partie:FindFirstAncestorOfClass("Model")
+	local joueur = if personnage then Players:GetPlayerFromCharacter(personnage) else nil
+	return if joueur and personnage and corpsProche(personnage, bouton) then joueur else nil
+end
+
+local function idProprietaire(parcelle: Parcelle): number
+	return if parcelle.proprietaire then parcelle.proprietaire.UserId else 0
+end
+
+local function charger(numero: number, modele: Instance, limite: number): Parcelle
+	local repere = Disposition.PARCELLES[numero]
+	local apparition = Disposition.APPARITION
+	local parcelle: Parcelle = {
+		numero = numero,
+		modele = modele,
+		apparition = enCFrame(repere.position, repere.lacet) * enCFrame(apparition.position, apparition.lacet),
+		dossierBoutons = attendre(modele, NOMS.boutons, limite),
+		dossierBatiments = attendre(modele, NOMS.batiments, limite),
+		boutons = {},
+		batiments = {},
+		proprietaire = nil,
+		suiviPersonnage = nil,
+	}
+	for id in Disposition.BATIMENTS do
+		parcelle.batiments[id] = attendre(parcelle.dossierBatiments, id, limite)
+	end
+	for id in Disposition.BOUTONS do
+		local bouton = attendre(parcelle.dossierBoutons, id, limite)
+		assert(bouton:IsA("BasePart"), `[Parcelles] {bouton:GetFullName()} n'est pas une part`)
+		parcelle.boutons[id] = bouton
+	end
+	return parcelle
+end
+
+local function masquer(parcelle: Parcelle)
+	for _, bouton in parcelle.boutons do
+		bouton.Parent = nil
+	end
+	for _, batiment in parcelle.batiments do
+		batiment.Parent = nil
+	end
+end
+
+-- Pose le personnage sur sa parcelle une fois que Roblox l'a placé à l'apparition de la carte (après CharacterAdded).
+local function placer(joueur: Player, personnage: Model)
+	local limite = os.clock() + DELAI_PERSONNAGE
+	while not personnage:IsDescendantOf(Workspace) do
+		if os.clock() > limite then
+			return
+		end
+		task.wait()
+	end
+	task.wait()
+	local parcelle = parJoueur[joueur]
+	if parcelle and joueur.Character == personnage then
+		personnage:PivotTo(parcelle.apparition)
+	end
+end
+
+--- Réserve la première parcelle libre au joueur, sans attente ; false s'il n'y en a plus.
+function Parcelles.attribuer(joueur: Player): boolean
+	for _, parcelle in parcelles do
+		if not parcelle.proprietaire then
+			parcelle.proprietaire = joueur
+			parJoueur[joueur] = parcelle
+			parcelle.modele:SetAttribute(ATTRIBUTS.proprietaireId, joueur.UserId)
+			parcelle.modele:SetAttribute(ATTRIBUTS.proprietaireNom, joueur.DisplayName)
+			joueur:SetAttribute(ATTRIBUTS.parcelle, parcelle.numero)
+			parcelle.suiviPersonnage = joueur.CharacterAdded:Connect(function(personnage)
+				placer(joueur, personnage)
+			end)
+			if joueur.Character then
+				task.spawn(placer, joueur, joueur.Character)
+			end
+			return true
+		end
+	end
+	return false
+end
+
+--- Vide la parcelle du joueur et la rend libre.
+function Parcelles.liberer(joueur: Player)
+	local parcelle = parJoueur[joueur]
+	if not parcelle then
+		return
+	end
+	parJoueur[joueur] = nil
+	if parcelle.suiviPersonnage then
+		parcelle.suiviPersonnage:Disconnect()
+		parcelle.suiviPersonnage = nil
+	end
+	masquer(parcelle)
+	parcelle.modele:SetAttribute(ATTRIBUTS.proprietaireId, 0)
+	parcelle.modele:SetAttribute(ATTRIBUTS.proprietaireNom, "")
+	joueur:SetAttribute(ATTRIBUTS.parcelle, nil)
+	parcelle.proprietaire = nil
+end
+
+--- Numéro de la parcelle du joueur, nil s'il n'en a pas.
+function Parcelles.numero(joueur: Player): number?
+	local parcelle = parJoueur[joueur]
+	return if parcelle then parcelle.numero else nil
+end
+
+--- Le personnage du joueur est-il, vivant, sur ce bouton montré de sa propre parcelle ?
+function Parcelles.estSurBouton(joueur: Player, id: string): boolean
+	local parcelle, personnage = parJoueur[joueur], joueur.Character
+	local bouton = if parcelle then parcelle.boutons[id] else nil
+	if not bouton or not bouton.Parent or not personnage then
+		return false
+	end
+	local corps = corpsProche(personnage, bouton)
+	return corps ~= nil and Validation.surBouton(corps, bouton.Position, Disposition.BOUTONS[id].taille)
+end
+
+--- Montre les bâtiments achetés et les boutons proposés, masque le reste.
+function Parcelles.afficher(joueur: Player, achats: Regles.Achats)
+	local parcelle = parJoueur[joueur]
+	if not parcelle then
+		return
+	end
+	for id, batiment in parcelle.batiments do
+		batiment.Parent = if achats[id] then parcelle.dossierBatiments else nil
+	end
+	for id, bouton in parcelle.boutons do
+		bouton.Parent = if Regles.boutonVisible(id, achats) then parcelle.dossierBoutons else nil
+	end
+end
+
+--- Masque tout (renaissance) ; la parcelle reste au joueur.
+function Parcelles.masquer(joueur: Player)
+	local parcelle = parJoueur[joueur]
+	if parcelle then
+		masquer(parcelle)
+	end
+end
+
+--- Attend la carte (erreur claire si elle est incomplète), masque tout, puis écoute les boutons.
+function Parcelles.demarrer(surContact: SurContact)
+	local limite = os.clock() + DELAI_CARTE
+	local dossier = attendre(attendre(Workspace, NOMS.monde, limite), NOMS.parcelles, limite)
+	for numero = 1, Reglages.PARCELLES do
+		local parcelle = charger(numero, attendre(dossier, `{NOMS.prefixeParcelle}{numero}`, limite), limite)
+		masquer(parcelle)
+		for id, bouton in parcelle.boutons do
+			bouton.Touched:Connect(function(partie)
+				local joueur = joueurEnContact(partie, bouton)
+				if joueur then
+					surContact(joueur, id, idProprietaire(parcelle))
+				end
+			end)
+		end
+		table.insert(parcelles, parcelle)
+	end
+end
+
+return Parcelles
