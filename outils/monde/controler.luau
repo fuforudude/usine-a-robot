@@ -182,6 +182,7 @@ local CLASSES = {
 	SpawnLocation = true,
 	MeshPart = true,
 	PointLight = true,
+	SurfaceAppearance = true, -- teinte de l'Arbre (Decor.luau)
 }
 
 -- Le décor d'une parcelle (dossier Decor, construction Decor) ne gêne rien de ce que le plan réserve : bâtiments (au-dessus

@@ -22,10 +22,22 @@ return function(R, Disposition)
 		return a + math.random() * (b - a)
 	end
 
+	-- Teinte posée par la construction. La texture de l'Arbre est très pâle (feuilles vers 205, 210, 145 contre 110, 175, 105
+	-- pour le Sapin). Mesure en jeu : Color d'une MeshPart à TextureID est ignorée (un Sapin à Color rouge reste vert) ;
+	-- c'est SurfaceAppearance.Color qui multiplie la texture. Ici et non dans objets.json : lire-objet.luau réécrit l'entrée.
+	local TEINTES = { Arbre = R.Color3.fromRGB(140, 195, 120) }
+
 	-- Pose un objet de la bibliothèque, base au sol en `cf`, taille ±15 %, rotation libre, légère inclinaison.
 	-- solide : le joueur s'y heurte (rochers, caisses) ; sinon on le traverse (feuillage).
 	local function poser(parent, nom, cf, solide, echelle)
 		local objet = R.charger(nom)
+		if TEINTES[nom] then
+			local apparence = R.Instance.new("SurfaceAppearance")
+			apparence.ColorMap = objet.TextureID
+			apparence.Color = TEINTES[nom]
+			apparence.Parent = objet
+			objet.TextureID = ""
+		end
 		objet.Size = objet.Size * (echelle or hasard(0.85, 1.15))
 		local tourne = R.CFrame.Angles(math.rad(hasard(-3, 3)), math.rad(hasard(0, 360)), math.rad(hasard(-3, 3)))
 		R.placer(objet, cf * tourne * R.CFrame.new(0, objet.Size.Y / 2 - 0.1, 0))
