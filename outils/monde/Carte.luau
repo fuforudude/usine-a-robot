@@ -275,47 +275,81 @@ return function(R, Disposition)
 		end
 	end
 
-	-- Horizon : collines rondes et silhouettes d'usines derrière la haie, hors du terrain. Pas de collision ni d'ombre.
+	-- Horizon : le bord du monde est relevé. La caméra peut s'éloigner de 40 studs (jusqu'à 44 de haut) : tout rayon qui
+	-- passe la haie doit retomber sur du relief, jamais sur le vide ni sous une colline. Deux rangées de collines rondes,
+	-- hors du terrain, sans collision ni ombre (le calcul de rayons qui le justifie est dans la spec, ligne « Horizon vu d'en haut ») :
+	-- - devant, des bosses basses collées à la haie, pour qu'aucune fente ne reste entre la haie et le relief ;
+	-- - derrière, de grandes collines plus hautes que la caméra (crête > 44), qui se recouvrent, avec des usines à leur sommet.
 	local horizon = dossier("Horizon")
 	local lointain = { traversable = true, sansOmbre = true }
-	local function colline(x, z)
-		local d = 70 + math.random() * 60
+	local demiX, demiZ = TERRAIN.x / 2, TERRAIN.z / 2
+	local ENTRE_HAIE = 2 -- une colline mord de 2 studs, l'épaisseur de la haie, jamais sur l'herbe
+	local COLLINES = {} -- pour poser les usines : { x, z, crete }
+
+	-- Colline de rayon r (horizontal au sol), crête à la hauteur crete ; l'équateur est sous le sol (yc), le dessous ne se voit pas.
+	-- cote : 1 ou -1 ; axe : "z" (bords nord et sud) ou "x" ; s : position le long du bord. Le centre est reculé du bord du
+	-- terrain pour que la colline touche la haie au niveau du sol.
+	local function colline(axe, cote, s, r, crete, couleur)
+		local yc = -0.45 * crete
+		local b = crete - yc -- rayon vertical
+		local r0 = r * math.sqrt(1 - (yc / b) ^ 2) -- rayon de la colline au niveau du sol
+		local q = r0 - ENTRE_HAIE
 		local options = table.clone(lointain)
 		options.forme, options.materiau = FORME.Ball, MATERIAU.Grass
-		piece(horizon, "Colline", { d, d * 0.8, d }, { x, -d * 0.12, z }, varier(rgb(96, 170, 92), 0.05), options)
+		local x, z = s, cote * (demiZ + q)
+		if axe == "x" then
+			x, z = cote * (demiX + q), s
+		end
+		piece(horizon, "Colline", { 2 * r, 2 * b, 2 * r }, { x, yc, z }, couleur, options)
+		table.insert(COLLINES, { x = x, z = z, crete = crete, axe = axe, cote = cote })
 	end
+	local VERT_PROCHE, VERT_LOIN = rgb(104, 180, 88), rgb(86, 160, 98)
+	local function rangee(r, crete, pas, depassement, couleur, jitter)
+		for _, axe in { "z", "x" } do
+			local demi = if axe == "z" then demiX else demiZ
+			for _, cote in { -1, 1 } do
+				local s = -demi - depassement
+				while s <= demi + depassement do
+					local k = 1 + (math.random() - 0.5) * jitter
+					colline(axe, cote, s, r * k, crete * (1 + (math.random() - 0.5) * jitter), varier(couleur, 0.04))
+					s += pas * (1 + (math.random() - 0.5) * 0.3)
+				end
+			end
+		end
+	end
+	rangee(22, 14, 13, 14, VERT_PROCHE, 0.25)
+	rangee(100, 46, 56, 90, VERT_LOIN, 0.2)
+
 	local PASTELS =
 		{ rgb(236, 120, 110), rgb(110, 160, 230), rgb(250, 200, 90), rgb(160, 130, 220), rgb(110, 200, 200) }
-	local function usine(x, z)
+	local function usine(x, y, z, face)
 		local l, h, p = 20 + math.random() * 14, 14 + math.random() * 10, 14 + math.random() * 6
-		piece(horizon, "Usine", { l, h, p }, { x, h / 2, z }, varier(PASTELS[math.random(#PASTELS)], 0.03), lointain)
+		local angles = R.CFrame.Angles(0, if face then math.pi / 2 else 0, 0)
+		local function pose(nom, taille, centre, couleur, options)
+			local pc = piece(horizon, nom, taille, { 0, 0, 0 }, couleur, options)
+			pc.CFrame = R.CFrame.new(x, y, z)
+				* angles
+				* R.CFrame.new(centre[1], centre[2], centre[3])
+				* (options.angles or R.CFrame.new(0, 0, 0))
+			return pc
+		end
+		pose("Usine", { l, h + 3, p }, { 0, (h - 3) / 2, 0 }, varier(PASTELS[math.random(#PASTELS)], 0.03), lointain)
 		local toit = table.clone(lointain)
 		toit.classe = "WedgePart"
-		piece(horizon, "Toit", { l, 5, p }, { x, h + 2.5, z }, varier(rgb(80, 86, 100), 0.03), toit)
+		pose("Toit", { l, 5, p }, { 0, h + 2.5, 0 }, varier(rgb(80, 86, 100), 0.03), toit)
 		local tuyau = table.clone(lointain)
 		tuyau.forme, tuyau.angles = FORME.Cylinder, DEBOUT
 		local hc = h + 12 + math.random() * 10
-		piece(horizon, "Cheminee", { hc, 4, 4 }, { x + l * 0.3, hc / 2, z }, BLANC, tuyau)
-		piece(horizon, "Bande", { 2, 4.4, 4.4 }, { x + l * 0.3, hc - 3, z }, rgb(226, 72, 66), tuyau)
+		pose("Cheminee", { hc, 4, 4 }, { l * 0.3, hc / 2 - 3, 0 }, BLANC, tuyau)
+		pose("Bande", { 2, 4.4, 4.4 }, { l * 0.3, hc - 6, 0 }, rgb(226, 72, 66), tuyau)
 	end
-	local demiX, demiZ = TERRAIN.x / 2, TERRAIN.z / 2
-	for x = -demiX - 120, demiX + 120, 60 do
-		for _, sens in { -1, 1 } do
-			colline(x + (math.random() - 0.5) * 20, sens * (demiZ + 95 + math.random() * 20))
+	-- Quelques usines au sommet des grandes collines : visibles de loin, jamais en l'air (pied enfoncé de 3 studs).
+	local posees = 0
+	for _, c in COLLINES do
+		if c.crete > 35 and math.random() < 0.28 then
+			usine(c.x, c.crete - 2, c.z, c.axe == "x")
+			posees += 1
 		end
-	end
-	for z = -demiZ - 60, demiZ + 60, 60 do
-		for _, sens in { -1, 1 } do
-			colline(sens * (demiX + 95 + math.random() * 20), z + (math.random() - 0.5) * 20)
-		end
-	end
-	for _, x in { -110, 60 } do
-		usine(x + math.random() * 20, demiZ + 32)
-		usine(-x - math.random() * 20, -demiZ - 32)
-	end
-	for _, z in { -70, 50 } do
-		usine(demiX + 32, z)
-		usine(-demiX - 32, -z)
 	end
 
 	local apparition = piece(carte, NOMS.apparition, { 10, 0.4, 10 }, { 0, 0.2, 0 }, rgb(80, 210, 230), {
