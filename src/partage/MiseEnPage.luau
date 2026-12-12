@@ -44,6 +44,9 @@ function MiseEnPage.hudPixels(largeur: number, hauteur: number): (number, number
 		math.clamp(hud.hauteur * hauteur, hud.minHauteur, 100)
 end
 
+-- Clé d'une colonne du HUD : un type fermé, pour que l'analyse de types refuse un nom affiché (« Argent »).
+export type CleColonne = "argent" | "revenu" | "renaissances"
+
 export type ColonneHud = {
 	largeur: number, -- px utiles de l'alvéole (sans ses marges)
 	hauteur: number,
@@ -54,7 +57,7 @@ export type ColonneHud = {
 
 --- Dimensions en pixels d'une colonne du HUD, désignée par sa CLÉ de MiseEnPage.HUD.colonnes (« argent », « revenu »,
 --- « renaissances »), jamais par son nom affiché.
-function MiseEnPage.hudColonne(largeur: number, hauteur: number, colonne: string): ColonneHud
+function MiseEnPage.hudColonne(largeur: number, hauteur: number, colonne: CleColonne): ColonneHud
 	local h = MiseEnPage.HUD
 	local part = h.colonnes[colonne]
 	if part == nil then
@@ -87,7 +90,7 @@ function MiseEnPage.legendeHud(
 	courte: string?,
 	largeur: number,
 	hauteur: number,
-	colonne: string
+	colonne: CleColonne
 ): string
 	local c = MiseEnPage.hudColonne(largeur, hauteur, colonne)
 	if
@@ -202,7 +205,7 @@ end
 MiseEnPage.FENETRE = {
 	echelle = 0.72, -- part de la zone sûre, en largeur et en hauteur
 	minX = 300,
-	minY = 180,
+	minY = 192,
 	maxX = 520,
 	maxY = 440, -- px (UISizeConstraint) ; sous minY, il n'y a plus de place pour des boutons de 50 px et trois lignes lisibles
 	epaisseur = 5, -- px : bande d'ombre du cadre (Composants/Cadre)
@@ -228,13 +231,15 @@ function MiseEnPage.disposeFenetre(hauteur: number): DispositionFenetre
 end
 
 --- Rectangle en pixels de la fenêtre de confirmation, dans la zone sûre de `largeur` x `hauteur` : centrée, mais
---- descendue sous le HUD (et son écart) quand l'écran est bas ; elle garde sa hauteur, sauf si le bas de l'écran manque.
+--- descendue sous le HUD (et son écart) quand l'écran est bas. Si le bas manque, elle rétrécit jusqu'à minY, puis REMONTE :
+--- elle reste entière dans la zone (au prix de recouvrir un peu le HUD, sous le voile) plutôt que de déborder en bas.
 function MiseEnPage.fenetreRenaissance(largeur: number, hauteur: number): Zone
 	local f = MiseEnPage.FENETRE
 	local l = math.clamp(f.echelle * largeur, f.minX, f.maxX)
 	local h = math.clamp(f.echelle * hauteur, f.minY, f.maxY)
 	local y0 = math.max((hauteur - h) / 2, MiseEnPage.zonesReservees(largeur, hauteur).hud.y1 + f.ecartHud)
 	h = math.max(f.minY, math.min(h, hauteur - f.margeBas - y0))
+	y0 = math.max(0, math.min(y0, hauteur - f.margeBas - h))
 	return { x0 = (largeur - l) / 2, y0 = y0, x1 = (largeur + l) / 2, y1 = y0 + h }
 end
 

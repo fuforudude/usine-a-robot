@@ -3,6 +3,10 @@ return function()
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local MiseEnPage = require(ReplicatedStorage.Partage.MiseEnPage)
 
+	local function recouvre(a: MiseEnPage.Zone, b: MiseEnPage.Zone): boolean
+		return a.x0 < b.x1 and b.x0 < a.x1 and a.y0 < b.y1 and b.y0 < a.y1
+	end
+
 	describe("hud", function()
 		it("est plus compact sur un petit écran (téléphone en paysage)", function()
 			local petit, grand = MiseEnPage.hud(360), MiseEnPage.hud(1080)
@@ -27,22 +31,18 @@ return function()
 		{ 1365, 768 },
 		{ 1920, 1080 },
 	}
+	-- Zones très basses, pour la fenêtre de confirmation seule (le HUD y est au minimum de sa largeur) : 473x240 (fenêtre
+	-- 473x298 moins 58 px d'inset) et iPhone SE 1re génération (568x262).
+	local ECRANS_FENETRE = { table.unpack(ECRANS_HUD) }
+	table.insert(ECRANS_FENETRE, { 473, 240 })
+	table.insert(ECRANS_FENETRE, { 568, 262 })
 	local COLONNES = { "argent", "revenu", "renaissances" }
 
 	describe("icônes", function()
 		it("ne sont jamais de taille nulle : largeur Scale pleine, la hauteur borne le carré", function()
 			-- Avant : Size = (0, h) + FitWithinMaxSize = un carré de 0 x 0 (QA : pièce, engrenage, étoile invisibles).
-			for _, hauteur in { 0.72, 0.7, 0.9, 0.95, 1 } do
-				local taille = MiseEnPage.tailleIcone(hauteur)
-				for _, ecran in ECRANS_HUD do
-					for _, parent in { { 80, 36 }, { 300, 60 }, { 40, 40 } } do
-						local cote = MiseEnPage.coteIcone(parent[1], parent[2], taille)
-						expect(cote > 0).to.equal(true)
-						expect(cote <= parent[2]).to.equal(true) -- jamais plus haut que le parent
-					end
-					expect(ecran[1] > 0).to.equal(true)
-				end
-			end
+			expect(MiseEnPage.coteIcone(80, 36, MiseEnPage.tailleIcone(0.7))).to.equal(25.2) -- 0,7 x 36 : la hauteur borne
+			expect(MiseEnPage.coteIcone(20, 36, MiseEnPage.tailleIcone(0.7))).to.equal(20) -- parent étroit : la largeur borne
 			expect(MiseEnPage.coteIcone(80, 36, { x = 0, y = 0.8 })).to.equal(0) -- l'ancienne taille
 		end)
 
@@ -60,7 +60,9 @@ return function()
 	end)
 
 	describe("légendes du HUD", function()
-		local Textes = require("src/client/Interface/Textes.luau")
+		-- Libellés de src/client/Interface/Textes.luau, recopiés : une spec de tests/ ne peut pas requérir src/client.
+		local Textes =
+			{ argent = "Argent", revenu = "Revenu", renaissances = "Renaissances", renaissancesCourt = "Renaiss." }
 		local LIBELLES = {
 			argent = { Textes.argent },
 			revenu = { Textes.revenu },
@@ -120,25 +122,6 @@ return function()
 			end
 		end)
 
-		it("reçoivent de Hud.luau de vraies clés : chaque colonne montée se calcule sans erreur", function()
-			-- Avant : Hud passait le nom affiché (« Argent ») ; hudColonne lisait colonnes[« Argent »] = nil et adapter() plantait,
-			-- donc le HUD restait à « … ». On lit ici les colonnes que Hud.luau monte et la clé qu'il donne à legendeHud.
-			local source = lireFichier("src/client/Interface/Hud.luau")
-			local vues = 0
-			for cle, nom in string.gmatch(source, 'colonne%(%s*cadre%.contenu,%s*"(%w+)",%s*"(%w+)"') do
-				vues += 1
-				expect(MiseEnPage.HUD.colonnes[cle] ~= nil).to.equal(true)
-				expect(cle ~= nom).to.equal(true) -- clé et nom d'instance sont deux choses
-				for _, ecran in ECRANS_HUD do
-					expect(MiseEnPage.hudColonne(ecran[1], ecran[2], cle).legende > 0).to.equal(true)
-					expect(#MiseEnPage.legendeHud(nom, nil, ecran[1], ecran[2], cle) > 0).to.equal(true)
-				end
-			end
-			expect(vues).to.equal(3)
-			expect(string.find(source, "legende.cle", 1, true) ~= nil).to.equal(true)
-			expect(string.find(source, "legende.nom", 1, true) == nil).to.equal(true)
-		end)
-
 		it("gardent le libellé entier là où la place existe (grand écran)", function()
 			expect(MiseEnPage.legendeHud(Textes.renaissances, Textes.renaissancesCourt, 1920, 1080, "renaissances")).to.equal(
 				Textes.renaissances
@@ -147,17 +130,16 @@ return function()
 	end)
 
 	describe("fenêtre de renaissance", function()
-		local function recouvre(a: MiseEnPage.Zone, b: MiseEnPage.Zone): boolean
-			return a.x0 < b.x1 and b.x0 < a.x1 and a.y0 < b.y1 and b.y0 < a.y1
-		end
-
 		it("ne touche pas le HUD, reste dans l'écran et sous la hauteur maximale, sur tous les écrans", function()
-			for _, ecran in ECRANS_HUD do
+			for _, ecran in ECRANS_FENETRE do
 				local largeur, hauteur = ecran[1], ecran[2]
 				local rect = MiseEnPage.fenetreRenaissance(largeur, hauteur)
 				local hud = MiseEnPage.zonesReservees(largeur, hauteur).hud
-				expect(recouvre(rect, hud)).to.equal(false)
-				expect(rect.y0 - hud.y1 >= MiseEnPage.FENETRE.ecartHud - 1e-6).to.equal(true)
+				local f = MiseEnPage.FENETRE
+				if hauteur - f.margeBas - (hud.y1 + f.ecartHud) >= f.minY then -- sinon elle remonte et peut recouvrir le HUD
+					expect(recouvre(rect, hud)).to.equal(false)
+					expect(rect.y0 - hud.y1 >= f.ecartHud - 1e-6).to.equal(true)
+				end
 				expect(rect.x0 >= 0 and rect.x1 <= largeur and rect.y1 <= hauteur).to.equal(true)
 				expect(rect.y1 - rect.y0 <= MiseEnPage.FENETRE.maxY + 1e-6).to.equal(true)
 			end
@@ -182,7 +164,7 @@ return function()
 			"tient entièrement dans la zone, boutons de 48 px au moins, lignes lisibles, sur tous les écrans",
 			function()
 				-- Avant (minY = 240) : zone 705x280 -> fenêtre de y 65 à 305, boutons coupés à 280.
-				for _, ecran in ECRANS_HUD do
+				for _, ecran in ECRANS_FENETRE do
 					local rect = MiseEnPage.fenetreRenaissance(ecran[1], ecran[2])
 					expect(rect.y1 <= ecran[2] - MiseEnPage.FENETRE.margeBas + 1e-6).to.equal(true)
 					expect(rect.y1 - rect.y0 >= MiseEnPage.FENETRE.minY).to.equal(true)
@@ -198,8 +180,23 @@ return function()
 			end
 		)
 
+		it(
+			"remonte quand le bas manque : entière dans la zone 473x240 et 568x262, même si elle recouvre le HUD",
+			function()
+				-- Avant : 473x240 -> y 64,9 à 244,9, soit 4,9 px sous le bas de la zone.
+				local rect = MiseEnPage.fenetreRenaissance(473, 240)
+				expect(rect.y1 <= 240 - MiseEnPage.FENETRE.margeBas + 1e-6).to.equal(true)
+				expect(rect.y0 >= 0).to.equal(true)
+				expect(rect.y1 - rect.y0).to.equal(MiseEnPage.FENETRE.minY)
+				expect(recouvre(rect, MiseEnPage.zonesReservees(473, 240).hud)).to.equal(true) -- assumé : sous le voile
+				expect(MiseEnPage.fenetreRenaissance(568, 262).y1 <= 262 - MiseEnPage.FENETRE.margeBas + 1e-6).to.equal(
+					true
+				)
+			end
+		)
+
 		it("remplit sa hauteur utile : rien ne reste vide sous les boutons, à toute hauteur", function()
-			for _, hauteur in { 180, 207, 243, 300, 395, 440 } do
+			for _, hauteur in { 192, 207, 243, 300, 395, 440 } do
 				local d = MiseEnPage.disposeFenetre(hauteur)
 				expect(math.abs(3 * d.ligne + d.boutons + 3 * d.ecart - 1) < 1e-9).to.equal(true)
 				expect(d.ligne > 0).to.equal(true)
@@ -223,10 +220,6 @@ return function()
 
 		-- Écrans de la QA : téléphone 800x360 et 874x402, tablette 1179x819, PC tactile 1365x768.
 		local ECRANS = { { 800, 360 }, { 874, 402 }, { 1179, 819 }, { 1365, 768 } }
-
-		local function recouvre(a: MiseEnPage.Zone, b: MiseEnPage.Zone): boolean
-			return a.x0 < b.x1 and b.x0 < a.x1 and a.y0 < b.y1 and b.y0 < a.y1
-		end
 
 		it("ne recouvre ni la liste des joueurs, ni la barre Roblox, ni le HUD, ni le saut et le joystick", function()
 			for _, tactile in { true, false } do

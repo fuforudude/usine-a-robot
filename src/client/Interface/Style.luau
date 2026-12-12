@@ -125,10 +125,13 @@ function Style.creerEcran(nom: string, ordre: number): ScreenGui
 	return ecran
 end
 
---- Taille de la zone qu'occupe un ScreenGui (ScreenInsets par défaut) : la fenêtre de la caméra moins les marges de
---- Roblox (barre du haut, encoches). C'est dans cette zone que les tailles Scale et MiseEnPage se calculent ; la caméra
---- connaît la taille même quand l'écran est caché.
-function Style.zoneSure(): Vector2
+--- Taille de la zone qu'occupe un ScreenGui (ScreenInsets par défaut), celle où les tailles Scale et MiseEnPage se
+--- calculent. Si l'écran donné est mis en page (AbsoluteSize non nulle), c'est sa taille réelle (encoches latérales
+--- comprises) ; sinon, la fenêtre de la caméra moins GetGuiInset (barre du haut seulement), qui existe même écran caché.
+function Style.zoneSure(ecran: ScreenGui?): Vector2
+	if ecran and ecran.AbsoluteSize.X > 0 and ecran.AbsoluteSize.Y > 0 then
+		return ecran.AbsoluteSize
+	end
 	local camera = workspace.CurrentCamera
 	local fenetre = if camera then camera.ViewportSize else Vector2.new(1280, 720)
 	local hautGauche, basDroite = GuiService:GetGuiInset()
