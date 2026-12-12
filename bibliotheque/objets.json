@@ -1,0 +1,79 @@
+{
+	"Arbre": {
+		"package": 70537970835375,
+		"MeshId": "rbxassetid://95160596336027",
+		"TextureID": "rbxassetid://130504770403581",
+		"Size": [12, 13.494279861450195, 10.900819778442383],
+		"InitialSize": [12, 13.494279861450195, 10.900819778442383],
+		"Material": "Plastic",
+		"Color": [163, 162, 165],
+		"CollisionFidelity": "Hull",
+		"RenderFidelity": "Automatic"
+	},
+	"Baril": {
+		"package": 117465485108730,
+		"MeshId": "rbxassetid://129217382327709",
+		"TextureID": "rbxassetid://108529697018506",
+		"Size": [2.3842430114746094, 3.5999999046325684, 2.3884878158569336],
+		"InitialSize": [2.3842430114746094, 3.5999999046325684, 2.3884878158569336],
+		"Material": "Plastic",
+		"Color": [163, 162, 165],
+		"CollisionFidelity": "Hull",
+		"RenderFidelity": "Automatic"
+	},
+	"Buisson": {
+		"package": 104920308535013,
+		"MeshId": "rbxassetid://104926273899154",
+		"TextureID": "rbxassetid://104901622430886",
+		"Size": [3.6253395080566406, 3.5, 3.6229653358459473],
+		"InitialSize": [3.6253395080566406, 3.5, 3.6229653358459473],
+		"Material": "Plastic",
+		"Color": [163, 162, 165],
+		"CollisionFidelity": "Hull",
+		"RenderFidelity": "Automatic"
+	},
+	"Caisses": {
+		"package": 97679754812596,
+		"MeshId": "rbxassetid://84376965136525",
+		"TextureID": "rbxassetid://123608881133184",
+		"Size": [4.24834680557251, 6, 3.5790340900421143],
+		"InitialSize": [4.24834680557251, 6, 3.5790340900421143],
+		"Material": "Plastic",
+		"Color": [163, 162, 165],
+		"CollisionFidelity": "Hull",
+		"RenderFidelity": "Automatic"
+	},
+	"Cone": {
+		"package": 99280064015386,
+		"MeshId": "rbxassetid://136581334625184",
+		"TextureID": "rbxassetid://95568954262576",
+		"Size": [1.5999999046325684, 2.083768367767334, 1.5951846837997437],
+		"InitialSize": [1.5999999046325684, 2.083768367767334, 1.5951846837997437],
+		"Material": "Plastic",
+		"Color": [163, 162, 165],
+		"CollisionFidelity": "Hull",
+		"RenderFidelity": "Automatic"
+	},
+	"Rocher": {
+		"package": 130207156985401,
+		"MeshId": "rbxassetid://83047049168629",
+		"TextureID": "rbxassetid://120892314452606",
+		"Size": [5.327612400054932, 5, 5.084046363830566],
+		"InitialSize": [5.327612400054932, 5, 5.084046363830566],
+		"Material": "Plastic",
+		"Color": [163, 162, 165],
+		"CollisionFidelity": "Hull",
+		"RenderFidelity": "Automatic"
+	},
+	"Sapin": {
+		"package": 89708631208422,
+		"MeshId": "rbxassetid://127620162431651",
+		"TextureID": "rbxassetid://93189497614512",
+		"Size": [8, 11.669546127319336, 7.985454559326172],
+		"InitialSize": [8, 11.669546127319336, 7.985454559326172],
+		"Material": "Plastic",
+		"Color": [163, 162, 165],
+		"CollisionFidelity": "Hull",
+		"RenderFidelity": "Automatic"
+	}
+}

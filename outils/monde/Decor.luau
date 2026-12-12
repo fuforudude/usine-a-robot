@@ -1,9 +1,9 @@
--- Construction du décor fait d'objets de la bibliothèque (bibliotheque/*.rbxm, générés dans Studio puis enregistrés) :
+-- Construction du décor fait d'objets de la bibliothèque (bibliotheque/objets.json, générés dans Studio, recréés par leurs identifiants) :
 -- arbres, sapins, buissons et rochers dans les bandes d'herbe, caisses, barils et cônes en petits groupes dans les
 -- coins libres des parcelles et aux bouts de la place. Rien dans ce que Disposition réserve (controler.luau).
 --
 -- Reçoit R (constructeurs Roblox, plus R.charger et R.placer) et Disposition. Tant qu'un objet manque dans
--- bibliotheque/, generer.luau saute cette construction : l'aperçu dans Studio la montre quand même.
+-- bibliotheque/objets.json, generer.luau saute cette construction : l'aperçu dans Studio la montre quand même.
 return function(R, Disposition)
 	local TERRAIN, PLACE = Disposition.TERRAIN, Disposition.PLACE
 	math.randomseed(20261204)
@@ -49,7 +49,7 @@ return function(R, Disposition)
 		while x < demiX - 6 do
 			local z = sens * hasard(fondParcelle + 8.5, fondParcelle + 12)
 			if math.random() < 0.55 then
-				poser(vegetation, "Arbre", auSol(x, z), false)
+				poser(vegetation, "Arbre", auSol(x, z + sens * 2.5), false) -- couronne large : loin du mur du fond
 			else
 				poser(vegetation, "Sapin", auSol(x, z + sens * 1.5), false)
 			end
@@ -98,7 +98,7 @@ return function(R, Disposition)
 		{ "Caisses", -28, 44 },
 		{ "Baril", -24.5, 47 },
 		{ "Baril", -22.2, 46 },
-		{ "Cone", -7.6, -49.5 },
+		{ "Cone", -7.6, -48.3 }, -- devant le portail (z de -52 à -50), sans le toucher
 		{ "Cone", -14.6, -45.2 },
 	}
 	for _, plan in Disposition.PARCELLES do

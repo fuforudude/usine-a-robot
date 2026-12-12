@@ -32,7 +32,7 @@ for nom, entree in manifeste do
 	local ok, modele = pcall(construire, R, Disposition, Reglages)
 	if not ok then
 		if string.find(tostring(modele), R.MANQUANT, 1, true) then
-			-- L'objet généré dans Studio attend son enregistrement : l'ancien fichier (s'il existe) reste en place.
+			-- L'objet généré dans Studio n'est pas encore dans objets.json : l'ancien fichier (s'il existe) reste en place.
 			print(`{nom} : non régénéré, {modele}`)
 			continue
 		end

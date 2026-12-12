@@ -260,6 +260,14 @@ local function communs(racine)
 			verifier(instance.CanQuery or not instance.CanCollide, `{ou} : CanQuery sans effet si CanCollide est vrai`)
 			-- Sans CFrame ni Size enregistrés, la pièce se retrouverait à l'origine ou sans taille.
 			verifier(instance.Size.X > 0 and instance.Size.Y > 0 and instance.Size.Z > 0, `{ou} : taille nulle`)
+			if instance:IsA("MeshPart") then
+				-- Sans InitialSize (taille d'origine du maillage), Roblox ne sait pas à quelle échelle l'afficher.
+				local initiale = instance.InitialSize
+				verifier(
+					instance.MeshId ~= "" and initiale.X > 0 and initiale.Y > 0 and initiale.Z > 0,
+					`{ou} : maillage incomplet`
+				)
+			end
 		end
 	end
 	return pieces
@@ -490,7 +498,7 @@ do
 end
 
 -- Le .rbxm est à jour avec sa construction (sauf ceux que l'utilisateur a retouchés). Une construction qui attend un
--- objet pas encore enregistré dans bibliotheque/ n'est pas un défaut tant que son .rbxm n'existe pas : elle est signalée.
+-- objet pas encore ajouté à bibliotheque/objets.json n'est pas un défaut tant que son .rbxm n'existe pas : elle est signalée.
 local enAttente = {}
 for nom, entree in serde.decode("json", fs.readFile("outils/monde/monde.json")) do
 	if entree.auteur ~= "utilisateur" then
