@@ -248,8 +248,9 @@ local function placerBouton()
 	bouton.racine.Position = UDim2.fromScale(place.x, place.y)
 end
 
---- Pose la fenêtre : centrée, mais sous le HUD quand la zone sûre est basse (MiseEnPage.fenetreRenaissance).
-local function placerFenetre(neuve: Style.Modale, panneau: Frame)
+--- Pose la fenêtre dans la zone du ScreenGui (inset compris) : centrée, mais sous le HUD et au-dessus du bas quand la zone
+--- est basse (MiseEnPage.fenetreRenaissance), puis dimensionne ses blocs (MiseEnPage.disposeFenetre).
+local function placerFenetre(neuve: Style.Modale, panneau: Frame, lignes: { Frame }, rangee: Frame)
 	local zone = neuve.cadre.AbsoluteSize
 	if zone.X < 1 or zone.Y < 1 then
 		return -- pas encore mise en page : le signal AbsoluteSize repasse ici
@@ -258,6 +259,11 @@ local function placerFenetre(neuve: Style.Modale, panneau: Frame)
 	panneau.AnchorPoint = Vector2.new(0.5, 0)
 	panneau.Position = UDim2.fromScale(0.5, rect.y0 / zone.Y)
 	panneau.Size = UDim2.fromScale((rect.x1 - rect.x0) / zone.X, (rect.y1 - rect.y0) / zone.Y)
+	local dispo = MiseEnPage.disposeFenetre(rect.y1 - rect.y0)
+	for _, ligne in lignes do
+		ligne.Size = UDim2.fromScale(1, dispo.ligne)
+	end
+	rangee.Size = UDim2.fromScale(1, dispo.boutons)
 end
 
 local function creerFenetre(neuve: Style.Modale)
@@ -272,21 +278,14 @@ local function creerFenetre(neuve: Style.Modale)
 	limite.MinSize = Vector2.new(f.minX, f.minY)
 	limite.MaxSize = Vector2.new(f.maxX, f.maxY)
 	limite.Parent = panneau
-	placerFenetre(neuve, panneau)
-	table.insert(
-		connexions,
-		neuve.cadre:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-			placerFenetre(neuve, panneau)
-		end)
-	)
 	local echelle = Instance.new("UIScale")
 	echelle.Parent = panneau
 	echelleFenetre = echelle
 	local marge = Instance.new("UIPadding")
 	marge.PaddingLeft = UDim.new(0.05, 0)
 	marge.PaddingRight = UDim.new(0.05, 0)
-	marge.PaddingTop = UDim.new(0.04, 0)
-	marge.PaddingBottom = UDim.new(0.04, 0)
+	marge.PaddingTop = UDim.new(f.margeY, 0)
+	marge.PaddingBottom = UDim.new(f.margeY, 0)
 	marge.Parent = cadre.contenu
 	local colonne = Instance.new("UIListLayout")
 	colonne.FillDirection = Enum.FillDirection.Vertical
@@ -298,12 +297,13 @@ local function creerFenetre(neuve: Style.Modale)
 	-- même couleur, et le texte dit aussi « Tu perds / gardes / gagnes ».
 	local pastilles = { Style.COULEURS.danger, Style.COULEURS.violet, Style.COULEURS.accent }
 	local symboles = { "-", "=", "+" }
+	local lignes: { Frame } = {}
 	for rang = 1, 3 do
 		local ligne = Instance.new("Frame")
 		ligne.Name = "Ligne" .. rang
 		ligne.BackgroundTransparency = 1
 		ligne.LayoutOrder = rang
-		ligne.Size = UDim2.fromScale(1, f.ligne)
+		table.insert(lignes, ligne) -- taille donnée par placerFenetre
 		local rangeeLigne = Instance.new("UIListLayout")
 		rangeeLigne.FillDirection = Enum.FillDirection.Horizontal
 		rangeeLigne.VerticalAlignment = Enum.VerticalAlignment.Center
@@ -329,7 +329,6 @@ local function creerFenetre(neuve: Style.Modale)
 	rangee.Name = "Boutons"
 	rangee.BackgroundTransparency = 1
 	rangee.LayoutOrder = 5
-	rangee.Size = UDim2.fromScale(1, f.boutons)
 	local cote = Instance.new("UIListLayout")
 	cote.FillDirection = Enum.FillDirection.Horizontal
 	cote.HorizontalAlignment = Enum.HorizontalAlignment.Center
@@ -358,6 +357,13 @@ local function creerFenetre(neuve: Style.Modale)
 	valider.racine.NextSelectionDown = valider.racine
 	boutonAnnuler, boutonConfirmer = annuler, valider
 
+	placerFenetre(neuve, panneau, lignes, rangee)
+	table.insert(
+		connexions,
+		neuve.cadre:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+			placerFenetre(neuve, panneau, lignes, rangee)
+		end)
+	)
 	table.insert(connexions, annuler.racine.Activated:Connect(fermerConfirmation))
 	table.insert(connexions, valider.racine.Activated:Connect(confirmer))
 end

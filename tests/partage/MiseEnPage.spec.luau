@@ -13,8 +13,20 @@ return function()
 	end)
 
 	-- Écrans testés : Galaxy A06 (705x338), téléphones 800x360 et 874x402, fenêtre basse 960x548, tablette 1179x819, PC.
-	local ECRANS_HUD =
-		{ { 705, 338 }, { 800, 360 }, { 874, 402 }, { 960, 548 }, { 1179, 819 }, { 1365, 768 }, { 1920, 1080 } }
+	-- Tailles de la zone d'un ScreenGui (fenêtre moins l'inset du haut, 58 px sur téléphone) : 705x280 est celle du Galaxy
+	-- A06 (fenêtre 705x338), 800x302 celle d'un 800x360, 874x344 d'un 874x402. Les autres sont prises telles quelles.
+	local ECRANS_HUD = {
+		{ 705, 280 },
+		{ 800, 302 },
+		{ 874, 344 },
+		{ 705, 338 },
+		{ 800, 360 },
+		{ 874, 402 },
+		{ 960, 548 },
+		{ 1179, 819 },
+		{ 1365, 768 },
+		{ 1920, 1080 },
+	}
 	local COLONNES = { "argent", "revenu", "renaissances" }
 
 	describe("icônes", function()
@@ -79,6 +91,54 @@ return function()
 			end
 		)
 
+		it("ont une police réelle d'au moins 10 px sur la zone du Galaxy A06 (705x280) et sur 800x302", function()
+			-- QA, HUD non adapté : « Renaissances » à ~8 px (705) et ~9 px (800). La police suit la plus petite de la hauteur de
+			-- la boîte et de la largeur du texte sur une ligne : on la calcule avec le libellé réellement affiché.
+			for _, ecran in { { 705, 280 }, { 800, 302 } } do
+				for _, nom in COLONNES do
+					local c = MiseEnPage.hudColonne(ecran[1], ecran[2], nom)
+					local texte = MiseEnPage.legendeHud(LIBELLES[nom][1], LIBELLES[nom][2], ecran[1], ecran[2], nom)
+					expect(MiseEnPage.tailleTexte(texte, c.textes, c.legende, MiseEnPage.LEGENDE_MAX) >= 10).to.equal(
+						true
+					)
+					expect(c.legende >= 12).to.equal(true) -- boîte de légende, hors du plancher du texte
+				end
+				-- Sans libellé court (HUD non adapté), « Renaissances » repasse sous 10 px : le court sert bien.
+				local c = MiseEnPage.hudColonne(ecran[1], ecran[2], "renaissances")
+				expect(MiseEnPage.tailleTexte(Textes.renaissances, c.textes, c.legende, MiseEnPage.LEGENDE_MAX) < 10).to.equal(
+					true
+				)
+			end
+		end)
+
+		it("refusent une colonne inconnue avec un message clair (un nom affiché n'est pas une clé)", function()
+			for _, mauvais in { "Argent", "Renaissances", "inconnue", "" } do
+				local ok, message = pcall(MiseEnPage.hudColonne, 705, 280, mauvais)
+				expect(ok).to.equal(false)
+				expect(string.find(tostring(message), "colonne de HUD inconnue", 1, true) ~= nil).to.equal(true)
+				expect(pcall(MiseEnPage.legendeHud, "Argent", nil, 705, 280, mauvais)).to.equal(false)
+			end
+		end)
+
+		it("reçoivent de Hud.luau de vraies clés : chaque colonne montée se calcule sans erreur", function()
+			-- Avant : Hud passait le nom affiché (« Argent ») ; hudColonne lisait colonnes[« Argent »] = nil et adapter() plantait,
+			-- donc le HUD restait à « … ». On lit ici les colonnes que Hud.luau monte et la clé qu'il donne à legendeHud.
+			local source = lireFichier("src/client/Interface/Hud.luau")
+			local vues = 0
+			for cle, nom in string.gmatch(source, 'colonne%(%s*cadre%.contenu,%s*"(%w+)",%s*"(%w+)"') do
+				vues += 1
+				expect(MiseEnPage.HUD.colonnes[cle] ~= nil).to.equal(true)
+				expect(cle ~= nom).to.equal(true) -- clé et nom d'instance sont deux choses
+				for _, ecran in ECRANS_HUD do
+					expect(MiseEnPage.hudColonne(ecran[1], ecran[2], cle).legende > 0).to.equal(true)
+					expect(#MiseEnPage.legendeHud(nom, nil, ecran[1], ecran[2], cle) > 0).to.equal(true)
+				end
+			end
+			expect(vues).to.equal(3)
+			expect(string.find(source, "legende.cle", 1, true) ~= nil).to.equal(true)
+			expect(string.find(source, "legende.nom", 1, true) == nil).to.equal(true)
+		end)
+
 		it("gardent le libellé entier là où la place existe (grand écran)", function()
 			expect(MiseEnPage.legendeHud(Textes.renaissances, Textes.renaissancesCourt, 1920, 1080, "renaissances")).to.equal(
 				Textes.renaissances
@@ -118,8 +178,32 @@ return function()
 			end
 		)
 
-		it("remplit sa hauteur utile : rien ne reste vide sous les boutons", function()
-			expect(math.abs(MiseEnPage.remplissageFenetre() - 1) < 1e-9).to.equal(true)
+		it(
+			"tient entièrement dans la zone, boutons de 48 px au moins, lignes lisibles, sur tous les écrans",
+			function()
+				-- Avant (minY = 240) : zone 705x280 -> fenêtre de y 65 à 305, boutons coupés à 280.
+				for _, ecran in ECRANS_HUD do
+					local rect = MiseEnPage.fenetreRenaissance(ecran[1], ecran[2])
+					expect(rect.y1 <= ecran[2] - MiseEnPage.FENETRE.margeBas + 1e-6).to.equal(true)
+					expect(rect.y1 - rect.y0 >= MiseEnPage.FENETRE.minY).to.equal(true)
+					local dispo = MiseEnPage.disposeFenetre(rect.y1 - rect.y0)
+					expect(dispo.boutons * dispo.utile >= 48).to.equal(true)
+					expect(dispo.ligne * dispo.utile >= 28).to.equal(true) -- deux lignes de 12 px
+				end
+				local petit = MiseEnPage.fenetreRenaissance(705, 280)
+				expect(petit.y1 <= 280).to.equal(true)
+				expect(petit.y0 >= MiseEnPage.zonesReservees(705, 280).hud.y1 + MiseEnPage.FENETRE.ecartHud - 1e-6).to.equal(
+					true
+				)
+			end
+		)
+
+		it("remplit sa hauteur utile : rien ne reste vide sous les boutons, à toute hauteur", function()
+			for _, hauteur in { 180, 207, 243, 300, 395, 440 } do
+				local d = MiseEnPage.disposeFenetre(hauteur)
+				expect(math.abs(3 * d.ligne + d.boutons + 3 * d.ecart - 1) < 1e-9).to.equal(true)
+				expect(d.ligne > 0).to.equal(true)
+			end
 		end)
 	end)
 

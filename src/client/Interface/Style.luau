@@ -1,5 +1,6 @@
 --!strict
 -- Apparence commune de l'interface : couleurs, police et petites fabriques d'éléments. Changer le style = changer ce fichier.
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 
@@ -122,6 +123,19 @@ function Style.creerEcran(nom: string, ordre: number): ScreenGui
 	ecran.DisplayOrder = ordre
 	ecran.Enabled = false
 	return ecran
+end
+
+--- Taille de la zone qu'occupe un ScreenGui (ScreenInsets par défaut) : la fenêtre de la caméra moins les marges de
+--- Roblox (barre du haut, encoches). C'est dans cette zone que les tailles Scale et MiseEnPage se calculent ; la caméra
+--- connaît la taille même quand l'écran est caché.
+function Style.zoneSure(): Vector2
+	local camera = workspace.CurrentCamera
+	local fenetre = if camera then camera.ViewportSize else Vector2.new(1280, 720)
+	local hautGauche, basDroite = GuiService:GetGuiInset()
+	return Vector2.new(
+		math.max(1, fenetre.X - hautGauche.X - basDroite.X),
+		math.max(1, fenetre.Y - hautGauche.Y - basDroite.Y)
+	)
 end
 
 --- Fenêtre modale en deux ScreenGui : le voile sombre couvre tout l'écran (ScreenInsets = None : zones sûres, encoches et

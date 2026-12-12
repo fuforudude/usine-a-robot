@@ -113,6 +113,7 @@ for _, chemin in fichiers do
 	local env = setmetatable({
 		game = faux,
 		banc = BancServeur,
+		lireFichier = fs.readFile, -- pour les specs qui contrôlent le source de l'interface
 		require = charger,
 		Vector3 = roblox.Vector3,
 		describe = describe,
