@@ -28,6 +28,8 @@ Le joueur arrive dans une usine de robots cartoon, colorée et vivante, au nivea
 | Objets générés : stockage | Fichiers .rbxm enregistrés à la main, identifiants dans le dépôt, mise à jour de Rojo et Lune | Identifiants dans le dépôt (Lune recrée chaque objet), à reporter dans le plugin | Plus d'enregistrement à la main ; les .rbxm de Studio actuels sont illisibles par Rojo 7.4.4 et Lune 0.8.9 |
 | Horizon vu d'en haut | Sol lointain, zoom limité, les deux | Limiter le zoom arrière de la caméra : `StarterPlayer.CameraMaxZoomDistance = 20` (default.project.json et test.project.json) | Rapide, sans pièce en plus. Calcul de rayons (champ 70°, 21:9, pas de caméra jusqu'80°, haie, collines et usines réelles de Carte.luau) : aucune vue ne montre le vide jusqu'à 11 studs seulement ; à 20, 9,6 % des vues depuis la place et les parcelles en montrent un peu (jusqu'16 % de l'écran, au bord extrême de la carte), 0,3 % à 40 studs et plus de la haie. À revoir si TERRAIN ou la haie changent |
 | Feuillage pâle de l'Arbre | Assombrir, régénérer, laisser | Teinte verte plus soutenue appliquée par la construction (`Decor.luau`, SurfaceAppearance.Color 140, 195, 120 : `Color` d'une MeshPart à TextureID est ignorée) | Même objet, rapide |
+| Zoom : recul ou bord caché | 20 studs (vide rare, usine vue par morceaux), 40 + bord relevé, 60 + sol lointain | 40 studs, haie ou collines du bord relevées pour cacher le vide | Usine entière visible depuis l'entrée ; remplace la valeur 20 |
+| Tronc olive de l'Arbre teinté | Garder, régénérer | Garder | Peu visible dans le style cartoon |
 | Son de clic | Son livré avec Roblox, aucun | `rbxasset://sounds/volume_slider.ogg` | Sûr de marcher, remplaçable plus tard |
 
 ## Plan de détail du monde (World)
