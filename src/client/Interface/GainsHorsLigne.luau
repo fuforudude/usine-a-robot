@@ -124,7 +124,7 @@ function GainsHorsLigne.monter()
 	local piece = Icones.piece(lignePiece, "Icone")
 	piece.AnchorPoint = Vector2.new(0.5, 0.5)
 	piece.Position = UDim2.fromScale(0.5, 0.5)
-	piece.Size = UDim2.fromScale(0, 1)
+	Icones.dimensionner(piece, 1)
 	local echellePiece = Instance.new("UIScale")
 	echellePiece.Parent = piece
 	lignePiece.Parent = cadre.contenu

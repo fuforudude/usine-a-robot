@@ -12,9 +12,97 @@ export type Etiquette = { largeur: number, hauteur: number, distanceMax: number 
 --- Cadre du HUD : plus étroit et plus bas sur un petit écran, pour laisser la vue libre.
 function MiseEnPage.hud(hauteurEcran: number): Hud
 	if hauteurEcran < MiseEnPage.PETIT_ECRAN then
-		return { largeur = 0.42, hauteur = 0.13, minLargeur = 240, minHauteur = 48 }
+		return { largeur = 0.42, hauteur = 0.13, minLargeur = 240, minHauteur = 54 }
 	end
 	return { largeur = 0.6, hauteur = 0.13, minLargeur = 280, minHauteur = 64 }
+end
+
+-- Proportions du HUD (src/client/Interface/Hud) : l'interface les lit ici, les tests calculent avec les mêmes.
+MiseEnPage.HUD = {
+	epaisseur = 5, -- px : bande d'ombre sous la face du cadre (Composants/Cadre)
+	margeX = 0.02, -- UIPadding du contenu du cadre, en part de sa largeur
+	margeY = 0.06, -- idem, en haut et en bas, en part de sa hauteur
+	ecartColonnes = 0.015, -- espace entre deux alvéoles
+	alveoleGauche = 0.04, -- UIPadding de l'alvéole
+	alveoleDroite = 0.03,
+	alveoleY = 0.06,
+	icone = 0.7, -- hauteur de l'icône, en part de la hauteur utile de l'alvéole
+	ecartIcone = 0.05, -- espace entre l'icône et les textes, en part de la largeur utile de l'alvéole
+	textes = 0.58, -- largeur des textes, en part de la largeur utile de l'alvéole
+	legende = 0.34, -- hauteur de la légende, en part de celle des textes ; la valeur prend le reste
+	colonnes = { argent = 0.34, revenu = 0.28, renaissances = 0.35 } :: { [string]: number }, -- largeur des alvéoles
+}
+MiseEnPage.LEGENDE_MIN = 10 -- px : plus petit texte de légende admis (en dessous, un libellé court ou plus de place)
+MiseEnPage.LEGENDE_MAX = 15 -- px
+local LIGNE = 1.2 -- hauteur d'une ligne de texte, en part de sa taille
+local LARGEUR_CARACTERE = 0.6 -- largeur moyenne d'un caractère gras, en part de la taille (estimation prudente)
+
+--- Taille en pixels du cadre du HUD sur cet écran (mêmes bornes que Hud : minimum selon MiseEnPage.hud, maximum 560 x 100).
+function MiseEnPage.hudPixels(largeur: number, hauteur: number): (number, number)
+	local hud = MiseEnPage.hud(hauteur)
+	return math.clamp(hud.largeur * largeur, hud.minLargeur, 560),
+		math.clamp(hud.hauteur * hauteur, hud.minHauteur, 100)
+end
+
+export type ColonneHud = {
+	largeur: number, -- px utiles de l'alvéole (sans ses marges)
+	hauteur: number,
+	icone: number, -- px : côté de l'icône carrée
+	textes: number, -- px : largeur du bloc de textes
+	legende: number, -- px : hauteur de la légende
+}
+
+--- Dimensions en pixels d'une colonne du HUD (« argent », « revenu », « renaissances »).
+function MiseEnPage.hudColonne(largeur: number, hauteur: number, colonne: string): ColonneHud
+	local h = MiseEnPage.HUD
+	local cadreL, cadreH = MiseEnPage.hudPixels(largeur, hauteur)
+	local contenuL = cadreL * (1 - 2 * h.margeX)
+	local contenuH = (cadreH - h.epaisseur) * (1 - 2 * h.margeY)
+	local utileL = contenuL * h.colonnes[colonne] * (1 - h.alveoleGauche - h.alveoleDroite)
+	local utileH = contenuH * (1 - 2 * h.alveoleY)
+	return {
+		largeur = utileL,
+		hauteur = utileH,
+		icone = MiseEnPage.coteIcone(utileL, utileH, MiseEnPage.tailleIcone(h.icone)),
+		textes = utileL * h.textes,
+		legende = utileH * h.legende,
+	}
+end
+
+--- Taille de texte (px) qu'une étiquette TextScaled de cette boîte donne à ce texte : limitée par la hauteur de la ligne
+--- et par la largeur du texte sur une ligne. Estimation : la police n'est pas mesurable hors de Roblox.
+function MiseEnPage.tailleTexte(texte: string, largeur: number, hauteur: number, maximum: number): number
+	local lettres = math.max(1, utf8.len(texte) or #texte)
+	return math.min(maximum, hauteur / LIGNE, largeur / (lettres * LARGEUR_CARACTERE))
+end
+
+--- Libellé de la légende : le long s'il se lit à LEGENDE_MIN px au moins dans la boîte de la colonne, sinon le court.
+function MiseEnPage.legendeHud(
+	longue: string,
+	courte: string?,
+	largeur: number,
+	hauteur: number,
+	colonne: string
+): string
+	local c = MiseEnPage.hudColonne(largeur, hauteur, colonne)
+	if
+		courte
+		and MiseEnPage.tailleTexte(longue, c.textes, c.legende, MiseEnPage.LEGENDE_MAX) < MiseEnPage.LEGENDE_MIN
+	then
+		return courte
+	end
+	return longue
+end
+
+--- Taille (Scale) d'une icône de `hauteur` part de son parent : la largeur est pleine, c'est la hauteur qui borne, et
+--- UIAspectRatioConstraint (FitWithinMaxSize) ramène le cadre à un carré. Une largeur nulle donnerait un carré nul.
+function MiseEnPage.tailleIcone(hauteur: number): { x: number, y: number }
+	return { x = 1, y = hauteur }
+end
+
+--- Côté en pixels du carré qu'UIAspectRatioConstraint (FitWithinMaxSize) laisse à une icône de cette taille Scale.
+function MiseEnPage.coteIcone(largeurParent: number, hauteurParent: number, taille: { x: number, y: number }): number
+	return math.min(taille.x * largeurParent, taille.y * hauteurParent)
 end
 
 --- Disposition tactile ? Selon la dernière vraie entrée du joueur (nom d'un Enum.UserInputType) : toucher, souris,
@@ -69,9 +157,7 @@ local SAUT = 230 -- px : largeur du bouton de saut (bas droite) et du joystick (
 --- joueur ; six joueurs tiennent dans 30 % de la hauteur, on en réserve 42 %. Saut et joystick : le plus grand de 130 px
 --- et de 30 % de la hauteur, depuis le bas.
 function MiseEnPage.zonesReservees(largeur: number, hauteur: number): { [string]: Zone }
-	local hud = MiseEnPage.hud(hauteur)
-	local hudL = math.clamp(hud.largeur * largeur, hud.minLargeur, 560)
-	local hudH = math.clamp(hud.hauteur * hauteur, hud.minHauteur, 100)
+	local hudL, hudH = MiseEnPage.hudPixels(largeur, hauteur)
 	local hudY = 0.012 * hauteur
 	local hautSaut = hauteur - math.max(130, 0.3 * hauteur)
 	return {
@@ -104,6 +190,38 @@ function MiseEnPage.rectRenaissance(tactile: boolean, largeur: number, hauteur: 
 	local y0 = place.y * hauteur - place.ancreY * h
 	local c = MiseEnPage.CONTOUR_BOUTON
 	return { x0 = x0 - c, y0 = y0 - c, x1 = x0 + l + c, y1 = y0 + h + c }
+end
+
+-- Fenêtre de confirmation de la renaissance (src/client/Interface/Renaissance). Ses trois lignes, l'espace entre les
+-- blocs et la rangée de boutons remplissent exactement la hauteur utile : rien ne reste vide sous les boutons.
+MiseEnPage.FENETRE = {
+	echelle = 0.72, -- part de la zone sûre, en largeur et en hauteur
+	minX = 300,
+	minY = 240,
+	maxX = 520,
+	maxY = 440, -- px (UISizeConstraint)
+	ecartHud = 8, -- px : au moins entre le bas du HUD et le haut de la fenêtre
+	margeBas = 8, -- px : au moins entre le bas de la fenêtre et celui de l'écran
+	ligne = 0.24, -- hauteur d'une ligne (x 3), en part de la hauteur utile
+	boutons = 0.22,
+	ecart = 0.02, -- entre deux blocs (x 3)
+}
+
+--- Part de la hauteur utile que remplit le contenu de la fenêtre (1 : tout).
+function MiseEnPage.remplissageFenetre(): number
+	local f = MiseEnPage.FENETRE
+	return 3 * f.ligne + f.boutons + 3 * f.ecart
+end
+
+--- Rectangle en pixels de la fenêtre de confirmation, dans la zone sûre de `largeur` x `hauteur` : centrée, mais
+--- descendue sous le HUD (et son écart) quand l'écran est bas ; elle garde sa hauteur, sauf si le bas de l'écran manque.
+function MiseEnPage.fenetreRenaissance(largeur: number, hauteur: number): Zone
+	local f = MiseEnPage.FENETRE
+	local l = math.clamp(f.echelle * largeur, f.minX, f.maxX)
+	local h = math.clamp(f.echelle * hauteur, f.minY, f.maxY)
+	local y0 = math.max((hauteur - h) / 2, MiseEnPage.zonesReservees(largeur, hauteur).hud.y1 + f.ecartHud)
+	h = math.max(f.minY, math.min(h, hauteur - f.margeBas - y0))
+	return { x0 = (largeur - l) / 2, y0 = y0, x1 = (largeur + l) / 2, y1 = y0 + h }
 end
 
 MiseEnPage.ECART_BOUTONS = 8 -- studs : plus petit écart entre deux boutons voisins de la parcelle (Disposition)

@@ -52,7 +52,7 @@ function Chargement.monter()
 
 	local roue = Icones.engrenage(cadre.contenu, "Engrenage", Style.COULEURS.argent)
 	roue.LayoutOrder = 1
-	roue.Size = UDim2.fromScale(0, 1)
+	Icones.dimensionner(roue, 1)
 	local texte = Style.texte(cadre.contenu, "Texte", Textes.chargement, { titre = true, contour = 2, tailleMax = 26 })
 	texte.LayoutOrder = 2
 	texte.Size = UDim2.fromScale(0.72, 1)

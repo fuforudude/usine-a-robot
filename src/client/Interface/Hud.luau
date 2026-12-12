@@ -33,57 +33,64 @@ local connexionCamera: RBXScriptConnection? = nil -- taille de la caméra couran
 
 type Colonne = {
 	textes: Frame, -- sans disposition automatique : on peut y poser des éléments libres
+	legende: TextLabel,
 	valeur: TextLabel,
 	echelle: UIScale,
 }
+
+-- Légendes des colonnes, avec leur libellé court : on met le court quand le long ne se lit pas à 10 px au moins.
+local legendes: { { etiquette: TextLabel, nom: string, longue: string, courte: string? } } = {}
 
 --- Une colonne : alvéole sombre avec une icône, une petite légende au-dessus d'une grande valeur.
 local function colonne(
 	parent: Instance,
 	nom: string,
 	legende: string,
-	largeur: number,
+	courte: string?,
 	couleur: Color3,
 	icone: (Instance) -> Frame
 ): Colonne
+	local mesures = MiseEnPage.HUD
 	local alveole = Instance.new("Frame")
 	alveole.Name = nom
 	alveole.BackgroundColor3 = Style.COULEURS.fondSombre
 	alveole.BackgroundTransparency = 0.35
 	alveole.BorderSizePixel = 0
-	alveole.Size = UDim2.fromScale(largeur, 1)
+	alveole.Size = UDim2.fromScale(mesures.colonnes[nom:lower()], 1)
 	local coins = Instance.new("UICorner")
 	coins.CornerRadius = UDim.new(0, 10)
 	coins.Parent = alveole
 	Style.contour(alveole, 1.5, Style.assombrir(couleur, 0.35))
 	local marge = Instance.new("UIPadding")
-	marge.PaddingLeft = UDim.new(0.04, 0)
-	marge.PaddingRight = UDim.new(0.03, 0)
-	marge.PaddingTop = UDim.new(0.1, 0)
-	marge.PaddingBottom = UDim.new(0.1, 0)
+	marge.PaddingLeft = UDim.new(mesures.alveoleGauche, 0)
+	marge.PaddingRight = UDim.new(mesures.alveoleDroite, 0)
+	marge.PaddingTop = UDim.new(mesures.alveoleY, 0)
+	marge.PaddingBottom = UDim.new(mesures.alveoleY, 0)
 	marge.Parent = alveole
 	local ligne = Instance.new("UIListLayout")
 	ligne.FillDirection = Enum.FillDirection.Horizontal
 	ligne.VerticalAlignment = Enum.VerticalAlignment.Center
 	ligne.SortOrder = Enum.SortOrder.LayoutOrder
-	ligne.Padding = UDim.new(0.05, 0)
+	ligne.Padding = UDim.new(mesures.ecartIcone, 0)
 	ligne.Parent = alveole
 
 	local pictogramme = icone(alveole)
 	pictogramme.LayoutOrder = 1
-	pictogramme.Size = UDim2.fromScale(0, 0.8)
+	Icones.dimensionner(pictogramme, mesures.icone)
 	local textes = Instance.new("Frame")
 	textes.Name = "Textes"
 	textes.BackgroundTransparency = 1
 	textes.LayoutOrder = 2
-	textes.Size = UDim2.fromScale(0.62, 1)
+	textes.Size = UDim2.fromScale(mesures.textes, 1)
 	local petit = Style.texte(textes, "Legende", legende, {
 		gras = true,
 		couleur = Style.COULEURS.texteDiscret,
-		tailleMax = 15,
+		tailleMin = MiseEnPage.LEGENDE_MIN,
+		tailleMax = MiseEnPage.LEGENDE_MAX,
 		alignement = Enum.TextXAlignment.Left,
 	})
-	petit.Size = UDim2.fromScale(1, 0.3)
+	petit.Size = UDim2.fromScale(1, mesures.legende)
+	table.insert(legendes, { etiquette = petit, nom = nom, longue = legende, courte = courte })
 	local grand = Style.texte(textes, "Valeur", "…", {
 		titre = true,
 		contour = 2,
@@ -92,13 +99,13 @@ local function colonne(
 		alignement = Enum.TextXAlignment.Left,
 	})
 	grand.AnchorPoint = Vector2.new(0, 0.5) -- le « pop » grandit vers la droite, sans bouger le bord gauche
-	grand.Position = UDim2.fromScale(0, 0.65)
-	grand.Size = UDim2.fromScale(1, 0.7)
+	grand.Position = UDim2.fromScale(0, mesures.legende + (1 - mesures.legende) / 2)
+	grand.Size = UDim2.fromScale(1, 1 - mesures.legende)
 	local echelle = Instance.new("UIScale")
 	echelle.Parent = grand
 	textes.Parent = alveole
 	alveole.Parent = parent
-	return { textes = textes, valeur = grand, echelle = echelle }
+	return { textes = textes, legende = petit, valeur = grand, echelle = echelle }
 end
 
 --- « +10 » qui descend sous le HUD et s'efface (0,28 s).
@@ -174,9 +181,13 @@ end
 --- Cadre plus compact sur un petit écran (téléphone en paysage) ; suit les rotations et redimensionnements.
 local function adapter(panneau: Frame, limite: UISizeConstraint)
 	local camera = workspace.CurrentCamera
-	local cadre = MiseEnPage.hud(if camera then camera.ViewportSize.Y else 720) -- la caméra connaît la taille même écran caché
+	local taille = if camera then camera.ViewportSize else Vector2.new(1280, 720) -- la caméra connaît la taille même écran caché
+	local cadre = MiseEnPage.hud(taille.Y)
 	panneau.Size = UDim2.fromScale(cadre.largeur, cadre.hauteur)
 	limite.MinSize = Vector2.new(cadre.minLargeur, cadre.minHauteur)
+	for _, legende in legendes do
+		legende.etiquette.Text = MiseEnPage.legendeHud(legende.longue, legende.courte, taille.X, taille.Y, legende.nom)
+	end
 end
 
 --- Écoute la taille de la fenêtre de la caméra courante (elle peut être remplacée) et adapte le cadre.
@@ -210,28 +221,28 @@ function Hud.monter()
 	limite.MaxSize = Vector2.new(560, 100)
 	limite.Parent = panneau
 	local marge = Instance.new("UIPadding")
-	marge.PaddingLeft = UDim.new(0.02, 0)
-	marge.PaddingRight = UDim.new(0.02, 0)
-	marge.PaddingTop = UDim.new(0.1, 0)
-	marge.PaddingBottom = UDim.new(0.1, 0)
+	marge.PaddingLeft = UDim.new(MiseEnPage.HUD.margeX, 0)
+	marge.PaddingRight = UDim.new(MiseEnPage.HUD.margeX, 0)
+	marge.PaddingTop = UDim.new(MiseEnPage.HUD.margeY, 0)
+	marge.PaddingBottom = UDim.new(MiseEnPage.HUD.margeY, 0)
 	marge.Parent = cadre.contenu
 	local ligne = Instance.new("UIListLayout")
 	ligne.FillDirection = Enum.FillDirection.Horizontal
 	ligne.SortOrder = Enum.SortOrder.LayoutOrder
-	ligne.Padding = UDim.new(0.015, 0)
+	ligne.Padding = UDim.new(MiseEnPage.HUD.ecartColonnes, 0)
 	ligne.Parent = cadre.contenu
 
-	local argent = colonne(cadre.contenu, "Argent", Textes.argent, 0.34, Style.COULEURS.argent, function(parent)
+	local argent = colonne(cadre.contenu, "Argent", Textes.argent, nil, Style.COULEURS.argent, function(parent)
 		return Icones.piece(parent, "Icone")
 	end)
-	local revenu = colonne(cadre.contenu, "Revenu", Textes.revenu, 0.28, Style.COULEURS.accent, function(parent)
+	local revenu = colonne(cadre.contenu, "Revenu", Textes.revenu, nil, Style.COULEURS.accent, function(parent)
 		return Icones.engrenage(parent, "Icone", Style.COULEURS.accent)
 	end)
 	local renaissances = colonne(
 		cadre.contenu,
 		"Renaissances",
 		Textes.renaissances,
-		0.35,
+		Textes.renaissancesCourt,
 		Style.COULEURS.texte,
 		function(parent)
 			return Icones.etoile(parent, "Icone", Style.COULEURS.violet)
@@ -288,6 +299,7 @@ function Hud.detruire()
 	end
 	ecran, valeurArgent, valeurRevenu, valeurRenaissances = nil, nil, nil, nil
 	echelleArgent, echelleRenaissances, alveoleArgent = nil, nil, nil
+	table.clear(legendes)
 	derniereArgent, dernieresRenaissances, derniereAnnonce, gainEnAttente = nil, nil, nil, 0
 	if filAnnonce and coroutine.status(filAnnonce) == "suspended" then
 		task.cancel(filAnnonce)

@@ -169,7 +169,7 @@ local function ajouterBouton(instance: Instance)
 	rangee.Parent = ligne
 	local piece = Icones.piece(ligne, "Piece")
 	piece.LayoutOrder = 1
-	piece.Size = UDim2.fromScale(0, 0.9)
+	Icones.dimensionner(piece, 0.9)
 	local prix = Style.texte(ligne, "Prix", "", { titre = true, contour = 1.5, tailleMin = 10, tailleMax = 24 })
 	prix.LayoutOrder = 2
 	prix.Size = UDim2.fromScale(0.78, 1)

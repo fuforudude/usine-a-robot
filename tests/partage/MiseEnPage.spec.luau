@@ -12,6 +12,117 @@ return function()
 		end)
 	end)
 
+	-- Écrans testés : Galaxy A06 (705x338), téléphones 800x360 et 874x402, fenêtre basse 960x548, tablette 1179x819, PC.
+	local ECRANS_HUD =
+		{ { 705, 338 }, { 800, 360 }, { 874, 402 }, { 960, 548 }, { 1179, 819 }, { 1365, 768 }, { 1920, 1080 } }
+	local COLONNES = { "argent", "revenu", "renaissances" }
+
+	describe("icônes", function()
+		it("ne sont jamais de taille nulle : largeur Scale pleine, la hauteur borne le carré", function()
+			-- Avant : Size = (0, h) + FitWithinMaxSize = un carré de 0 x 0 (QA : pièce, engrenage, étoile invisibles).
+			for _, hauteur in { 0.72, 0.7, 0.9, 0.95, 1 } do
+				local taille = MiseEnPage.tailleIcone(hauteur)
+				for _, ecran in ECRANS_HUD do
+					for _, parent in { { 80, 36 }, { 300, 60 }, { 40, 40 } } do
+						local cote = MiseEnPage.coteIcone(parent[1], parent[2], taille)
+						expect(cote > 0).to.equal(true)
+						expect(cote <= parent[2]).to.equal(true) -- jamais plus haut que le parent
+					end
+					expect(ecran[1] > 0).to.equal(true)
+				end
+			end
+			expect(MiseEnPage.coteIcone(80, 36, { x = 0, y = 0.8 })).to.equal(0) -- l'ancienne taille
+		end)
+
+		it("celles du HUD ont une taille lisible et tiennent avec leurs textes dans l'alvéole", function()
+			for _, ecran in ECRANS_HUD do
+				for _, nom in COLONNES do
+					local c = MiseEnPage.hudColonne(ecran[1], ecran[2], nom)
+					expect(c.icone >= 16).to.equal(true)
+					expect(c.icone + MiseEnPage.HUD.ecartIcone * c.largeur + c.textes <= c.largeur + 1e-6).to.equal(
+						true
+					)
+				end
+			end
+		end)
+	end)
+
+	describe("légendes du HUD", function()
+		local Textes = require("src/client/Interface/Textes.luau")
+		local LIBELLES = {
+			argent = { Textes.argent },
+			revenu = { Textes.revenu },
+			renaissances = { Textes.renaissances, Textes.renaissancesCourt },
+		}
+
+		it("restent lisibles : au moins LEGENDE_MIN px sur chaque écran, libellé entier ou court", function()
+			for _, ecran in ECRANS_HUD do
+				for _, nom in COLONNES do
+					local c = MiseEnPage.hudColonne(ecran[1], ecran[2], nom)
+					local texte = MiseEnPage.legendeHud(LIBELLES[nom][1], LIBELLES[nom][2], ecran[1], ecran[2], nom)
+					local taille = MiseEnPage.tailleTexte(texte, c.textes, c.legende, MiseEnPage.LEGENDE_MAX)
+					expect(taille >= MiseEnPage.LEGENDE_MIN).to.equal(true)
+				end
+			end
+		end)
+
+		it(
+			"sur le Galaxy A06 (705x338) : légende de 12 px de haut au moins, « Renaissances » en libellé court",
+			function()
+				for _, nom in COLONNES do
+					expect(MiseEnPage.hudColonne(705, 338, nom).legende >= 12).to.equal(true) -- avant : 8,3 px
+				end
+				expect(MiseEnPage.legendeHud(Textes.renaissances, Textes.renaissancesCourt, 705, 338, "renaissances")).to.equal(
+					Textes.renaissancesCourt
+				)
+				expect(MiseEnPage.legendeHud(Textes.argent, nil, 705, 338, "argent")).to.equal(Textes.argent)
+			end
+		)
+
+		it("gardent le libellé entier là où la place existe (grand écran)", function()
+			expect(MiseEnPage.legendeHud(Textes.renaissances, Textes.renaissancesCourt, 1920, 1080, "renaissances")).to.equal(
+				Textes.renaissances
+			)
+		end)
+	end)
+
+	describe("fenêtre de renaissance", function()
+		local function recouvre(a: MiseEnPage.Zone, b: MiseEnPage.Zone): boolean
+			return a.x0 < b.x1 and b.x0 < a.x1 and a.y0 < b.y1 and b.y0 < a.y1
+		end
+
+		it("ne touche pas le HUD, reste dans l'écran et sous la hauteur maximale, sur tous les écrans", function()
+			for _, ecran in ECRANS_HUD do
+				local largeur, hauteur = ecran[1], ecran[2]
+				local rect = MiseEnPage.fenetreRenaissance(largeur, hauteur)
+				local hud = MiseEnPage.zonesReservees(largeur, hauteur).hud
+				expect(recouvre(rect, hud)).to.equal(false)
+				expect(rect.y0 - hud.y1 >= MiseEnPage.FENETRE.ecartHud - 1e-6).to.equal(true)
+				expect(rect.x0 >= 0 and rect.x1 <= largeur and rect.y1 <= hauteur).to.equal(true)
+				expect(rect.y1 - rect.y0 <= MiseEnPage.FENETRE.maxY + 1e-6).to.equal(true)
+			end
+		end)
+
+		it("est centrée quand l'écran est assez haut (tablette 1179x819)", function()
+			local rect = MiseEnPage.fenetreRenaissance(1179, 819)
+			expect(math.abs(rect.y0 - (819 - (rect.y1 - rect.y0)) / 2) < 1e-6).to.equal(true)
+		end)
+
+		it(
+			"descend sous le HUD à 548 px de haut au lieu de le toucher (centrée, elle le chevauchait de 1 px)",
+			function()
+				local rect = MiseEnPage.fenetreRenaissance(960, 548)
+				expect(rect.y0 >= MiseEnPage.zonesReservees(960, 548).hud.y1 + MiseEnPage.FENETRE.ecartHud - 1e-6).to.equal(
+					true
+				)
+			end
+		)
+
+		it("remplit sa hauteur utile : rien ne reste vide sous les boutons", function()
+			expect(math.abs(MiseEnPage.remplissageFenetre() - 1) < 1e-9).to.equal(true)
+		end)
+	end)
+
 	describe("renaissance", function()
 		it("reste au milieu à droite avec une souris", function()
 			local a = MiseEnPage.renaissance(false)
