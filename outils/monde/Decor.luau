@@ -32,8 +32,10 @@ return function(R, Disposition)
 	local function poser(parent, nom, cf, solide, echelle)
 		local objet = R.charger(nom)
 		if TEINTES[nom] then
-			local apparence = R.Instance.new("SurfaceAppearance")
-			apparence.ColorMap = objet.TextureID
+			local apparence = objet:FindFirstChildWhichIsA("SurfaceAppearance") or R.Instance.new("SurfaceAppearance")
+			if apparence.ColorMap == "" then
+				apparence.ColorMap = objet.TextureID
+			end
 			apparence.Color = TEINTES[nom]
 			apparence.Parent = objet
 			objet.TextureID = ""

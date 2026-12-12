@@ -5,6 +5,8 @@
 --   charger = function(nom) return objet(R, nom, require(game.ServerStorage.Bibliotheque.objets)[nom]) end
 -- InitialSize est la taille d'origine du maillage (MeshSize dans Studio) : Roblox affiche le maillage à l'échelle
 -- Size / InitialSize. Lune doit l'écrire dans le fichier ; dans Studio, CreateMeshPartAsync la remplit.
+-- Dans l'aperçu Studio (execute_luau), seule l'écriture de MeshId est refusée : CollisionFidelity, RenderFidelity,
+-- DoubleSided et SurfaceAppearance (ColorMap, Color, AlphaMode) s'écrivent sans erreur (essayé sur l'Arbre).
 -- CollisionFidelity : Lune 0.8.9 ne l'écrit pas dans le .rbxm (ni ne la relit), et une enveloppe (Hull) demande les
 -- données de collision que seul Studio calcule : dans monde/*.rbxm, la collision est la boîte de la pièce (Box).
 return function(R, nom: string, e)
@@ -31,8 +33,14 @@ return function(R, nom: string, e)
 	piece.Anchored = true
 	if e.SurfaceAppearance then
 		local apparence = R.Instance.new("SurfaceAppearance")
-		for carte, id in e.SurfaceAppearance do
-			apparence[carte] = id
+		for propriete, valeur in e.SurfaceAppearance do
+			if propriete == "Color" then
+				apparence.Color = R.Color3.fromRGB(valeur[1], valeur[2], valeur[3])
+			elseif propriete == "AlphaMode" then
+				apparence.AlphaMode = R.Enum.AlphaMode[valeur]
+			else
+				apparence[propriete] = valeur -- ColorMap, NormalMap, RoughnessMap, MetalnessMap
+			end
 		end
 		apparence.Parent = piece
 	end

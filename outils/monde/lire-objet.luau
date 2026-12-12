@@ -57,6 +57,13 @@ local function entree(objet)
 				resultat.SurfaceAppearance[carte] = apparence[carte]
 			end
 		end
+		if apparence.Color ~= Color3.new(1, 1, 1) then
+			local c = apparence.Color
+			resultat.SurfaceAppearance.Color = { math.round(c.R * 255), math.round(c.G * 255), math.round(c.B * 255) }
+		end
+		if apparence.AlphaMode ~= Enum.AlphaMode.Overlay then
+			resultat.SurfaceAppearance.AlphaMode = apparence.AlphaMode.Name
+		end
 	end
 	return resultat
 end

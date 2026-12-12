@@ -287,12 +287,13 @@ return function(R, Disposition)
 	local lointain = { traversable = true, sansOmbre = true }
 	local demiX, demiZ = TERRAIN.x / 2, TERRAIN.z / 2
 	local ENTRE_HAIE = 2 -- une colline mord de 2 studs, l'épaisseur de la haie, jamais sur l'herbe
-	local COLLINES = {} -- pour poser les usines : { x, z, crete }
+	local COLLINES = {} -- pour poser les usines : { x, z, crete, axe, grande }
 
 	-- Colline sphérique de rayon rayon, crête à la hauteur crete ; le centre est sous le sol (yc), le dessous ne se voit pas.
-	-- cote : 1 ou -1 ; axe : "z" (bords nord et sud) ou "x" ; s : position le long du bord. Le centre est reculé du bord du
-	-- terrain pour que la colline touche la haie au niveau du sol.
-	local function colline(axe, cote, s, rayon, crete, couleur)
+	-- axe : "z" (bords nord et sud) ou "x" ; cote : 1 ou -1 (le bord) ; s : position le long du bord ; grande : colline de la
+	-- rangée haute, qui peut porter une usine. Le centre est reculé du bord du terrain pour que la colline touche la haie au
+	-- niveau du sol.
+	local function colline(axe, cote, s, rayon, crete, couleur, grande)
 		local yc = crete - rayon
 		local r0 = math.sqrt(rayon ^ 2 - yc ^ 2) -- rayon de la colline au niveau du sol
 		local q = r0 - ENTRE_HAIE
@@ -303,10 +304,10 @@ return function(R, Disposition)
 			x, z = cote * (demiX + q), s
 		end
 		piece(horizon, "Colline", { 2 * rayon, 2 * rayon, 2 * rayon }, { x, yc, z }, couleur, options)
-		table.insert(COLLINES, { x = x, z = z, crete = crete, axe = axe, cote = cote })
+		table.insert(COLLINES, { x = x, z = z, crete = crete, axe = axe, grande = grande })
 	end
 	local VERT_PROCHE, VERT_LOIN = rgb(104, 180, 88), rgb(86, 160, 98)
-	local function rangee(rayon, crete, pas, depassement, couleur, jitter)
+	local function rangee(rayon, crete, pas, depassement, couleur, jitter, grande)
 		for _, axe in { "z", "x" } do
 			local demi = if axe == "z" then demiX else demiZ
 			for _, cote in { -1, 1 } do
@@ -319,7 +320,8 @@ return function(R, Disposition)
 						s,
 						rayon * k,
 						crete * (1 + (math.random() - 0.5) * jitter),
-						varier(couleur, 0.04)
+						varier(couleur, 0.04),
+						grande
 					)
 					s += pas * (1 + (math.random() - 0.5) * 0.3)
 				end
@@ -348,8 +350,8 @@ return function(R, Disposition)
 			options
 		)
 	end
-	rangee(20, 14, 13, 14, VERT_PROCHE, 0.25)
-	rangee(70, 46, 56, 90, VERT_LOIN, 0.2)
+	rangee(20, 14, 13, 14, VERT_PROCHE, 0.25, false)
+	rangee(70, 46, 56, 90, VERT_LOIN, 0.2, true)
 
 	local PASTELS =
 		{ rgb(236, 120, 110), rgb(110, 160, 230), rgb(250, 200, 90), rgb(160, 130, 220), rgb(110, 200, 200) }
@@ -375,11 +377,9 @@ return function(R, Disposition)
 		pose("Bande", { 2, 4.4, 4.4 }, { l * 0.3, hc - 6, 0 }, rgb(226, 72, 66), tuyau)
 	end
 	-- Quelques usines au sommet des grandes collines : visibles de loin, jamais en l'air (pied enfoncé de 3 studs).
-	local posees = 0
 	for _, c in COLLINES do
-		if c.crete > 35 and math.random() < 0.28 then
+		if c.grande and math.random() < 0.28 then
 			usine(c.x, c.crete - 2, c.z, c.axe == "x")
-			posees += 1
 		end
 	end
 
