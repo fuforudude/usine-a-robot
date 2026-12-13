@@ -556,6 +556,147 @@ if fs.isFile(`{DOSSIER}/Decor.rbxm`) then
 	table.insert(racines, decor)
 end
 
+-- Les robots (construction Robots, ReplicatedStorage.Robots, spec 2026-12-13-robots-v2) : un Model par générateur,
+-- PrimaryPart Corps sans rotation, au plus 8 pièces visibles ; un dossier de marque par améliorateur, au plus 3 pièces,
+-- invisibles, attributs Couleur / Matiere / Cible valides ; ni script ni MeshPart, rien ne collisionne ni ne reçoit de
+-- requête ; tout tient dans 2,4 studs de côté, dessous à y = 0. Rend le nombre de pièces visibles de tous les robots neufs.
+local function controlerRobots()
+	local COTE, VISIBLES, PAR_MARQUE = 2.4, 8, 3
+	local CLASSES_ROBOT = { Model = true, Folder = true, Part = true }
+	local racines = roblox.deserializeModel(fs.readFile(`{DOSSIER}/Robots.rbxm`))
+	local racine = racines[1]
+	if
+		not verifier(
+			#racines == 1 and racine.Name == "Robots" and racine.ClassName == "Folder",
+			"Robots.rbxm : une seule racine, le dossier « Robots »"
+		)
+	then
+		return 0
+	end
+	local generateurs, ameliorateurs = {}, {}
+	for _, achat in Reglages.ACHATS do
+		local liste = if achat.effet.genre == "generateur"
+			then generateurs
+			elseif achat.effet.genre == "ameliorateur" then ameliorateurs
+			else nil
+		if liste then
+			table.insert(liste, achat.id)
+		end
+	end
+	verifier(#racine:GetChildren() == #generateurs, `Robots : {#racine:GetChildren()} robots au lieu de {#generateurs}`)
+	local total = 0
+	for _, id in generateurs do
+		local robot = enfant(racine, id, "Model", "Robots")
+		if not robot then
+			continue
+		end
+		local ou = `Robots.{id}`
+		local corps = robot.PrimaryPart
+		if
+			verifier(
+				corps and corps.Name == "Corps" and corps.Parent == robot,
+				`{ou} : PrimaryPart doit être son enfant « Corps »`
+			)
+		then
+			local r = corps.CFrame
+			verifier(
+				r.RightVector:Dot(roblox.Vector3.new(1, 0, 0)) > 0.9999 and r.UpVector.Y > 0.9999,
+				`{ou}.Corps : tourné (le repère du robot est celui de Corps)`
+			)
+			verifier(presque(r.Position.X, 0) and presque(r.Position.Z, 0), `{ou}.Corps : pas centré en X et Z`)
+		end
+		local boite
+		for _, instance in robot:GetDescendants() do
+			local chemin = instance:GetFullName()
+			verifier(CLASSES_ROBOT[instance.ClassName], `{chemin} : classe {instance.ClassName} non prévue`)
+			verifier(#instance:GetTags() == 0, `{chemin} : tag`)
+			if instance:IsA("BasePart") then
+				verifier(instance.Anchored, `{chemin} : non ancré`)
+				verifier(
+					not instance.CanCollide and not instance.CanQuery and not instance.CanTouch,
+					`{chemin} : CanCollide, CanQuery ou CanTouch`
+				)
+				verifier(instance.Size.X > 0 and instance.Size.Y > 0 and instance.Size.Z > 0, `{chemin} : taille nulle`)
+				local b = boitePiece(instance, MONDE)
+				if boite then
+					for _, axe in AXES do
+						boite[axe[1]] = math.min(boite[axe[1]], b[axe[1]])
+						boite[axe[2]] = math.max(boite[axe[2]], b[axe[2]])
+					end
+				else
+					boite = b
+				end
+			end
+		end
+		if boite then
+			verifier(presque(boite.y1, 0), `{ou} : le dessous n'est pas à y = 0`)
+			verifier(boite.y2 <= COTE + TOLERANCE, `{ou} : plus haut que {COTE}`)
+			for _, axe in { "x", "z" } do
+				local a, b = boite[axe .. "1"], boite[axe .. "2"]
+				verifier(a >= -COTE / 2 - TOLERANCE and b <= COTE / 2 + TOLERANCE, `{ou} : dépasse {COTE} en {axe}`)
+			end
+		end
+		-- Robot neuf : ses enfants directs sont ses pièces, toutes visibles, et le dossier Marques.
+		local pieces, noms = 0, {}
+		for _, e in robot:GetChildren() do
+			if e:IsA("BasePart") then
+				pieces += 1
+				noms[e.Name] = true
+				verifier(e.Transparency < 1, `{ou}.{e.Name} : invisible sur le robot neuf`)
+			else
+				verifier(e.Name == "Marques" and e.ClassName == "Folder", `{ou}.{e.Name} : enfant inattendu`)
+			end
+		end
+		verifier(pieces <= VISIBLES, `{ou} : {pieces} pièces visibles au lieu de {VISIBLES} au plus`)
+		total += pieces
+		local marques = enfant(robot, "Marques", "Folder", ou)
+		if not marques then
+			continue
+		end
+		verifier(
+			#marques:GetChildren() == #ameliorateurs,
+			`{ou}.Marques : {#marques:GetChildren()} marques au lieu de {#ameliorateurs}`
+		)
+		for _, marque in ameliorateurs do
+			local dossier = enfant(marques, marque, "Folder", `{ou}.Marques`)
+			if not dossier then
+				continue
+			end
+			local lieu = `{ou}.Marques.{marque}`
+			local nombre = #dossier:GetChildren()
+			verifier(nombre <= PAR_MARQUE, `{lieu} : {nombre} pièces au lieu de {PAR_MARQUE} au plus`)
+			for _, p in dossier:GetDescendants() do
+				verifier(
+					p:IsA("BasePart") and p.Parent == dossier and p.Transparency == 1,
+					`{lieu}.{p.Name} : pas une pièce invisible`
+				)
+				verifier(not noms[p.Name], `{lieu}.{p.Name} : même nom qu'une pièce du robot (Cible ambiguë)`)
+			end
+			local attributs = dossier:GetAttributes()
+			for nom, valeur in attributs do
+				verifier(nom == "Couleur" or nom == "Matiere" or nom == "Cible", `{lieu} : attribut {nom} inattendu`)
+				if nom == "Couleur" then
+					verifier(typeof(valeur) == "Color3", `{lieu} : Couleur n'est pas une Color3`)
+				elseif nom == "Matiere" then
+					verifier(typeof(valeur) == "string" and pcall(function()
+						return roblox.Enum.Material[valeur]
+					end), `{lieu} : Matiere {valeur} n'est pas un Enum.Material`)
+				end
+			end
+			local change = attributs.Couleur ~= nil or attributs.Matiere ~= nil
+			verifier(change == (attributs.Cible ~= nil), `{lieu} : Cible va avec Couleur ou Matiere`)
+			verifier(change or nombre > 0, `{lieu} : marque vide`)
+			if typeof(attributs.Cible) == "string" then
+				for cible in string.gmatch(attributs.Cible, "[^,]+") do
+					verifier(noms[cible], `{lieu} : cible {cible} absente du robot`)
+				end
+			end
+		end
+	end
+	return total
+end
+local piecesRobots = controlerRobots()
+
 -- Aucun tag en trop, nulle part.
 local tags = {}
 for _, racine in racines do
@@ -596,6 +737,7 @@ end
 local total = piecesCarte + piecesParcelles + piecesDecor
 verifier(total <= BUDGET, "budget de pièces dépassé")
 print(`Pièces : {piecesCarte} (carte) + {piecesParcelles} (parcelles) + {piecesDecor} (décor) = {total}`)
+print(`Robots : {piecesRobots} pièces visibles pour les robots neufs (hors marques)`)
 for _, attente in enAttente do
 	print(`En attente de la bibliothèque, non généré : {attente}`)
 end
