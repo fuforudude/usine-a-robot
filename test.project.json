@@ -1,5 +1,8 @@
 {
   "name": "usine-a-robots-tests",
+  "globIgnorePaths": [
+    "monde/Robots.rbxm"
+  ],
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
@@ -8,6 +11,9 @@
       },
       "DevPackages": {
         "$path": "DevPackages"
+      },
+      "Robots": {
+        "$path": "monde/Robots.rbxm"
       }
     },
     "ServerScriptService": {

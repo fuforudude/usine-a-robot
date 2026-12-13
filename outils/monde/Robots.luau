@@ -1,0 +1,436 @@
+-- Les robots qui roulent sur les tapis (spec 2026-12-13-robots-v2, contrat World) : ReplicatedStorage.Robots, un Model par
+-- générateur (identifiant de Reglages.ACHATS), cloné par le client (AnimationPieces).
+--
+-- Repère de chaque robot : debout, avant vers -Z (LookVector), haut vers +Y, centré sur l'origine en X et Z, dessous des
+-- pieds ou des roues à y = 0. PrimaryPart = Corps, un bloc SANS rotation : Corps.CFrame vaut CFrame.new(0, hauteur, 0),
+-- donc pour poser le robot on place Corps à (point du dessus du tapis + hauteur) orienté dans le sens de la marche, et
+-- chaque autre pièce garde son décalage Corps.CFrame:ToObjectSpace(piece.CFrame). Tout tient dans 2,4 x 2,4 x 2,4 studs,
+-- marques comprises.
+--
+-- Marques : dossier Marques > un dossier par améliorateur. Ses pièces ont Transparency = 1 (le client les rend visibles,
+-- Transparency = 0) ; une marque de couleur ou de matière porte les attributs Couleur (Color3), Matiere (nom d'un
+-- Enum.Material) et Cible (noms de pièces du robot, enfants directs du modèle, séparés par des virgules). Deux marques
+-- sur la même cible : la dernière franchie l'emporte (ordre du tapis, qui est celui de Reglages.ACHATS). Les marques à
+-- pièces sont posées d'après la boîte de Corps et de Tete, chacune à sa place (avant, dos, tête, bas du corps) : elles se
+-- cumulent sans se recouvrir.
+--
+-- Budget : au plus 8 pièces visibles par robot neuf, 3 par marque, aucune MeshPart ni script ; seul Corps projette une
+-- ombre (environ 450 robots en vol avec 6 usines complètes).
+return function(R, _Disposition, Reglages)
+	local MATERIAU, FORME = R.Enum.Material, R.Enum.PartType
+
+	local function rgb(r, v, b)
+		return R.Color3.fromRGB(r, v, b)
+	end
+
+	-- Palette de Parcelles.luau (passe de détail, style cartoon).
+	local SOMBRE, ACIER, BLANC = rgb(52, 58, 70), rgb(150, 160, 172), rgb(240, 242, 245)
+	local ROUGE, ORANGE, JAUNE = rgb(226, 72, 66), rgb(245, 140, 50), rgb(250, 200, 60)
+	local VERT, CYAN, BLEU = rgb(88, 190, 98), rgb(80, 210, 230), rgb(62, 128, 220)
+	local VIOLET, ROSE, OR = rgb(145, 95, 215), rgb(240, 120, 175), rgb(255, 190, 40)
+	local CUIVRE, NOIR, VERRE = rgb(214, 128, 70), rgb(30, 34, 44), rgb(180, 225, 250)
+
+	-- Une pièce. options : axe ("X", "Y", "Z" : cylindre), boule, angles (degrés), materiau, transparence.
+	local function piece(parent, nom, taille, centre, couleur, options)
+		local o = options or {}
+		local p = R.Instance.new("Part")
+		p.Name = nom
+		local a = o.angles or { 0, 0, 0 }
+		local cf = R.CFrame.new(centre[1], centre[2], centre[3])
+			* R.CFrame.Angles(math.rad(a[1]), math.rad(a[2]), math.rad(a[3]))
+		local x, y, z = taille[1], taille[2], taille[3]
+		if o.axe then
+			p.Shape = FORME.Cylinder -- l'axe d'un cylindre Roblox est son X
+			if o.axe == "Y" then
+				x, y, cf = y, x, cf * R.CFrame.Angles(0, 0, math.pi / 2)
+			elseif o.axe == "Z" then
+				x, z, cf = z, x, cf * R.CFrame.Angles(0, math.pi / 2, 0)
+			end
+		elseif o.boule then
+			p.Shape = FORME.Ball
+		end
+		p.Size = R.Vector3.new(x, y, z)
+		p.CFrame = cf
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = nom == "Corps"
+		p.Material = o.materiau or MATERIAU.Metal
+		p.Color = couleur
+		p.Transparency = o.transparence or 0
+		p.TopSurface = R.Enum.SurfaceType.Smooth
+		p.BottomSurface = R.Enum.SurfaceType.Smooth
+		p.Parent = parent
+		return p
+	end
+
+	local function nouveau(classe, nom, parent)
+		local instance = R.Instance.new(classe)
+		instance.Name = nom
+		instance.Parent = parent
+		return instance
+	end
+
+	local NEON, VITRE = { materiau = MATERIAU.Neon }, { materiau = MATERIAU.Glass }
+	local CAOUTCHOUC = { materiau = MATERIAU.Rubber }
+
+	-- Chaque robot : ses pièces (dans son repère), la couleur vive de sa peinture et les pièces que le chromage recouvre
+	-- (membres et tête, pas le Corps : la peinture reste visible). Du plus simple au plus abouti, une silhouette et une
+	-- couleur dominante chacun.
+	local ROBOTS = {
+		-- Petit bloc d'acier à tête jaune, posé sans jambes : le premier robot.
+		presse_boulons = {
+			peinture = ROUGE,
+			chrome = "Tete",
+			pieces = function(m)
+				piece(m, "Corps", { 1, 0.8, 0.8 }, { 0, 0.4, 0 }, ACIER)
+				piece(m, "Tete", { 0.6, 0.4, 0.6 }, { 0, 1, 0 }, JAUNE)
+				piece(m, "Oeil", { 0.16, 0.16, 0.16 }, { -0.15, 1.02, -0.3 }, SOMBRE, { boule = true })
+				piece(m, "Oeil", { 0.16, 0.16, 0.16 }, { 0.15, 1.02, -0.3 }, SOMBRE, { boule = true })
+			end,
+		},
+		-- Monocycle orange sur une roue dentée, un seul œil.
+		presse_engrenages = {
+			peinture = BLEU,
+			chrome = "Roue,Moyeu,Tete",
+			pieces = function(m)
+				piece(m, "Roue", { 0.35, 0.9, 0.9 }, { 0, 0.45, 0 }, SOMBRE, { axe = "X", materiau = MATERIAU.Rubber })
+				piece(m, "Moyeu", { 0.45, 0.4, 0.4 }, { 0, 0.45, 0 }, ACIER, { axe = "X" })
+				piece(m, "Corps", { 1.1, 0.8, 0.8 }, { 0, 1.2, 0 }, ORANGE)
+				piece(m, "Tete", { 0.7, 0.45, 0.6 }, { 0, 1.825, 0 }, ORANGE)
+				piece(
+					m,
+					"Oeil",
+					{ 0.24, 0.24, 0.24 },
+					{ 0, 1.85, -0.3 },
+					JAUNE,
+					{ boule = true, materiau = MATERIAU.Neon }
+				)
+			end,
+		},
+		-- Rouge, bras-câbles jaunes qui pendent.
+		atelier_cables = {
+			peinture = CYAN,
+			chrome = "Pied,Tete,Bras",
+			pieces = function(m)
+				piece(m, "Pied", { 0.9, 0.25, 0.8 }, { 0, 0.125, 0 }, SOMBRE, CAOUTCHOUC)
+				piece(m, "Corps", { 0.9, 1, 0.7 }, { 0, 0.75, 0 }, ROUGE)
+				piece(m, "Tete", { 0.6, 0.5, 0.55 }, { 0, 1.5, 0 }, ROUGE)
+				piece(m, "Oeil", { 0.4, 0.12, 0.05 }, { 0, 1.55, -0.29 }, NOIR)
+				piece(
+					m,
+					"Bras",
+					{ 0.18, 1.1, 0.18 },
+					{ -0.57, 0.75, 0 },
+					JAUNE,
+					{ axe = "Y", materiau = MATERIAU.Rubber }
+				)
+				piece(
+					m,
+					"Bras",
+					{ 0.18, 1.1, 0.18 },
+					{ 0.57, 0.75, 0 },
+					JAUNE,
+					{ axe = "Y", materiau = MATERIAU.Rubber }
+				)
+			end,
+		},
+		-- Char vert à chenilles, pot d'échappement sur le dos.
+		atelier_moteurs = {
+			peinture = ORANGE,
+			chrome = "Chenille,Tete,Pot",
+			pieces = function(m)
+				piece(m, "Chenille", { 0.35, 0.45, 1.3 }, { -0.5, 0.225, 0 }, SOMBRE, CAOUTCHOUC)
+				piece(m, "Chenille", { 0.35, 0.45, 1.3 }, { 0.5, 0.225, 0 }, SOMBRE, CAOUTCHOUC)
+				piece(m, "Corps", { 1, 0.75, 1 }, { 0, 0.775, 0 }, VERT)
+				piece(m, "Tete", { 0.6, 0.45, 0.55 }, { 0, 1.375, -0.1 }, VERT)
+				piece(m, "Oeil", { 0.16, 0.16, 0.16 }, { -0.14, 1.4, -0.375 }, SOMBRE, { boule = true })
+				piece(m, "Oeil", { 0.16, 0.16, 0.16 }, { 0.14, 1.4, -0.375 }, SOMBRE, { boule = true })
+				piece(m, "Pot", { 0.2, 0.6, 0.2 }, { 0.3, 1.45, 0.32 }, ACIER, { axe = "Y" })
+			end,
+		},
+		-- Pile noire à bande cuivrée, borne sur la tête, œil vert sur le ventre.
+		atelier_batteries = {
+			peinture = JAUNE,
+			chrome = "Jambe,Tete,Bras",
+			pieces = function(m)
+				piece(m, "Jambe", { 0.25, 0.45, 0.3 }, { -0.22, 0.225, 0 }, SOMBRE)
+				piece(m, "Jambe", { 0.25, 0.45, 0.3 }, { 0.22, 0.225, 0 }, SOMBRE)
+				piece(m, "Corps", { 0.85, 1.1, 0.85 }, { 0, 1, 0 }, NOIR)
+				piece(m, "Bande", { 0.89, 0.35, 0.89 }, { 0, 1.35, 0 }, CUIVRE)
+				piece(m, "Tete", { 0.3, 0.22, 0.3 }, { 0, 1.66, 0 }, ACIER)
+				piece(m, "Oeil", { 0.5, 0.12, 0.05 }, { 0, 0.95, -0.43 }, rgb(150, 240, 60), NEON)
+				piece(m, "Bras", { 0.18, 0.55, 0.2 }, { -0.53, 1.05, 0 }, CUIVRE)
+				piece(m, "Bras", { 0.18, 0.55, 0.2 }, { 0.53, 1.05, 0 }, CUIVRE)
+			end,
+		},
+		-- Cyan, tête ronde à grosse lentille, deux antennes.
+		atelier_capteurs = {
+			peinture = ROSE,
+			chrome = "Jambe,Tete,Antenne",
+			pieces = function(m)
+				piece(m, "Jambe", { 0.22, 0.5, 0.25 }, { -0.25, 0.25, 0 }, ACIER)
+				piece(m, "Jambe", { 0.22, 0.5, 0.25 }, { 0.25, 0.25, 0 }, ACIER)
+				piece(m, "Corps", { 0.9, 0.7, 0.75 }, { 0, 0.85, 0 }, CYAN)
+				piece(m, "Tete", { 0.8, 0.8, 0.8 }, { 0, 1.6, 0 }, CYAN, { boule = true })
+				piece(
+					m,
+					"Oeil",
+					{ 0.45, 0.45, 0.16 },
+					{ 0, 1.62, -0.32 },
+					rgb(40, 60, 120),
+					{ axe = "Z", materiau = MATERIAU.Glass }
+				)
+				piece(m, "Antenne", { 0.06, 0.32, 0.06 }, { -0.22, 2.08, 0 }, SOMBRE, { axe = "Y" })
+				piece(m, "Antenne", { 0.06, 0.32, 0.06 }, { 0.22, 2.08, 0 }, SOMBRE, { axe = "Y" })
+			end,
+		},
+		-- Violet sur une roue, deux gros bras à pinces orange.
+		atelier_bras = {
+			peinture = VERT,
+			chrome = "Roue,Tete,Bras,Pince",
+			pieces = function(m)
+				piece(m, "Roue", { 0.6, 0.5, 0.5 }, { 0, 0.25, 0 }, SOMBRE, { axe = "X", materiau = MATERIAU.Rubber })
+				piece(m, "Corps", { 0.9, 0.8, 0.7 }, { 0, 0.85, 0 }, VIOLET)
+				piece(m, "Tete", { 0.55, 0.45, 0.5 }, { 0, 1.475, 0 }, VIOLET)
+				piece(m, "Oeil", { 0.35, 0.1, 0.05 }, { 0, 1.5, -0.27 }, JAUNE, NEON)
+				piece(m, "Bras", { 0.3, 0.85, 0.35 }, { -0.62, 0.95, 0 }, ACIER)
+				piece(m, "Bras", { 0.3, 0.85, 0.35 }, { 0.62, 0.95, 0 }, ACIER)
+				piece(m, "Pince", { 0.42, 0.3, 0.5 }, { -0.62, 0.4, -0.05 }, ORANGE)
+				piece(m, "Pince", { 0.42, 0.3, 0.5 }, { 0.62, 0.4, -0.05 }, ORANGE)
+			end,
+		},
+		-- Bolide bleu, plat et long, quatre roues, cabine à l'avant.
+		atelier_chassis = {
+			peinture = JAUNE,
+			chrome = "Roue,Tete",
+			pieces = function(m)
+				for _, x in { -0.665, 0.665 } do
+					for _, z in { -0.55, 0.55 } do
+						piece(
+							m,
+							"Roue",
+							{ 0.25, 0.55, 0.55 },
+							{ x, 0.275, z },
+							SOMBRE,
+							{ axe = "X", materiau = MATERIAU.Rubber }
+						)
+					end
+				end
+				piece(m, "Corps", { 1, 0.6, 1.6 }, { 0, 0.65, 0 }, BLEU)
+				piece(m, "Tete", { 0.8, 0.45, 0.6 }, { 0, 1.175, -0.2 }, BLEU)
+				piece(m, "Phare", { 0.22, 0.08, 0.05 }, { -0.32, 0.59, -0.82 }, JAUNE, NEON)
+				piece(m, "Phare", { 0.22, 0.08, 0.05 }, { 0.32, 0.59, -0.82 }, JAUNE, NEON)
+			end,
+		},
+		-- Rose, cerveau sous un dôme de verre.
+		atelier_cerveaux = {
+			peinture = CYAN,
+			chrome = "Jambe,Bras,Collier",
+			pieces = function(m)
+				piece(m, "Jambe", { 0.25, 0.5, 0.3 }, { -0.25, 0.25, 0 }, ACIER)
+				piece(m, "Jambe", { 0.25, 0.5, 0.3 }, { 0.25, 0.25, 0 }, ACIER)
+				piece(m, "Corps", { 0.95, 0.75, 0.8 }, { 0, 0.875, 0 }, ROSE)
+				piece(m, "Collier", { 0.7, 0.1, 0.7 }, { 0, 1.3, 0 }, SOMBRE, { axe = "Y" })
+				piece(
+					m,
+					"Tete",
+					{ 0.8, 0.8, 0.8 },
+					{ 0, 1.63, 0 },
+					VERRE,
+					{ boule = true, materiau = MATERIAU.Glass, transparence = 0.5 }
+				)
+				piece(
+					m,
+					"Cerveau",
+					{ 0.5, 0.5, 0.5 },
+					{ 0, 1.62, 0 },
+					rgb(255, 150, 190),
+					{ boule = true, materiau = MATERIAU.SmoothPlastic }
+				)
+				piece(m, "Bras", { 0.2, 0.6, 0.25 }, { -0.58, 0.95, 0 }, ACIER)
+				piece(m, "Bras", { 0.2, 0.6, 0.25 }, { 0.58, 0.95, 0 }, ACIER)
+			end,
+		},
+		-- Le plus abouti : humanoïde blanc et or, écran noir en guise de visage, le plus grand.
+		chaine_robots = {
+			peinture = ROUGE,
+			chrome = "Jambe,Tete,Bras,Antenne",
+			pieces = function(m)
+				piece(m, "Jambe", { 0.3, 0.75, 0.35 }, { -0.24, 0.375, 0 }, BLANC)
+				piece(m, "Jambe", { 0.3, 0.75, 0.35 }, { 0.24, 0.375, 0 }, BLANC)
+				piece(m, "Corps", { 1, 0.85, 0.7 }, { 0, 1.175, 0 }, BLANC)
+				piece(m, "Tete", { 0.65, 0.5, 0.6 }, { 0, 1.85, 0 }, BLANC)
+				piece(m, "Oeil", { 0.48, 0.18, 0.05 }, { 0, 1.88, -0.3 }, NOIR, VITRE)
+				piece(m, "Bras", { 0.24, 0.8, 0.3 }, { -0.64, 1.2, 0 }, OR)
+				piece(m, "Bras", { 0.24, 0.8, 0.3 }, { 0.64, 1.2, 0 }, OR)
+				piece(m, "Antenne", { 0.06, 0.28, 0.06 }, { 0.2, 2.24, 0 }, OR, { axe = "Y" })
+			end,
+		},
+	}
+
+	-- Les marques, posées d'après la boîte de Corps (c) et de Tete (t) : chacune a sa place.
+	--   avant du corps, haut : plastron (blindage), médaille devant (certification), étincelles aux coins (polissage) ;
+	--   dos du corps, haut : plaque soudée à gauche (soudure), cadran à droite (calibrage) ;
+	--   bas du corps : carton et ruban tout autour (emballage) ;   tête : visière devant et led derrière (programmation),
+	--   casque dessus (blindage).
+	local MARQUES = {
+		polissage = function(d, c)
+			for _, cote in { -1, 1 } do
+				piece(d, "Etincelle", { 0.2, 0.2, 0.2 }, { cote * c.l * 0.38, c.haut - 0.02, c.avant - 0.12 }, BLANC, {
+					materiau = MATERIAU.Neon,
+					angles = { 45, 0, 45 },
+				})
+			end
+			return { Matiere = "SmoothPlastic", Cible = "Corps" }
+		end,
+		peinture = function(_, _, _, robot)
+			return { Couleur = robot.peinture, Cible = "Corps" }
+		end,
+		soudure = function(d, c)
+			local x, y = -c.l * 0.22, c.y + c.h * 0.18
+			piece(d, "Plaque", { c.l * 0.4, c.h * 0.35, 0.06 }, { x, y, c.dos + 0.03 }, rgb(90, 96, 108))
+			piece(d, "Cordon", { c.l * 0.4 + 0.04, 0.06, 0.04 }, { x, y, c.dos + 0.08 }, rgb(255, 140, 40), NEON)
+		end,
+		vernis = function()
+			return { Matiere = "Glass", Cible = "Corps,Tete" }
+		end,
+		calibrage = function(d, c)
+			local x, y = c.l * 0.22, c.y + c.h * 0.18
+			local diametre = math.min(c.l, c.h) * 0.35
+			piece(
+				d,
+				"Cadran",
+				{ diametre, diametre, 0.06 },
+				{ x, y, c.dos + 0.03 },
+				BLANC,
+				{ axe = "Z", materiau = MATERIAU.SmoothPlastic }
+			)
+			piece(
+				d,
+				"Aiguille",
+				{ 0.04, diametre * 0.45, 0.04 },
+				{ x, y, c.dos + 0.08 },
+				ROUGE,
+				{ angles = { 0, 0, -35 } }
+			)
+		end,
+		programmation = function(d, _, t)
+			piece(
+				d,
+				"Visiere",
+				{ t.l * 0.85, t.h * 0.25, 0.06 },
+				{ t.x, t.y + t.h * 0.05, t.avant - 0.03 },
+				rgb(90, 230, 255),
+				NEON
+			)
+			piece(
+				d,
+				"Led",
+				{ 0.14, 0.14, 0.14 },
+				{ t.x, t.y, t.dos + 0.05 },
+				rgb(120, 255, 120),
+				{ boule = true, materiau = MATERIAU.Neon }
+			)
+		end,
+		chromage = function(_, _, _, robot)
+			return { Couleur = rgb(214, 220, 230), Matiere = "Foil", Cible = robot.chrome }
+		end,
+		blindage = function(d, c, t)
+			local tole = { materiau = MATERIAU.DiamondPlate }
+			local acier = rgb(78, 84, 96)
+			piece(d, "Plastron", { c.l * 0.8, c.h * 0.45, 0.08 }, { 0, c.y + c.h * 0.2, c.avant - 0.04 }, acier, tole)
+			piece(d, "Casque", { t.l + 0.1, 0.1, t.p + 0.1 }, { t.x, t.y + t.h / 2 + 0.05, t.z }, acier, tole)
+		end,
+		emballage = function(d, c)
+			local y, h = c.bas + c.h * 0.16, c.h * 0.32
+			piece(
+				d,
+				"Carton",
+				{ c.l + 0.16, h, c.p + 0.16 },
+				{ 0, y, c.z },
+				rgb(196, 148, 96),
+				{ materiau = MATERIAU.Cardboard }
+			)
+			piece(
+				d,
+				"Ruban",
+				{ 0.14, h + 0.02, c.p + 0.2 },
+				{ 0, y + 0.01, c.z },
+				rgb(220, 60, 70),
+				{ materiau = MATERIAU.SmoothPlastic }
+			)
+		end,
+		certification = function(d, c)
+			local diametre = math.min(c.l, c.h) * 0.28
+			local y = c.y + c.h * 0.22
+			piece(
+				d,
+				"Medaille",
+				{ diametre, diametre, 0.14 },
+				{ 0, y, c.avant - 0.07 },
+				OR,
+				{ axe = "Z", materiau = MATERIAU.Foil }
+			)
+			piece(
+				d,
+				"Attache",
+				{ diametre * 0.4, diametre * 0.6, 0.12 },
+				{ 0, y + diametre * 0.6, c.avant - 0.06 },
+				BLEU,
+				{
+					materiau = MATERIAU.Fabric,
+				}
+			)
+		end,
+	}
+
+	-- Boîte d'un bloc ou d'une boule sans rotation.
+	local function boite(p)
+		local c, s = p.CFrame.Position, p.Size
+		return {
+			x = c.X,
+			y = c.Y,
+			z = c.Z,
+			l = s.X,
+			h = s.Y,
+			p = s.Z,
+			haut = c.Y + s.Y / 2,
+			bas = c.Y - s.Y / 2,
+			avant = c.Z - s.Z / 2,
+			dos = c.Z + s.Z / 2,
+		}
+	end
+
+	local racine = R.Instance.new("Folder")
+	racine.Name = "Robots"
+	for _, achat in Reglages.ACHATS do -- ordre du catalogue : génération déterministe
+		local robot = ROBOTS[achat.id]
+		if achat.effet.genre ~= "generateur" then
+			continue
+		end
+		assert(robot, `robot manquant pour le générateur {achat.id}`)
+		local modele = nouveau("Model", achat.id, racine)
+		robot.pieces(modele)
+		local corps, tete = modele:FindFirstChild("Corps"), modele:FindFirstChild("Tete")
+		modele.PrimaryPart = corps
+		local marques = nouveau("Folder", "Marques", modele)
+		for _, amelioration in Reglages.ACHATS do
+			if amelioration.effet.genre ~= "ameliorateur" then
+				continue
+			end
+			local dossier = nouveau("Folder", amelioration.id, marques)
+			local attributs = MARQUES[amelioration.id](dossier, boite(corps), boite(tete), robot)
+			for _, p in dossier:GetChildren() do
+				p.Transparency = 1
+			end
+			for _, nom in { "Couleur", "Matiere", "Cible" } do -- ordre fixe : octets du .rbxm stables
+				if attributs and attributs[nom] ~= nil then
+					dossier:SetAttribute(nom, attributs[nom])
+				end
+			end
+		end
+	end
+	return racine
+end

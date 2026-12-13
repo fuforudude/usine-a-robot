@@ -16,5 +16,11 @@
     "sortie": "monde/Decor.rbxm",
     "auteur": "claude",
     "note": "Arbres, sapins, buissons, rochers, caisses, barils et cônes de bibliotheque/ (générés dans Studio), hors de ce que Disposition réserve."
+  },
+  "Robots": {
+    "generateur": "outils/monde/Robots.luau",
+    "sortie": "monde/Robots.rbxm",
+    "auteur": "claude",
+    "note": "Les 10 robots des générateurs et leurs 10 marques d'améliorateurs, pour ReplicatedStorage.Robots (cloné par AnimationPieces), d'après Reglages."
   }
 }
