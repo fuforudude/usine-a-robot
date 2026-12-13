@@ -14,6 +14,8 @@ local TOLERANCE = 0.01
 -- Pièces au plus dans le monde entier (carte, parcelles, décor de la bibliothèque). Passe de détail : environ 3 450
 -- mesurées (dont ~230 MeshPart), 41 000 à 90 000 triangles et 56 à 82 appels de dessin selon la vue.
 local BUDGET = 4500
+-- Peinture au sol : plaques plates dont le dessus est à y <= 0,4 (couches du sol de Parcelles.luau, jusqu'à 0,36).
+local SOL_PEINT = 0.4
 
 local function donnees(nom)
 	return luau.load(fs.readFile(`src/partage/{nom}.luau`), { debugName = nom })()
@@ -187,7 +189,7 @@ local CLASSES = {
 
 -- Le décor d'une parcelle (dossier Decor, construction Decor) ne gêne rien de ce que le plan réserve : bâtiments (au-dessus
 -- du sol peint), boutons, tapis et trajet des pièces, vente, enseigne, apparition, passage du portail. Une pièce plate
--- (dessus à y <= 0,1 : peinture au sol) peut passer dessous.
+-- (dessus à y <= SOL_PEINT : peinture au sol) peut passer dessous.
 local function zonesReservees()
 	local zones = {}
 	local function ajouter(boite, nom)
@@ -195,7 +197,7 @@ local function zonesReservees()
 	end
 	for id, emplacement in Disposition.BATIMENTS do
 		local b = boiteDe(emplacement)
-		b.y1 = 0.1
+		b.y1 = SOL_PEINT
 		ajouter(b, `bâtiment {id}`)
 	end
 	for id, emplacement in Disposition.BOUTONS do
@@ -209,7 +211,7 @@ local function zonesReservees()
 		ajouter({
 			x1 = math.min(a.x, b.x) - demi,
 			x2 = math.max(a.x, b.x) + demi,
-			y1 = 0.1,
+			y1 = SOL_PEINT,
 			y2 = 3,
 			z1 = math.min(a.z, b.z) - demi,
 			z2 = math.max(a.z, b.z) + demi,
@@ -237,7 +239,7 @@ local function decorLibre(racine, repere, ou)
 			continue
 		end
 		local b = boitePiece(piece, repere)
-		if b.y2 <= 0.1 + TOLERANCE then
+		if b.y2 <= SOL_PEINT + TOLERANCE then
 			continue
 		end
 		for _, zone in ZONES do
@@ -274,10 +276,83 @@ local function communs(racine)
 	return pieces
 end
 
+-- Dessus des pièces posées à plat : bloc dont un axe est vertical, ou cylindre debout. Ni boule, ni biseau, ni maillage,
+-- ni pièce inclinée. Empreinte : rectangle englobant dans le plan XZ. Les dessous ne servent pas : on ne les voit que
+-- d'en dessous, toujours posés sur ou sous un autre solide.
+local ECART_COUCHES = 0.05 -- deux dessus visibles à moins de 0,05 stud l'un de l'autre scintillent (z-fighting)
+
+local function dessus(piece)
+	if piece.ClassName ~= "Part" and piece.ClassName ~= "SpawnLocation" then
+		return nil
+	end
+	local forme = piece.Shape.Name
+	local cf, t = piece.CFrame, piece.Size
+	local axes, tailles = { cf.RightVector, cf.UpVector, cf.LookVector }, { t.X, t.Y, t.Z }
+	local i = 0
+	for j, axe in axes do
+		if math.abs(axe.Y) > 0.999 then
+			i = j
+		end
+	end
+	if forme == "Ball" or i == 0 or (forme == "Cylinder" and i ~= 1) then
+		return nil
+	end
+	local x, z = 0, 0
+	for j, axe in axes do
+		if j ~= i then
+			x += math.abs(axe.X) * tailles[j] / 2
+			z += math.abs(axe.Z) * tailles[j] / 2
+		end
+	end
+	if forme == "Cylinder" then
+		x, z = t.Y / 2, t.Y / 2
+	end
+	local c = cf.Position
+	return { y = c.Y + tailles[i] / 2, x1 = c.X - x, x2 = c.X + x, z1 = c.Z - z, z2 = c.Z + z, piece = piece }
+end
+
+local function memeAspect(a, b)
+	return a.Color == b.Color
+		and a.Material == b.Material
+		and a.Transparency == b.Transparency
+		and a.Reflectance == b.Reflectance
+end
+
+-- Deux dessus à moins de ECART_COUCHES de hauteur qui se recouvrent scintillent, sauf deux pièces de même aspect (couleur,
+-- matière, transparence, reflet : mêmes pixels, rien à voir). Se corrige en étageant les couches (épaisseurs et hauteurs
+-- explicites), pas en retouchant une pièce au cas par cas.
+local function couchesDistinctes(racine, ou)
+	local faces = {}
+	for _, piece in racine:GetDescendants() do
+		local face = if piece:IsA("BasePart") and piece.Transparency < 1 then dessus(piece) else nil
+		if face then
+			table.insert(faces, face)
+		end
+	end
+	table.sort(faces, function(a, b)
+		return a.y < b.y
+	end)
+	for i, a in faces do
+		for j = i + 1, #faces do
+			local b = faces[j]
+			if b.y - a.y >= ECART_COUCHES - 0.001 then
+				break
+			end
+			local recouvre = math.min(a.x2, b.x2) - math.max(a.x1, b.x1) > 0.01
+				and math.min(a.z2, b.z2) - math.max(a.z1, b.z1) > 0.01
+			if recouvre and not memeAspect(a.piece, b.piece) then
+				local ecart = math.round((b.y - a.y) * 1000) / 1000
+				verifier(false, `{ou} : dessus de {a.piece:GetFullName()} et de {b.piece:GetFullName()} à {ecart}`)
+			end
+		end
+	end
+end
+
 -- La carte --------------------------------------------------------------------------------------------------------------
 
 local carte = charger(NOMS.carte)
 local piecesCarte = communs(carte)
+couchesDistinctes(carte, NOMS.carte)
 local MONDE = roblox.CFrame.new(0, 0, 0)
 
 local apparitions = 0
@@ -329,6 +404,7 @@ end
 
 local parcelles = charger(NOMS.parcelles)
 local piecesParcelles = communs(parcelles)
+couchesDistinctes(parcelles, NOMS.parcelles)
 verifier(#parcelles:GetChildren() == Reglages.PARCELLES, `{#parcelles:GetChildren()} parcelles`)
 
 local nombreBoutons, nombreBatiments = 0, 0
@@ -473,6 +549,7 @@ local racines, piecesDecor = { carte, parcelles }, 0
 if fs.isFile(`{DOSSIER}/Decor.rbxm`) then
 	local decor = charger("Decor")
 	piecesDecor = communs(decor)
+	couchesDistinctes(decor, "Decor")
 	for numero, plan in Disposition.PARCELLES do
 		decorLibre(decor, repereDe(plan), `Decor dans la parcelle {numero}`)
 	end
