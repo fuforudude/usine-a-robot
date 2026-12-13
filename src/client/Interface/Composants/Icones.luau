@@ -51,8 +51,8 @@ end
 
 --- Donne à l'icône `hauteur` fois la hauteur de son parent, en carré. Jamais une largeur Scale nulle : avec
 --- FitWithinMaxSize, le cadre rétrécit pour tenir dans sa taille, et une largeur nulle le laisse à 0 x 0.
-function Icones.dimensionner(icone: Frame, hauteur: number)
-	local taille = MiseEnPage.tailleIcone(hauteur)
+function Icones.dimensionner(icone: Frame, hauteur: number, largeur: number?)
+	local taille = MiseEnPage.tailleIcone(hauteur, largeur)
 	icone.Size = UDim2.fromScale(taille.x, taille.y)
 end
 

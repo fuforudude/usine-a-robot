@@ -10,10 +10,10 @@ return {
 	-- HUD
 	argent = "Argent",
 	revenu = "Revenu",
-	parSeconde = "%s /s",
+	parSeconde = "%s/s",
 	renaissances = "Renaissances",
 	renaissancesCourt = "Renaiss.", -- quand la légende entière ne tient pas à 10 px (petit écran)
-	renaissancesValeur = "%d  ·  ×%s",
+	renaissancesValeur = "%d · ×%s",
 	gain = "+%s",
 
 	-- Renaissance : bouton
