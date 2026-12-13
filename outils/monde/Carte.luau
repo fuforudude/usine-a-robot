@@ -98,26 +98,34 @@ return function(R, Disposition)
 		table.insert(milieux, (colonnes[i] + colonnes[i + 1]) / 2)
 	end
 
-	-- Marquage au sol : une allée le long de la place, une vers chaque entrée, un rond sous chaque monument.
+	-- Marquage au sol : une allée le long de la place, une vers chaque entrée, un rond sous chaque monument. Plaques pleines
+	-- du sol à leur dessus, empilées par rang : le dessus de chaque rang est à PAS (au moins 0,05, controler.luau :
+	-- couchesDistinctes) de celui du rang d'en dessous, jamais deux dessus à la même hauteur.
+	local PAS = 0.06
 	local place = dossier("Place")
 	local couche = R.CFrame.Angles(0, 0, math.pi / 2) -- cylindre à plat
-	local function rond(x, diametre, couleur, epaisseur)
+	local function rond(x, diametre, couleur, rang)
 		local options = { forme = FORME.Cylinder, angles = couche, traversable = true, materiau = MATERIAU.Marble }
-		piece(place, "Rond", { epaisseur or 0.3, diametre, diametre }, { x, 0, 0 }, couleur, options)
+		local haut = rang * PAS
+		piece(place, "Rond", { haut, diametre, diametre }, { x, haut / 2, 0 }, couleur, options)
 	end
-	local function allee(taille, centre)
-		piece(place, "Allee", taille, centre, ALLEE, { traversable = true, materiau = MATERIAU.Brick })
+	local function allee(largeur, longueur, x, rang)
+		local haut = rang * PAS
+		local options = { traversable = true, materiau = MATERIAU.Brick }
+		piece(place, "Allee", { largeur, haut, longueur }, { x, haut / 2, 0 }, ALLEE, options)
 	end
-	allee({ colonnes[#colonnes] - colonnes[1] + 12, 0.1, 8 }, { 0, 0, 0 })
+	allee(colonnes[#colonnes] - colonnes[1] + 12, 8, 0, 1)
 	for _, x in colonnes do
-		allee({ 12, 0.2, PLACE.z }, { x, 0, 0 })
+		allee(12, PLACE.z, x, 2)
 		-- Bordures de l'allée d'entrée : deux bandes blanches qui guident vers la parcelle.
 		for _, cote in { -1, 1 } do
-			piece(place, "Bordure", { 0.6, 0.24, PLACE.z }, { x + cote * 6.5, 0, 0 }, BLANC, { traversable = true })
+			local haut = 2 * PAS
+			local bordure = { 0.6, haut, PLACE.z }
+			piece(place, "Bordure", bordure, { x + cote * 6.5, haut / 2, 0 }, BLANC, { traversable = true })
 		end
 	end
-	rond(0, 30, BLANC)
-	rond(0, 22, rgb(120, 220, 235), 0.34)
+	rond(0, 30, BLANC, 3)
+	rond(0, 22, rgb(120, 220, 235), 4)
 
 	-- Monuments : un grand engrenage sur socle entre deux colonnes, visible de partout, entouré de bacs à fleurs.
 	local mobilier = dossier("Mobilier")
@@ -161,7 +169,7 @@ return function(R, Disposition)
 		end
 	end
 	for _, x in milieux do
-		rond(x, 24, BLANC)
+		rond(x, 24, BLANC, 3)
 		piece(place, "Socle", { 10, 2, 6 }, { x, 1, 0 }, SOMBRE, { materiau = MATERIAU.Concrete })
 		piece(place, "Marche", { 12, 0.6, 8 }, { x, 0.3, 0 }, rgb(200, 204, 210), { materiau = MATERIAU.Concrete })
 		for i = 0, 2 do
