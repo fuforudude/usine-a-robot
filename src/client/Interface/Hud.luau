@@ -59,7 +59,7 @@ local function colonne(
 	alveole.BorderSizePixel = 0
 	alveole.Size = UDim2.fromScale(mesures.colonnes[cle], 1)
 	local coins = Instance.new("UICorner")
-	coins.CornerRadius = UDim.new(0, 10)
+	coins.CornerRadius = UDim.new(0, 7)
 	coins.Parent = alveole
 	Style.contour(alveole, 1.5, Style.assombrir(couleur, 0.35))
 	local marge = Instance.new("UIPadding")
@@ -77,7 +77,7 @@ local function colonne(
 
 	local pictogramme = icone(alveole)
 	pictogramme.LayoutOrder = 1
-	Icones.dimensionner(pictogramme, mesures.icone)
+	Icones.dimensionner(pictogramme, mesures.icone, 1 - mesures.textes - mesures.ecartIcone)
 	local textes = Instance.new("Frame")
 	textes.Name = "Textes"
 	textes.BackgroundTransparency = 1
@@ -96,7 +96,8 @@ local function colonne(
 		titre = true,
 		contour = 2,
 		couleur = couleur,
-		tailleMax = 32,
+		tailleMin = 8, -- plus petit que 12 : sur un petit téléphone la valeur se réduit au lieu de passer à la ligne
+		tailleMax = 22,
 		alignement = Enum.TextXAlignment.Left,
 	})
 	grand.AnchorPoint = Vector2.new(0, 0.5) -- le « pop » grandit vers la droite, sans bouger le bord gauche
@@ -211,14 +212,15 @@ function Hud.monter()
 		return
 	end
 	local neuf = Style.creerEcran("Hud", 10)
-	local cadre = Cadre.panneau(neuf, "Panneau", { rayon = 18 })
+	local cadre = Cadre.panneau(neuf, "Panneau", { rayon = 12 })
 	local panneau = cadre.racine
 	panneau.AnchorPoint = Vector2.new(0.5, 0)
 	panneau.Position = UDim2.fromScale(0.5, 0.012)
-	panneau.Size = UDim2.fromScale(0.6, 0.13)
+	local depart = MiseEnPage.hud(720) -- remplacé par adapter() dès que l'écran est monté
+	panneau.Size = UDim2.fromScale(depart.largeur, depart.hauteur)
 	local limite = Instance.new("UISizeConstraint")
-	limite.MinSize = Vector2.new(280, 64)
-	limite.MaxSize = Vector2.new(560, 100)
+	limite.MinSize = Vector2.new(depart.minLargeur, depart.minHauteur)
+	limite.MaxSize = Vector2.new(MiseEnPage.HUD_MAX.largeur, MiseEnPage.HUD_MAX.hauteur)
 	limite.Parent = panneau
 	local marge = Instance.new("UIPadding")
 	marge.PaddingLeft = UDim.new(MiseEnPage.HUD.margeX, 0)

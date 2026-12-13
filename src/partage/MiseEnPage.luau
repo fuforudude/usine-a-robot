@@ -12,36 +12,38 @@ export type Etiquette = { largeur: number, hauteur: number, distanceMax: number 
 --- Cadre du HUD : plus étroit et plus bas sur un petit écran, pour laisser la vue libre.
 function MiseEnPage.hud(hauteurEcran: number): Hud
 	if hauteurEcran < MiseEnPage.PETIT_ECRAN then
-		return { largeur = 0.42, hauteur = 0.13, minLargeur = 240, minHauteur = 54 }
+		return { largeur = 0.3, hauteur = 0.09, minLargeur = 236, minHauteur = 41 }
 	end
-	return { largeur = 0.6, hauteur = 0.13, minLargeur = 280, minHauteur = 64 }
+	return { largeur = 0.4, hauteur = 0.09, minLargeur = 200, minHauteur = 44 }
 end
 
 -- Proportions du HUD (src/client/Interface/Hud) : l'interface les lit ici, les tests calculent avec les mêmes.
 MiseEnPage.HUD = {
 	epaisseur = 5, -- px : bande d'ombre sous la face du cadre (Composants/Cadre)
 	margeX = 0.02, -- UIPadding du contenu du cadre, en part de sa largeur
-	margeY = 0.06, -- idem, en haut et en bas, en part de sa hauteur
+	margeY = 0.04, -- idem, en haut et en bas, en part de sa hauteur
 	ecartColonnes = 0.015, -- espace entre deux alvéoles
 	alveoleGauche = 0.04, -- UIPadding de l'alvéole
 	alveoleDroite = 0.03,
-	alveoleY = 0.06,
+	alveoleY = 0.04,
 	icone = 0.7, -- hauteur de l'icône, en part de la hauteur utile de l'alvéole
-	ecartIcone = 0.05, -- espace entre l'icône et les textes, en part de la largeur utile de l'alvéole
-	textes = 0.58, -- largeur des textes, en part de la largeur utile de l'alvéole
-	legende = 0.34, -- hauteur de la légende, en part de celle des textes ; la valeur prend le reste
-	colonnes = { argent = 0.34, revenu = 0.28, renaissances = 0.35 } :: { [string]: number }, -- largeur des alvéoles
+	ecartIcone = 0.04, -- espace entre l'icône et les textes, en part de la largeur utile de l'alvéole
+	textes = 0.62, -- largeur des textes, en part de la largeur utile de l'alvéole
+	legende = 0.4, -- hauteur de la légende, en part de celle des textes ; la valeur prend le reste
+	colonnes = { argent = 0.29, revenu = 0.30, renaissances = 0.37 } :: { [string]: number }, -- largeur des alvéoles
 }
 MiseEnPage.LEGENDE_MIN = 10 -- px : plus petit texte de légende admis (en dessous, un libellé court ou plus de place)
 MiseEnPage.LEGENDE_MAX = 15 -- px
 local LIGNE = 1.2 -- hauteur d'une ligne de texte, en part de sa taille
 local LARGEUR_CARACTERE = 0.6 -- largeur moyenne d'un caractère gras, en part de la taille (estimation prudente)
 
---- Taille en pixels du cadre du HUD sur cet écran (mêmes bornes que Hud : minimum selon MiseEnPage.hud, maximum 560 x 100).
+MiseEnPage.HUD_MAX = { largeur = 373, hauteur = 67 } -- px : les deux tiers de l'ancien 560 x 100
+
+--- Taille en pixels du cadre du HUD sur cet écran (mêmes bornes que Hud : minimum selon MiseEnPage.hud, maximum HUD_MAX).
 function MiseEnPage.hudPixels(largeur: number, hauteur: number): (number, number)
 	local hud = MiseEnPage.hud(hauteur)
-	return math.clamp(hud.largeur * largeur, hud.minLargeur, 560),
-		math.clamp(hud.hauteur * hauteur, hud.minHauteur, 100)
+	return math.clamp(hud.largeur * largeur, hud.minLargeur, MiseEnPage.HUD_MAX.largeur),
+		math.clamp(hud.hauteur * hauteur, hud.minHauteur, MiseEnPage.HUD_MAX.hauteur)
 end
 
 -- Clé d'une colonne du HUD : un type fermé, pour que l'analyse de types refuse un nom affiché (« Argent »).
@@ -71,7 +73,7 @@ function MiseEnPage.hudColonne(largeur: number, hauteur: number, colonne: CleCol
 	return {
 		largeur = utileL,
 		hauteur = utileH,
-		icone = MiseEnPage.coteIcone(utileL, utileH, MiseEnPage.tailleIcone(h.icone)),
+		icone = MiseEnPage.coteIcone(utileL, utileH, MiseEnPage.tailleIcone(h.icone, 1 - h.textes - h.ecartIcone)),
 		textes = utileL * h.textes,
 		legende = utileH * h.legende,
 	}
@@ -102,10 +104,11 @@ function MiseEnPage.legendeHud(
 	return longue
 end
 
---- Taille (Scale) d'une icône de `hauteur` part de son parent : la largeur est pleine, c'est la hauteur qui borne, et
---- UIAspectRatioConstraint (FitWithinMaxSize) ramène le cadre à un carré. Une largeur nulle donnerait un carré nul.
-function MiseEnPage.tailleIcone(hauteur: number): { x: number, y: number }
-	return { x = 1, y = hauteur }
+--- Taille (Scale) d'une icône de `hauteur` part de son parent : la largeur est pleine par défaut (ou `largeur`, pour que
+--- l'icône laisse la place des textes à côté d'elle), c'est la hauteur qui borne, et UIAspectRatioConstraint
+--- (FitWithinMaxSize) ramène le cadre à un carré. Une largeur nulle donnerait un carré nul.
+function MiseEnPage.tailleIcone(hauteur: number, largeur: number?): { x: number, y: number }
+	return { x = largeur or 1, y = hauteur }
 end
 
 --- Côté en pixels du carré qu'UIAspectRatioConstraint (FitWithinMaxSize) laisse à une icône de cette taille Scale.
@@ -247,14 +250,15 @@ MiseEnPage.ECART_BOUTONS = 8 -- studs : plus petit écart entre deux boutons voi
 MiseEnPage.DISTANCE_MIN, MiseEnPage.DISTANCE_MAX = 45, 80 -- studs
 
 --- Étiquette d'un bouton d'achat : taille fixe en pixels (donc lisible de près comme de loin, jamais géante), bornée
---- selon la hauteur de l'écran. Au-delà de distanceMax elle disparaît. distanceMax est la distance où deux étiquettes
+--- selon la hauteur de l'écran (120 à 188 px de large, au lieu de 150 à 220 avant la v2). Au-delà de distanceMax elle disparaît.
+--- distanceMax est la distance où deux étiquettes
 --- voisines (écart de ECART_BOUTONS studs, soit focale * ECART / distance pixels à l'écran) se touchent, bornée par
 --- DISTANCE_MIN et DISTANCE_MAX. Compromis voulu : le plancher de 45 studs garde les prix visibles à distance, au prix
 --- d'un léger chevauchement des étiquettes voisines entre la distance de contact et 45 studs, sur les petits écrans et
 --- les grands champs de vision. Le plafond évite d'afficher tout le monde.
 function MiseEnPage.etiquette(hauteurEcran: number, champVertical: number): Etiquette
 	-- Largeur non arrondie : une valeur entière ferait osciller distanceMax d'un pixel à l'autre de hauteur d'écran.
-	local largeur = math.clamp(hauteurEcran * 0.32, 150, 220)
+	local largeur = math.clamp(hauteurEcran * 0.27, 120, 188)
 	local focale = (hauteurEcran / 2) / math.tan(math.rad(champVertical) / 2) -- pixels
 	local distance = focale * MiseEnPage.ECART_BOUTONS / largeur
 	return {
@@ -305,8 +309,9 @@ function MiseEnPage.niveauxEtiquettes(
 end
 
 MiseEnPage.SEUIL_VOISINS = 14 -- studs : en dessous, deux boutons ont des étiquettes à des hauteurs différentes
-MiseEnPage.HAUTEUR_BASE = 4 -- studs au-dessus du bouton, pour le niveau 0
-MiseEnPage.DISTANCE_PRIX = 30 -- studs : haut de la plage où l'on lit les prix de près (12 à 30)
+MiseEnPage.HAUTEUR_YEUX = 4.5 -- studs au-dessus du sol : les yeux d'un joueur R15 debout, où la caméra par défaut se place
+MiseEnPage.HAUTEUR_BASE = 3 -- studs au-dessus du centre du bouton, pour le niveau 0 : juste sous la hauteur des yeux
+MiseEnPage.DISTANCE_PRIX = 20 -- studs : haut de la plage où l'on lit les prix de près (12 à 20, caméra par défaut)
 
 --- Écart de hauteur, en studs, entre deux niveaux : la hauteur d'une étiquette (pixels fixes) à DISTANCE_PRIX studs, plus
 --- 15 % parce que la caméra regarde un peu vers le bas (cos 30° ~ 0,87). Deux étiquettes d'un niveau d'écart ne se
@@ -314,6 +319,11 @@ MiseEnPage.DISTANCE_PRIX = 30 -- studs : haut de la plage où l'on lit les prix 
 function MiseEnPage.pasEtiquette(hauteurEcran: number, champVertical: number): number
 	local focale = (hauteurEcran / 2) / math.tan(math.rad(champVertical) / 2) -- pixels
 	return MiseEnPage.etiquette(hauteurEcran, champVertical).hauteur * MiseEnPage.DISTANCE_PRIX / focale * 1.15
+end
+
+--- Hauteur, en studs au-dessus du centre du bouton, du centre de l'étiquette de ce niveau (0 : la plus basse).
+function MiseEnPage.hauteurEtiquette(niveau: number, hauteurEcran: number, champVertical: number): number
+	return MiseEnPage.HAUTEUR_BASE + niveau * MiseEnPage.pasEtiquette(hauteurEcran, champVertical)
 end
 
 return MiseEnPage
