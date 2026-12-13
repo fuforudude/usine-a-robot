@@ -1,0 +1,164 @@
+-- Robots animés : portes franchies, cumul des marques, plafond de pièces. Données réelles de Reglages et Disposition.
+return function()
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local Disposition = require(ReplicatedStorage.Partage.Disposition)
+	local MarquesRobots = require(ReplicatedStorage.Partage.MarquesRobots)
+	local Reglages = require(ReplicatedStorage.Partage.Reglages)
+
+	local function portesReelles()
+		local ordre, ameliorateurs, distances = {}, {}, {}
+		for _, achat in Reglages.ACHATS do
+			table.insert(ordre, achat.id)
+			ameliorateurs[achat.id] = achat.effet.genre == "ameliorateur"
+			distances[achat.id] = Disposition.BATIMENTS[achat.id].distanceTapis
+		end
+		return MarquesRobots.portes(ordre, ameliorateurs, distances)
+	end
+	local function toutes()
+		return true
+	end
+
+	describe("portes", function()
+		it("sont les 10 améliorateurs, dans l'ordre de Reglages.ACHATS et du tapis", function()
+			local portes = portesReelles()
+			local attendu = {}
+			for _, achat in Reglages.ACHATS do
+				if achat.effet.genre == "ameliorateur" then
+					table.insert(attendu, achat.id)
+				end
+			end
+			expect(#portes).to.equal(10)
+			for rang, porte in portes do
+				expect(porte.id).to.equal(attendu[rang])
+				if rang > 1 then
+					expect(porte.distance > portes[rang - 1].distance).to.equal(true)
+				end
+			end
+		end)
+
+		it("sont toutes après le début du tapis de chaque générateur", function()
+			local premiere = portesReelles()[1].distance
+			for _, achat in Reglages.ACHATS do
+				if achat.effet.genre == "generateur" then
+					expect(Disposition.BATIMENTS[achat.id].distanceTapis < premiere).to.equal(true)
+				end
+			end
+		end)
+
+		it("départagent deux portes à la même distance par l'ordre de la liste", function()
+			local portes = MarquesRobots.portes({ "b", "a" }, { a = true, b = true }, { a = 5, b = 5 })
+			expect(portes[1].id).to.equal("b")
+			expect(portes[2].id).to.equal("a")
+		end)
+	end)
+
+	describe("franchies", function()
+		it("ne rend rien avant la première porte, puis chaque porte une seule fois", function()
+			local portes = portesReelles()
+			local suivante, ids = MarquesRobots.franchies(portes, 1, portes[1].distance - 0.1, toutes)
+			expect(suivante).to.equal(1)
+			expect(#ids).to.equal(0)
+			suivante, ids = MarquesRobots.franchies(portes, suivante, portes[1].distance, toutes)
+			expect(suivante).to.equal(2)
+			expect(#ids).to.equal(1)
+			expect(ids[1]).to.equal(portes[1].id)
+			suivante, ids = MarquesRobots.franchies(portes, suivante, portes[1].distance + 0.5, toutes)
+			expect(suivante).to.equal(2)
+			expect(#ids).to.equal(0)
+		end)
+
+		it("rend dans l'ordre du tapis toutes les portes dépassées d'un coup (robot né après elles)", function()
+			local portes = portesReelles()
+			local suivante, ids = MarquesRobots.franchies(portes, 1, portes[4].distance, toutes)
+			expect(suivante).to.equal(5)
+			for rang = 1, 4 do
+				expect(ids[rang]).to.equal(portes[rang].id)
+			end
+		end)
+
+		it("dépasse sans marque une porte dont le bâtiment n'est pas visible", function()
+			local portes = portesReelles()
+			local absente = portes[2].id
+			local suivante, ids = MarquesRobots.franchies(portes, 1, portes[3].distance, function(id)
+				return id ~= absente
+			end)
+			expect(suivante).to.equal(4)
+			expect(#ids).to.equal(2)
+			expect(ids[1]).to.equal(portes[1].id)
+			expect(ids[2]).to.equal(portes[3].id)
+		end)
+
+		it("rend les 10 portes au bout du tapis", function()
+			local portes = portesReelles()
+			local suivante, ids = MarquesRobots.franchies(portes, 1, Disposition.longueurTapis(), toutes)
+			expect(suivante).to.equal(11)
+			expect(#ids).to.equal(10)
+		end)
+	end)
+
+	describe("parserCibles", function()
+		it("sépare par les virgules, ignore espaces et vides", function()
+			local cibles = MarquesRobots.parserCibles("Corps, Tete ,,Bras")
+			expect(#cibles).to.equal(3)
+			expect(cibles[1]).to.equal("Corps")
+			expect(cibles[2]).to.equal("Tete")
+			expect(cibles[3]).to.equal("Bras")
+			expect(#MarquesRobots.parserCibles("")).to.equal(0)
+		end)
+	end)
+
+	describe("cumuler", function()
+		local ROUGE, GRIS = "rouge", "gris" -- stand-ins de Color3 : la logique ne les lit pas
+
+		it("la dernière marque franchie l'emporte sur la même pièce", function()
+			local etat = {}
+			MarquesRobots.cumuler(etat, { couleur = ROUGE :: any, cibles = { "Corps" } })
+			MarquesRobots.cumuler(etat, { couleur = GRIS :: any, cibles = { "Corps" } })
+			expect(etat.Corps.couleur).to.equal(GRIS)
+		end)
+
+		it(
+			"garde la peinture du corps quand une marque suivante vise d'autres pièces (peinture puis chromage)",
+			function()
+				local etat = {}
+				MarquesRobots.cumuler(etat, { couleur = ROUGE :: any, cibles = { "Corps" } })
+				MarquesRobots.cumuler(etat, { couleur = GRIS :: any, matiere = "Foil", cibles = { "Tete", "Bras" } })
+				expect(etat.Corps.couleur).to.equal(ROUGE)
+				expect(etat.Corps.matiere).to.equal(nil)
+				expect(etat.Tete.couleur).to.equal(GRIS)
+				expect(etat.Bras.matiere).to.equal("Foil")
+			end
+		)
+
+		it("couleur et matière se cumulent indépendamment sur une même pièce", function()
+			local etat = {}
+			MarquesRobots.cumuler(etat, { couleur = ROUGE :: any, cibles = { "Corps" } })
+			MarquesRobots.cumuler(etat, { matiere = "Glass", cibles = { "Corps" } })
+			expect(etat.Corps.couleur).to.equal(ROUGE)
+			expect(etat.Corps.matiere).to.equal("Glass")
+		end)
+
+		it("rend les pièces touchées", function()
+			local touchees = MarquesRobots.cumuler({}, { matiere = "Glass", cibles = { "Corps", "Tete" } })
+			expect(#touchees).to.equal(2)
+		end)
+	end)
+
+	describe("decider (plafond de pièces par image)", function()
+		it("accepte tant que le total reste sous le plafond, plafond compris", function()
+			expect(MarquesRobots.decider(90, 10, 100, false)).to.equal("accepter")
+			expect(MarquesRobots.decider(0, 8, 100, false)).to.equal("accepter")
+		end)
+
+		it("refuse une autre parcelle au plafond, fait de la place pour celle du joueur local", function()
+			expect(MarquesRobots.decider(95, 6, 100, false)).to.equal("refuser")
+			expect(MarquesRobots.decider(95, 6, 100, true)).to.equal("evincer")
+		end)
+
+		it("compte en pièces : un robot chargé de marques pèse plus qu'un robot neuf", function()
+			-- Au plafond de 100 : un robot neuf de 7 pièces tient à 93, pas avec ses 14 pièces de marques.
+			expect(MarquesRobots.decider(93, 7, 100, false)).to.equal("accepter")
+			expect(MarquesRobots.decider(93, 7 + 14, 100, false)).to.equal("refuser")
+		end)
+	end)
+end
