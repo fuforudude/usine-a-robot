@@ -1,0 +1,38 @@
+{
+  "enabledPlugins": {
+    "backend@equipe": false,
+    "roblox@equipe": true,
+    "assets@equipe": true,
+    "socle@equipe": true
+  },
+  "permissions": {
+    "allow": [
+      "Bash(lourd node outils/tout-verifier.mjs*)",
+      "Bash(node outils/tout-verifier.mjs*)",
+      "Bash(node outils/analyser-types.mjs*)",
+      "Bash(node --test *)",
+      "Bash(lune run*)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git add*)",
+      "Bash(git commit*)"
+    ],
+    "deny": [
+      "Read(./.env*)",
+      "Read(**/secrets/**)",
+      "Bash(git reset --hard*)",
+      "Bash(git checkout -- *)",
+      "Bash(git worktree remove --force*)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node .claude/hooks/verif-luau.mjs" }
+        ]
+      }
+    ]
+  }
+}

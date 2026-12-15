@@ -1,20 +1,24 @@
 # Usine à Robots
 
-Tycoon Roblox : chaque joueur reçoit une parcelle, y achète des machines qui fabriquent des robots sur convoyeurs, les vend, agrandit l'usine, puis renaît avec un multiplicateur. Jusqu'à 6 joueurs par serveur. Ni combat ni achats Robux en v1. Spec : `docs/specs/2026-11-25-tycoon-v1.md`.
+Tycoon Roblox, 6 joueurs au plus par serveur (places de test et de production : deux expériences séparées). Ni combat ni achats Robux en v1. Spec : `docs/specs/2026-11-25-tycoon-v1.md`.
 
-## Jeu Roblox
-- Code Luau dans `src/` (`serveur/`, `client/`, `partage/`), synchronisé dans Studio par Rojo (`rojo serve`). Studio n'est jamais la source du code : une modification faite dans Studio est perdue si elle n'est pas reportée dans `src/`.
-- Cartes et décors dans `monde/` (fichiers .rbxm), générés par les scripts Lune de `outils/monde/` ; `outils/monde/monde.json` dit qui en est l'auteur. Une carte retouchée à la main dans Studio (« auteur » : « utilisateur ») n'est plus jamais régénérée.
-- Objets générés ou importés dans Studio (arbres, rochers…) : stockés par identifiants d'assets dans `bibliotheque/objets.json`, recréés par `outils/monde/objet.luau` (`R.charger`). Pour en ajouter un : lancer `outils/monde/lire-objet.luau` dans Studio (execute_luau) et coller l'entrée rendue. Plus d'enregistrement .rbxm à la main.
-- Tests TestEZ dans `tests/` (`*.spec.luau`), absents de la version publiée. En local, sans Roblox : `lune run outils/tests/lancer-specs.luau` (`tests/partage`, `tests/serveur`, et les services sur faux Roblox dans `outils/tests/services`, après `wally install`). Types : `node outils/analyser-types.mjs`. Carte : `lune run outils/monde/controler.luau`.
-- `roblox verifier` (format, lint, types, construction) en local. Aucune clé Open Cloud en local ni dans le dépôt : pas de `roblox tests` ni de `roblox publier` depuis la machine, la publication passe par la CI (section ci-dessous).
+## Règles du jeu et du dépôt
+- Studio n'est jamais la source du code : tout vit dans `src/` (Rojo). Une modification faite dans Studio est perdue si elle n'est pas reportée dans `src/`.
+- Cartes et décors : `monde/` (.rbxm) est généré par les scripts Lune de `outils/monde/`. `outils/monde/monde.json` dit qui est l'auteur d'une carte : « utilisateur » signifie retouchée à la main, jamais régénérée.
+- Objets générés ou importés dans Studio : stockés par identifiants d'assets dans `bibliotheque/objets.json`, recréés par `outils/monde/objet.luau`. Pour en ajouter un : lancer `outils/monde/lire-objet.luau` dans Studio (execute_luau) et coller l'entrée rendue, sans enregistrer de .rbxm à la main.
 - Places : `.claude/roblox.json`. Historique des publications : `docs/publications.md`.
-- Creator Hub : 6 joueurs au plus par serveur, sur les places de test et de production (deux expériences séparées).
+
+## Vérifier
+- `lourd node outils/tout-verifier.mjs` : la commande de la CI (format, lint, types, tests, carte, Rojo). Elle régénère `monde/` : une carte pas à jour est réécrite, à commiter. `--cartes` pour la seule partie carte.
+- Pendant le travail : `lune run outils/tests/lancer-specs.luau` (tests Lune sans Roblox, après `wally install`), `node outils/analyser-types.mjs`, `lune run outils/monde/controler.luau`.
+- Tests TestEZ dans `tests/` (`*.spec.luau`), absents de la version publiée.
+- Aucune clé Open Cloud en local ni dans le dépôt : jamais `roblox tests` ni `roblox publier` depuis la machine.
+- Un hook `Stop` (`.claude/hooks/verif-luau.mjs`) lance `stylua --check` et `selene` sur les `.luau` modifiés.
 
 ## CI et publication
-- `.github/workflows/verifier.yml` : check `verifier` sur chaque PR vers `main` (et appelé par `publier.yml`). Sans secret. Installe les outils de `rokit.toml` (action locale `.github/actions/outils`), `wally install`, la bibliothèque standard Roblox de Selene, puis lance `node outils/tout-verifier.mjs`, qui enchaîne et s'arrête au premier échec en disant lequel : `stylua --check src tests outils`, `selene src`, `node outils/analyser-types.mjs`, `node --test outils/publier.test.mjs`, tests Lune (`outils/tests/lancer-specs.luau`), génération de la carte et **carte commitée = carte générée** (la génération est déterministe : tout octet changé dans `monde/` est un échec, sauf si l'empreinte arrondie de `outils/monde/empreinte.luau` est identique, cas d'un écart flottant entre machines, accepté avec un avertissement), `outils/monde/controler.luau`, `rojo build`. Une quinzaine de secondes en local.
-- `.github/workflows/publier.yml` : à chaque push sur `main` (donc après fusion) : `verifier`, puis `construire` (artefact `jeu-rbxl`), puis `publier-test` (environnement GitHub `test`, expérience de test, automatique), puis `publier-prod` (environnement GitHub `production`, derrière approbation). `construire` régénère la carte et relance son contrôle (`node outils/tout-verifier.mjs --cartes`) avant `rojo build` : la carte publiée est la carte vérifiée. Le même fichier `jeu.rbxl` va en test puis en production. Chaque cible a son groupe de concurrence (`publier-test`, `publier-prod`), jamais annulé.
-- La publication se fait par la CI après fusion sur `main` (`outils/publier.mjs`) : plus de publication manuelle depuis Studio ni par `roblox publier`. Deux clés Open Cloud, une par expérience : chacune est le secret `ROBLOX_API_KEY` de **son environnement** GitHub (`test` ou `production`, limités à la branche `main`), jamais un secret du dépôt, jamais en local. Les identifiants des places viennent de `.claude/roblox.json` : s'ils valent 0 (production pas encore créée), le job s'arrête avec un message.
-- Approuver la production : onglet Actions du dépôt, ouvrir l'exécution « Publier », « Review deployments », cocher `production`, « Approve and deploy ». Sans approbation, rien n'est publié en production. Réglages restant à faire : `docs/publications.md`.
-- Version publiée : résumé de l'exécution (numéro de version Roblox et commit), pour `publier-test` et `publier-prod`.
-- Équivalent local du check : `lourd node outils/tout-verifier.mjs` (la même commande ; `--cartes` pour la seule partie carte). Elle régénère `monde/` : une carte pas à jour est réécrite et signalée, à commiter.
+- Check `verifier` sur chaque PR vers `main`. Carte commitée = carte générée (génération déterministe) : tout octet changé dans `monde/` est un échec.
+- Publication par la CI seulement, après fusion sur `main` : test automatique, production derrière approbation (onglet Actions, « Review deployments »). Une clé Open Cloud par expérience, secret `ROBLOX_API_KEY` de son environnement GitHub (`test`, `production`), jamais un secret du dépôt.
+- Détail des workflows, de l'approbation et des réglages restants : `docs/claude/ci-publication.md`, `docs/publications.md`.
+
+## Corrigé deux fois
+Une correction demandée deux fois par l'utilisateur s'ajoute ici, en une ligne, avec la règle à suivre.
