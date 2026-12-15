@@ -30,7 +30,8 @@
 --         ProprietaireId : number, UserId du propriétaire ou 0 (libre). World pose 0, Gameplay l'écrit.
 --         ProprietaireNom : string, DisplayName ou "". World pose "", Gameplay l'écrit.
 --       Dalle : Part
---       Tapis : Model, trois tronçons droits qui se rejoignent aux TAPIS.points
+--       Tapis : Model, trois tronçons droits qui se rejoignent aux TAPIS.points. Leurs bandes (dessus à TAPIS.dessus)
+--         emportent le joueur à Reglages.TAPIS.vitesse par leur Velocity, sans script ; flèches en Beam qui défilent.
 --       Vente : Model à VENTE, où finit le tapis ; toujours visible
 --       Enseigne : Part à ENSEIGNE, toujours visible ; UI y affiche ProprietaireNom (SurfaceGui côté client, face avant)
 --       Boutons : Folder
@@ -130,10 +131,14 @@ end
 -- Une parcelle : le tapis --------------------------------------------------------------------------------------------
 
 -- Tapis en U : les générateurs bordent la première branche, les améliorateurs enjambent la base et la seconde branche.
-local POINTS: { Point } = { point(-20, 1, 40), point(-20, 1, -24), point(20, 1, -24), point(20, 1, 40) }
+-- Dessus visible de la bande : le joueur y est porté, les pièces y roulent (pointTapis), Parcelles.luau y pose la bande.
+local DESSUS = 1.2
+local POINTS: { Point } =
+	{ point(-20, DESSUS, 40), point(-20, DESSUS, -24), point(20, DESSUS, -24), point(20, DESSUS, 40) }
 Disposition.TAPIS = {
-	points = POINTS, -- axe du tapis, sur le dessus (y = 1), du début à la vente
+	points = POINTS, -- axe du tapis, sur le dessus de la bande (y = dessus), du début à la vente
 	largeur = 4, -- bords compris ; le tapis dépasse d'une demi-largeur à chaque bout et aux angles
+	dessus = DESSUS,
 }
 
 local function longueurTroncon(a: Point, b: Point): number

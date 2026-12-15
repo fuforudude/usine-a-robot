@@ -443,22 +443,159 @@ return function(R, Disposition, Reglages)
 		poser("Or", { 4.4, 4.4, 1 }, { 0, 5.8, -1 }, OR, { axe = "Z", reflet = 0.2 })
 	end
 
-	-- Trois tronçons jointifs sans se recouvrir : les impairs vont jusqu'au bout des angles, les pairs s'y arrêtent.
+	-- Tapis roulant, de bas en haut : pieds, châssis (Troncon, couleur de la parcelle) traversé de rouleaux dont les bouts
+	-- dépassent sur les côtés, bande de caoutchouc (dessus à TAPIS.dessus), rebords d'acier, flèches qui défilent.
+	-- Châssis jointifs sans se recouvrir : les impairs vont jusqu'au bout des angles, les pairs s'y arrêtent.
+	-- Les bandes portent le joueur : leur Velocity (vitesse de surface d'une pièce ancrée, enregistrée dans le .rbxm ;
+	-- AssemblyLinearVelocity ne l'est pas) l'emporte à Reglages.TAPIS.vitesse. Une bande par tronçon entre les angles, et
+	-- une carrée à chaque angle qui pousse en diagonale (entrée + sortie) : le joueur tourne en se recentrant. Rebords,
+	-- rouleaux et pieds sont traversables : rien ne bloque le joueur ; il monte sur le tapis par le châssis.
+	local FLECHES = "rbxassetid://4410163833" -- image du décalque « Conveyor Arrow » 4410163880 (Creator Store)
 	local function tapis(parent, repere, accent)
-		local points, largeur = Disposition.TAPIS.points, Disposition.TAPIS.largeur
-		for i = 1, #points - 1 do
+		local points, largeur, dessus = Disposition.TAPIS.points, Disposition.TAPIS.largeur, Disposition.TAPIS.dessus
+		local vitesse = Reglages.TAPIS.vitesse
+		local BANDE, REBORD, PIED, ROULEAU = 0.2, 0.25, 0.5, 0.42 -- épaisseurs, largeur des rebords, diamètre des rouleaux
+		local chassis, utile = dessus - BANDE, largeur - 2 * REBORD -- dessus du châssis, largeur de la bande
+		local TRAVERSABLE, CAOUTCHOUC = { traversable = true }, { materiau = MATERIAU.Rubber }
+		local n = #points
+
+		-- Sens du tronçon i dans le repère de la parcelle (x, z unitaires) et sa longueur.
+		local function sens(i)
 			local a, b = points[i], points[i + 1]
-			local dx, dz = math.abs(b.x - a.x), math.abs(b.z - a.z)
-			local longueur = math.max(dx, dz) + if i % 2 == 1 then largeur else -largeur
-			local centre = { (a.x + b.x) / 2, a.y / 2, (a.z + b.z) / 2 }
-			local function taille(l, h)
-				return if dx > dz then { longueur, h, l } else { l, h, longueur }
+			local l = math.sqrt((b.x - a.x) ^ 2 + (b.z - a.z) ^ 2)
+			return (b.x - a.x) / l, (b.z - a.z) / l, l
+		end
+
+		for i = 1, n - 1 do
+			local a, b = points[i], points[i + 1]
+			local fx, fz, l = sens(i)
+			-- Repère du tronçon : origine au sol sous le milieu de l'axe, avant (-Z) dans le sens de marche, droite (+X) en
+			-- (-fz, fx). Abscisse s le long de la marche : -l/2 en a, l/2 en b.
+			local cadre = repere
+				* R.CFrame.new((a.x + b.x) / 2, 0, (a.z + b.z) / 2)
+				* R.CFrame.Angles(0, math.atan2(-fx, -fz), 0)
+			local function poser(p, nom, taille, s, x, y, couleur, options)
+				return piece(p, cadre, nom, { taille[1], taille[2], taille[3] }, { x, y, -s }, couleur, options)
 			end
-			local troncon = piece(parent, repere, `Troncon{i}`, taille(largeur, a.y), centre, accent)
-			centre[2] = a.y
-			-- La bande dépasse de 0,06 : plus que l'écart de scintillement, assez pour se voir entre les rails.
-			local bande = { traversable = true, materiau = MATERIAU.Rubber }
-			piece(troncon, repere, "Bande", taille(largeur - 1, 0.12), centre, SOMBRE, bande)
+			local h = l / 2
+			local bout = if i % 2 == 1 then largeur / 2 else -largeur / 2
+			local debut, fin = -h - bout, h + bout -- abscisses des bouts du châssis
+			local milieu = (chassis + PIED) / 2
+			local troncon = poser(parent, `Troncon{i}`, { largeur, chassis - PIED, fin - debut }, 0, 0, milieu, accent)
+
+			-- Bande entre les angles, jusqu'au bout du châssis aux extrémités du tapis, poussée dans le sens du tronçon.
+			local s0 = if i == 1 then debut + REBORD else -h + utile / 2
+			local s1 = if i == n - 1 then fin else h - utile / 2
+			local bande = poser(
+				troncon,
+				"Bande",
+				{ utile, BANDE, s1 - s0 },
+				(s0 + s1) / 2,
+				0,
+				dessus - BANDE / 2,
+				SOMBRE,
+				CAOUTCHOUC
+			)
+			bande.Velocity = bande.CFrame.LookVector * vitesse
+
+			-- Flèches : Beam à plat sur la bande, texture qui défile de Attachment0 (amont) vers Attachment1 à la vitesse du
+			-- tapis (TextureSpeed : répétitions par seconde). Attachements : X dans le sens de marche, Y vers le haut.
+			local function attache(nom, s)
+				local attachement = R.Instance.new("Attachment")
+				attachement.Name = nom
+				attachement.CFrame = R.CFrame.new(0, BANDE / 2 + 0.03, (s0 + s1) / 2 - s)
+					* R.CFrame.Angles(0, math.pi / 2, 0)
+				attachement.Parent = bande
+				return attachement
+			end
+			local fleches = R.Instance.new("Beam")
+			fleches.Name = "Fleches"
+			fleches.Attachment0 = attache("Amont", s0 + 0.5)
+			fleches.Attachment1 = attache("Aval", s1 - 0.5)
+			fleches.Texture = FLECHES
+			fleches.TextureMode = R.Enum.TextureMode.Wrap
+			fleches.TextureLength = 2.5
+			fleches.TextureSpeed = vitesse / fleches.TextureLength
+			fleches.Width0, fleches.Width1 = 2, 2
+			fleches.FaceCamera = false
+			fleches.Segments = 1
+			fleches.Color = R.ColorSequence.new(JAUNE)
+			fleches.Transparency = R.NumberSequence.new(0.2)
+			fleches.LightInfluence = 1
+			fleches.Parent = bande
+
+			-- Angle couvert par ce châssis (tronçons impairs) au début ou à la fin : bande carrée qui pousse en diagonale.
+			-- interieur[s] : côté (-1 gauche, 1 droite) par où arrive ou repart la bande à ce bout, 0 sans angle.
+			local interieur = { debut = 0, fin = 0 }
+			for _, cote in { "debut", "fin" } do
+				local voisin = if cote == "debut" then i - 1 else i + 1
+				if voisin < 1 or voisin > n - 1 then
+					continue
+				end
+				local vx, vz = sens(voisin)
+				local ox, oz = if cote == "debut" then -vx else vx, if cote == "debut" then -vz else vz -- vers le voisin
+				interieur[cote] = if ox * -fz + oz * fx > 0 then 1 else -1
+				if bout > 0 then
+					local p = points[if cote == "debut" then i else i + 1]
+					local angle = piece(
+						troncon,
+						repere,
+						"Angle",
+						{ utile, BANDE, utile },
+						{ p.x, dessus - BANDE / 2, p.z },
+						SOMBRE,
+						CAOUTCHOUC
+					)
+					-- en diagonale : sens d'entrée + sens de sortie
+					angle.Velocity = repere:VectorToWorldSpace(R.Vector3.new(fx + vx, 0, fz + vz).Unit * vitesse)
+				end
+			end
+
+			-- Rebords d'acier de chaque côté, arrêtés côté intérieur d'un angle couvert (la bande y passe) ; un rebord ferme
+			-- l'extérieur de cet angle et le début du tapis. La fin reste ouverte : les pièces entrent dans la vente.
+			local hautRebord = dessus + 0.25
+			local function rebord(taille, s, x)
+				poser(
+					troncon,
+					"Rebord",
+					{ taille[1], hautRebord - chassis, taille[2] },
+					s,
+					x,
+					(hautRebord + chassis) / 2,
+					ACIER,
+					{
+						traversable = true,
+						reflet = 0.1,
+					}
+				)
+			end
+			for _, cote in { -1, 1 } do
+				local r0, r1 = debut, fin
+				if bout > 0 and interieur.debut == cote then
+					r0 = -h + largeur / 2
+				end
+				if bout > 0 and interieur.fin == cote then
+					r1 = h - largeur / 2
+				end
+				rebord({ REBORD, r1 - r0 }, (r0 + r1) / 2, cote * (largeur - REBORD) / 2)
+			end
+			if i == 1 or (bout > 0 and interieur.debut ~= 0) then
+				rebord({ largeur, REBORD }, debut + REBORD / 2, 0)
+			end
+			if bout > 0 and interieur.fin ~= 0 then
+				rebord({ largeur, REBORD }, fin - REBORD / 2, 0)
+			end
+
+			-- Rouleaux tous les 4 studs (leurs bouts dépassent du châssis) et pieds tous les 8.
+			for s = debut + 1, fin - 0.5, 4 do
+				poser(troncon, "Rouleau", { largeur + 0.16, ROULEAU, ROULEAU }, s, 0, milieu, SOMBRE, {
+					axe = "X",
+					traversable = true,
+				})
+			end
+			for s = debut + 1.5, fin - 1, 8 do
+				poser(troncon, "Pied", { largeur - 0.6, PIED, 0.7 }, s, 0, PIED / 2, SOMBRE, TRAVERSABLE)
+			end
 		end
 	end
 
