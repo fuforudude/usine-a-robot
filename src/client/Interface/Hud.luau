@@ -6,7 +6,6 @@ local TweenService = game:GetService("TweenService")
 
 local Nombres = require(ReplicatedStorage.Partage.Nombres)
 local MiseEnPage = require(ReplicatedStorage.Partage.MiseEnPage)
-local Regles = require(ReplicatedStorage.Partage.Regles)
 local Cadre = require(script.Parent.Composants.Cadre)
 local Icones = require(script.Parent.Composants.Icones)
 local Etat = require(script.Parent.Etat)
@@ -147,13 +146,10 @@ local function mettreAJour(etat: Etat.EtatJoueur)
 	end
 	-- Argent arrondi vers le bas (contrat EtatJoueur), revenu avec une décimale car il vaut souvent 6,25 ou 1,5.
 	local argent = math.floor(etat.argent)
-	local renaissances = math.floor(etat.renaissances)
+	-- Provisoire (agent UI) : la colonne des renaissances montre les étages achetés.
+	local renaissances = math.floor(etat.etages)
 	local avant = derniereArgent
-	local texteRenaissances = string.format(
-		Textes.renaissancesValeur,
-		renaissances,
-		Nombres.abreger(Regles.multiplicateur(etat.renaissances), 1)
-	)
+	local texteRenaissances = tostring(renaissances)
 	if avant and echelleArgent and alveoleArgent then
 		-- Gain : cumulé, annoncé au plus une fois par seconde (le compteur grossit, un « +total » descend) ; aucun gain
 		-- n'est perdu. Perte (achat) : le compteur rougit tout de suite.

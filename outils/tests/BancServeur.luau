@@ -34,7 +34,8 @@ end
 
 local Banc = {}
 
---- options.sansCarte : pas de parcelles ; options.base : contenu du DataStore { [clé] = données }.
+--- options.sansCarte : pas de parcelles ; options.sansEtages : parcelles sans étages (World ne les a pas construits) ;
+--- options.base : contenu du DataStore { [clé] = données }.
 function Banc.nouveau(options)
 	options = options or {}
 	local banc = {
@@ -44,8 +45,9 @@ function Banc.nouveau(options)
 		base = {},
 		pannes = 0, -- nombre de prochains appels au DataStore qui échouent
 		decalage = 0, -- s ajoutées à os.time()
-		boutons = {}, -- [parcelle][id] : gardés ici, car masqués ils quittent la carte
+		boutons = {}, -- [parcelle][id] : gardés ici, car masqués ils quittent la carte (étages compris)
 		batiments = {},
+		etages = {}, -- [parcelle][numéro] : structure de l'étage
 	}
 
 	-- Temps simulé -----------------------------------------------------------------------------------------------------
@@ -384,8 +386,9 @@ function Banc.nouveau(options)
 		racine.Position = bouton.Position + roblox.Vector3.new(0, 3, 0)
 		bouton.Touched:Fire(racine)
 	end
-	function banc.demanderRenaissance(joueur, ...)
-		ReplicatedStorage.Remotes.DemandeRenaissance.OnServerEvent:Fire(joueur, ...)
+	--- Le client du joueur envoie ce RemoteEvent, avec ces arguments.
+	function banc.envoyer(joueur, nom, ...)
+		ReplicatedStorage.Remotes[nom].OnServerEvent:Fire(joueur, ...)
 		banc.avancer(0)
 	end
 	--- Envois de ce remote à ce joueur (ou à « tous »).
@@ -424,6 +427,22 @@ function Banc.nouveau(options)
 			end
 			for id in Disposition.BATIMENTS do
 				banc.batiments[n][id] = instance("Model", id, batiments)
+			end
+			banc.etages[n] = {}
+			if not options.sansEtages then
+				local dossierEtages = instance("Folder", "Etages", modele)
+				for numero, plan in Disposition.ETAGES do
+					banc.etages[n][numero] = instance("Model", "Etage" .. numero, dossierEtages)
+					for id, emplacement in plan.boutons do
+						local bouton = instance("Part", id, boutons)
+						local p = Disposition.versMonde(n, emplacement.position)
+						bouton.Position = roblox.Vector3.new(p.x, p.y, p.z)
+						banc.boutons[n][id] = bouton
+					end
+					for id in plan.batiments do
+						banc.batiments[n][id] = instance("Model", id, batiments)
+					end
+				end
 			end
 		end
 	end

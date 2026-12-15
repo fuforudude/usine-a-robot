@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
+local Combats = require(script.Parent.Combats)
 local Donnees = require(script.Parent.Donnees)
 local Parcelles = require(script.Parent.Parcelles)
 local Usine = require(script.Parent.Usine)
@@ -32,6 +33,7 @@ end
 local function partir(joueur: Player)
 	presents[joueur] = nil
 	Donnees.decharger(joueur)
+	Combats.fermer(joueur)
 	Usine.fermer(joueur)
 	Parcelles.liberer(joueur)
 end

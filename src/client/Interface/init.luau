@@ -7,7 +7,6 @@ local EtiquettesMonde = require(script.EtiquettesMonde)
 local GainsHorsLigne = require(script.GainsHorsLigne)
 local Hud = require(script.Hud)
 local Notifications = require(script.Notifications)
-local Renaissance = require(script.Renaissance)
 local Textes = require(script.Textes)
 
 local Interface = {}
@@ -24,7 +23,6 @@ end
 local function montrerJeu()
 	Chargement.cacher()
 	proteger("Hud", Hud.afficher)
-	proteger("Renaissance", Renaissance.afficher)
 	proteger("GainsHorsLigne", GainsHorsLigne.afficher)
 end
 
@@ -37,7 +35,6 @@ function Interface.demarrer()
 	proteger("Notifications", Notifications.monter)
 	proteger("Chargement", Chargement.monter)
 	proteger("Hud", Hud.monter)
-	proteger("Renaissance", Renaissance.monter)
 	proteger("GainsHorsLigne", GainsHorsLigne.monter)
 	proteger("EtiquettesMonde", EtiquettesMonde.monter)
 
@@ -68,7 +65,6 @@ function Interface.detruire()
 	end
 	EtiquettesMonde.detruire()
 	GainsHorsLigne.detruire()
-	Renaissance.detruire()
 	Hud.detruire()
 	Chargement.detruire()
 	Notifications.detruire()

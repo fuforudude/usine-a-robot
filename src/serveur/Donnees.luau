@@ -32,14 +32,6 @@ function Donnees.obtenir(joueur: Player): Profil?
 	return if profil then profil.Data else nil
 end
 
---- Remplace tout le profil (renaissance).
-function Donnees.remplacer(joueur: Player, neuf: Profil)
-	local profil = profils[joueur]
-	if profil then
-		profil.Data = neuf
-	end
-end
-
 local function renvoyer(joueur: Player, message: string)
 	if joueur.Parent == Players then
 		joueur:Kick(message)

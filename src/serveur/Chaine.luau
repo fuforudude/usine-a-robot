@@ -19,20 +19,15 @@ function Chaine.neuve(): Chaine
 end
 
 -- Décision de jeu : la valeur d'une pièce est fixée à sa naissance.
-local function valeur(generateurId: string, achats: Regles.Achats, renaissances: number): number
-	return Regles.valeurPiece(generateurId, Regles.ameliorateursTraverses(generateurId, achats), renaissances)
+local function valeur(generateurId: string, achats: Regles.Achats): number
+	return Regles.valeurPiece(generateurId, Regles.ameliorateursTraverses(generateurId, achats))
 end
 
 --- Fait naître et vend ce qui est dû à `maintenant` ; rend l'argent gagné et les pièces nées depuis l'appel précédent.
---- Les instants viennent tous d'une même horloge qui ne recule pas.
-function Chaine.avancer(
-	chaine: Chaine,
-	achats: Regles.Achats,
-	renaissances: number,
-	maintenant: number
-): (number, { Naissance })
+--- Les instants viennent tous d'une même horloge qui ne recule pas. Tous les étages : chacun vend au bout de son tapis.
+function Chaine.avancer(chaine: Chaine, achats: Regles.Achats, maintenant: number): (number, { Naissance })
 	local naissances: { Naissance } = {}
-	for _, achat in Reglages.ACHATS do
+	for _, achat in Reglages.CATALOGUE do
 		local effet = achat.effet
 		if effet.genre == "generateur" and achats[achat.id] then
 			local prochaine = chaine.prochaines[achat.id] or maintenant + effet.periode
@@ -40,7 +35,7 @@ function Chaine.avancer(
 			while prochaine <= maintenant do
 				table.insert(naissances, { trajet = achat.id, depart = prochaine })
 				table.insert(chaine.pieces, {
-					valeur = valeur(achat.id, achats, renaissances),
+					valeur = valeur(achat.id, achats),
 					vente = prochaine + Regles.dureeTrajet(achat.id),
 				})
 				prochaine += effet.periode
