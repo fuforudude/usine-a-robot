@@ -385,15 +385,15 @@ function LectureCombat.jouer(deroule: ReglesCombat.Deroule, quandFini: () -> ())
 		end
 		local maintenant = os.clock()
 		local ecoule = maintenant - depart
+		-- D'abord : même si un coup ou une animation lève une erreur, la caméra revient au retour du joueur sur sa parcelle.
+		if cameraAvant and ecoule >= DeroulCombat.instantRetour(courante.deroule) then
+			rendreCamera()
+		end
 		for _, coup in DeroulCombat.avancer(courante, ecoule) do
 			jouerCoup(coup, maintenant)
 		end
 		animer(maintenant)
 		cadrerCamera()
-		-- Le serveur ramène le joueur sur sa parcelle à cet instant : la caméra le suit de nouveau.
-		if cameraAvant and ecoule >= DeroulCombat.instantRetour(courante.deroule) then
-			rendreCamera()
-		end
 		if not fini and DeroulCombat.terminee(courante, ecoule) then
 			fini = true
 			local appel = suite
@@ -410,6 +410,13 @@ end
 
 function LectureCombat.enCours(): boolean
 	return lecture ~= nil and not fini
+end
+
+--- Le serveur refuse-t-il encore un nouveau combat ? Vrai jusqu'au retour du joueur sur sa parcelle (fin du combat + COMBAT.retour),
+--- donc aussi entre la fin à l'écran et le retour, quand enCours() est déjà faux.
+function LectureCombat.occupe(): boolean
+	local courante = lecture
+	return courante ~= nil and os.clock() - depart < DeroulCombat.instantRetour(courante.deroule)
 end
 
 return LectureCombat

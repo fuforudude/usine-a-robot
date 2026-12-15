@@ -25,10 +25,10 @@ local connexions: { RBXScriptConnection } = {}
 local suivis: { [Instance]: { RBXScriptConnection } } = {} -- entrées d'arène : connexions du prompt
 local fil: thread? = nil
 
---- L'invite de l'arène : pas de nouveau choix pendant la lecture d'un combat ; l'écran de fin, lui, se ferme et laisse la
---- place au choix (le joueur rejoue sans cliquer sur Continuer).
+--- L'invite de l'arène : pas de nouveau choix tant que le combat n'est pas fini pour le serveur (lecture, puis retour sur la
+--- parcelle) ; l'écran de fin, lui, se ferme et laisse la place au choix (le joueur rejoue sans cliquer sur Continuer).
 local function ouvrirChoix()
-	if LectureCombat.enCours() or Ameliorations.estOuvert() then
+	if LectureCombat.occupe() or Ameliorations.estOuvert() then
 		return
 	end
 	FinCombat.cacher()

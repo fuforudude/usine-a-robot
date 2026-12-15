@@ -106,7 +106,7 @@ local function creerCase(
 		gras = true,
 		couleur = Style.COULEURS.texteDiscret,
 		alignement = Enum.TextXAlignment.Left,
-		tailleMin = 9,
+		tailleMin = MiseEnPageCombat.TEXTE_MIN,
 		tailleMax = 14,
 	})
 	texte.AnchorPoint = Vector2.new(1, 1)
@@ -166,7 +166,7 @@ function FinCombat.monter()
 		contenu,
 		"Info",
 		Textes.finRetour,
-		{ couleur = Style.COULEURS.texteDiscret, tailleMin = 9, tailleMax = 14 }
+		{ couleur = Style.COULEURS.texteDiscret, tailleMin = MiseEnPageCombat.TEXTE_MIN, tailleMax = 14 }
 	)
 
 	local actions = Instance.new("Frame")

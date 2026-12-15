@@ -134,7 +134,12 @@ function CarteRobot.creer(parent: Instance, nom: string, type: string, couleur: 
 	coinsFond.CornerRadius = UDim.new(0.5, 0)
 	coinsFond.Parent = fond
 	Style.contour(fond, 1.5)
-	local nombre = Style.texte(fond, "Nombre", "", { titre = true, contour = 1.5, tailleMin = 9, tailleMax = 16 })
+	local nombre = Style.texte(
+		fond,
+		"Nombre",
+		"",
+		{ titre = true, contour = 1.5, tailleMin = MiseEnPageCombat.TEXTE_MIN, tailleMax = 16 }
+	)
 	nombre.ZIndex = 7
 	fond.Parent = face
 	return { bouton = bouton, type = type, pastille = nombre, apercu = image }
