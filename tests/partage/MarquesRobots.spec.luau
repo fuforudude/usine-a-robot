@@ -161,4 +161,114 @@ return function()
 			expect(MarquesRobots.decider(93, 7 + 14, 100, false)).to.equal("refuser")
 		end)
 	end)
+
+	describe("victime (partage du plafond entre parcelles)", function()
+		it("prend à la parcelle la plus chargée pour la parcelle du joueur local, jamais à elle-même", function()
+			local couts = { [1] = 200, [2] = 500, [3] = 100 }
+			expect(MarquesRobots.victime(couts, 1, 8, 1)).to.equal(2)
+			expect(MarquesRobots.victime({ [1] = 200 }, 1, 8, 1)).to.equal(nil)
+		end)
+
+		it("ne prend jamais à la parcelle du joueur local pour une autre parcelle", function()
+			expect(MarquesRobots.victime({ [1] = 900, [2] = 10 }, 2, 8, 1)).to.equal(nil)
+		end)
+
+		it("ne prend à une autre parcelle que si elle est plus chargée, de plus d'un robot", function()
+			expect(MarquesRobots.victime({ [2] = 100, [3] = 100 }, 2, 8, 1)).to.equal(nil)
+			expect(MarquesRobots.victime({ [2] = 100, [3] = 108 }, 2, 8, 1)).to.equal(nil)
+			expect(MarquesRobots.victime({ [2] = 100, [3] = 109 }, 2, 8, 1)).to.equal(3)
+		end)
+
+		it("départage deux parcelles à égalité par leur numéro, toujours de la même façon", function()
+			expect(MarquesRobots.victime({ [2] = 10, [4] = 300, [5] = 300 }, 2, 8, nil)).to.equal(4)
+		end)
+
+		it("partage le plafond à parts égales entre les parcelles non locales, la locale restant servie", function()
+			-- Six parcelles qui naissent chacune à leur tour, la sixième en dernier : au plafond, elles se retrouvent à parts
+			-- égales (avant : 20 robots pour la dernière contre 37 aux autres). La locale, qui ne dépasse jamais 1650 pièces
+			-- (usine complète), garde sa place et laisse le reste.
+			local plafond, cout, locale, maxLocale = 2500, 8, 1, 1650
+			local couts: { [number]: number } = {}
+			local total = 0
+			for _ = 1, 3000 do
+				for parcelle = 1, 6 do
+					while total + cout > plafond and (parcelle ~= locale or (couts[locale] or 0) + cout <= maxLocale) do
+						local victime = MarquesRobots.victime(couts, parcelle, cout, locale)
+						if not victime then
+							break
+						end
+						couts[victime] -= cout
+						total -= cout
+					end
+					if total + cout <= plafond and (parcelle ~= locale or (couts[locale] or 0) + cout <= maxLocale) then
+						couts[parcelle] = (couts[parcelle] or 0) + cout
+						total += cout
+					end
+				end
+			end
+			expect(total > plafond - cout).to.equal(true)
+			local plus, moins = 0, math.huge
+			for parcelle = 2, 6 do
+				plus, moins = math.max(plus, couts[parcelle]), math.min(moins, couts[parcelle])
+			end
+			expect(plus - moins <= 2 * cout).to.equal(true)
+			expect(moins > 0).to.equal(true)
+			expect(couts[1] > 1600).to.equal(true) -- la locale a gardé presque tout ce qu'elle demande
+			expect(moins > 150).to.equal(true) -- les autres : chacune a près de 850 / 5
+		end)
+	end)
+
+	describe("portesImmeuble", function()
+		local function parEtage()
+			local catalogues, batiments = {}, {}
+			for _, etage in { 0, 1 } do
+				catalogues[etage] = Reglages.catalogue(etage)
+				batiments[etage] = Disposition.chaine(etage).batiments
+			end
+			return MarquesRobots.portesImmeuble(catalogues, batiments)
+		end
+
+		it("garde pour le rez-de-chaussée les 10 mêmes portes qu'avant", function()
+			local avant = portesReelles()
+			local portes = parEtage()[0]
+			expect(#portes).to.equal(#avant)
+			for rang, porte in avant do
+				expect(portes[rang].id).to.equal(porte.id)
+				expect(portes[rang].distance).to.equal(porte.distance)
+			end
+		end)
+
+		it(
+			"donne à l'étage 1 ses 5 portes, dans l'ordre de son tapis (circuits dorés à noyau quantique)",
+			function()
+				local portes = parEtage()[1]
+				local attendu = { "circuits_dores", "bouclier_plasma", "turbo", "hologramme", "noyau_quantique" }
+				expect(#portes).to.equal(#attendu)
+				for rang, id in attendu do
+					expect(portes[rang].id).to.equal(id)
+					expect(portes[rang].distance).to.equal(Disposition.batiment(id).distanceTapis)
+					if rang > 1 then
+						expect(portes[rang].distance > portes[rang - 1].distance).to.equal(true)
+					end
+				end
+			end
+		)
+
+		it("ne mélange pas les étages : aucune porte du bas sur l'étage, ni l'inverse", function()
+			local etages = parEtage()
+			for etage, portes in etages do
+				for _, porte in portes do
+					expect(Reglages.ETAGE_DE[porte.id]).to.equal(etage)
+				end
+			end
+		end)
+
+		it("toutes les portes de l'étage sont avant la vente de l'étage", function()
+			for etage, portes in parEtage() do
+				for _, porte in portes do
+					expect(porte.distance < Disposition.distanceVente(etage)).to.equal(true)
+				end
+			end
+		end)
+	end)
 end

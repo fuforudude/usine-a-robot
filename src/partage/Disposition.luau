@@ -45,6 +45,25 @@
 --   avec APPARITION. Les pièces n'existent pas côté serveur : chaque client les crée et les anime chez lui.
 --   Player (posé par Gameplay) : attribut Parcelle : number (1 à 6), absent tant qu'aucune parcelle n'est attribuée.
 --
+-- ÉTAGES (spec 2026-12-15-etages) : pour chaque étage n de ETAGES, dans chaque parcelle :
+--   Etages : Folder (sous la parcelle)
+--     Etage<n> : Model, tag « Etage », attributs Etage : number (n) et Parcelle : number. Plancher (trémie comprise),
+--       piliers, escalier, tapis de l'étage (mêmes règles que le tapis du bas, sur ETAGES[n].tapis), vente de l'étage.
+--       Montré par Gameplay quand le propriétaire a acheté l'étage (même règle de masquage que les bâtiments).
+--   Boutons/<id> et Batiments/<id> pour chaque id de ETAGES[n].boutons et ETAGES[n].batiments, mêmes tags et attributs
+--   qu'en bas. ETAGES[n].boutons contient aussi le bouton d'achat de l'étage (id Reglages.ETAGES[n].id, « etage_1 »),
+--   posé sur l'étage du dessous. Un étage dont une instance manque est ignoré par le serveur (avertissement) : ni
+--   montré ni achetable.
+--
+-- ARÈNES (spec 2026-12-15-combats) : Workspace.Monde.Arenes (Folder), Arene1 … Arene6 : Model, une par parcelle, posée
+--   à ARENES[n] (hors de la carte), décor seulement (sol, murs, tribune). Le serveur n'y lit rien : il y place le
+--   personnage (ARENE.tribune) et calcule le combat sur les emplacements ARENE.joueurs et ARENE.ennemis ; le client y
+--   pose les robots (voir Remotes : Combat). Robots ennemis : ReplicatedStorage.RobotsCorrompus.<type>, même repère que
+--   ReplicatedStorage.Robots ; un boss est le même modèle mis à l'échelle 2 par le client.
+--   Bâtiment arène sur la place centrale (World, sans script) : une part taguée « EntreeArene » avec un ProximityPrompt ;
+--   son déclenchement, côté client, ouvre l'écran des combats (le serveur ne vérifie pas la distance : un combat lancé
+--   d'ailleurs ne rapporte rien de plus).
+--
 -- MASQUER ET MONTRER : World livre TOUS les boutons et bâtiments visibles et à leur place, dans les six parcelles.
 --   Au démarrage, Gameplay garde une référence à chacun puis met son Parent à nil : c'est l'état masqué (ni vu, ni
 --   touché, absent chez les clients). Montrer = remettre le Parent à Boutons ou Batiments de sa parcelle. Jamais de
@@ -68,6 +87,25 @@ export type Batiment = {
 	decalage: number?,
 }
 
+export type Tapis = {
+	points: { Point }, -- axe du tapis, sur le dessus de la bande (y = dessus), du début à la vente
+	largeur: number, -- bords compris ; le tapis dépasse d'une demi-largeur à chaque bout et aux angles
+	dessus: number,
+}
+-- Une chaîne de production : celle du rez-de-chaussée ou celle d'un étage.
+export type Chaine = {
+	tapis: Tapis,
+	vente: Emplacement,
+	boutons: { [string]: Emplacement },
+	batiments: { [string]: Batiment },
+}
+export type PlanEtage = Chaine & {
+	hauteur: number, -- y local du dessus du plancher de l'étage
+	plancher: Emplacement, -- dalle de l'étage, d'un stud d'épaisseur (position : centre de sa base)
+	tremie: Emplacement, -- ouverture du plancher au-dessus de l'escalier : rien n'y est posé
+	escalier: Emplacement, -- part du sol de l'étage du dessous et monte vers son avant (-Z local) jusqu'à hauteur
+}
+
 local Disposition = {}
 
 Disposition.NOMS = {
@@ -82,6 +120,11 @@ Disposition.NOMS = {
 	enseigne = "Enseigne",
 	boutons = "Boutons",
 	batiments = "Batiments",
+	etages = "Etages",
+	prefixeEtage = "Etage", -- suivi du numéro de l'étage
+	arenes = "Arenes",
+	prefixeArene = "Arene", -- suivi du numéro de la parcelle
+	robotsCorrompus = "RobotsCorrompus", -- ReplicatedStorage : version ennemie de chaque robot, mêmes noms
 }
 
 Disposition.ATTRIBUTS = {
@@ -89,12 +132,15 @@ Disposition.ATTRIBUTS = {
 	proprietaireId = "ProprietaireId",
 	proprietaireNom = "ProprietaireNom",
 	achatId = "AchatId",
+	etage = "Etage",
 }
 
 Disposition.TAGS = {
 	parcelle = "Parcelle",
 	bouton = "Bouton",
 	batiment = "Batiment",
+	etage = "Etage",
+	entreeArene = "EntreeArene", -- part du bâtiment arène (place centrale) avec un ProximityPrompt : ouvre l'écran des combats
 }
 
 local function point(x: number, y: number, z: number): Point
@@ -137,30 +183,40 @@ end
 local DESSUS = 1.2
 local POINTS: { Point } =
 	{ point(-20, DESSUS, 40), point(-20, DESSUS, -24), point(20, DESSUS, -24), point(20, DESSUS, 40) }
-Disposition.TAPIS = {
-	points = POINTS, -- axe du tapis, sur le dessus de la bande (y = dessus), du début à la vente
-	largeur = 4, -- bords compris ; le tapis dépasse d'une demi-largeur à chaque bout et aux angles
-	dessus = DESSUS,
-}
+local TAPIS: Tapis = { points = POINTS, largeur = 4, dessus = DESSUS }
+Disposition.TAPIS = TAPIS
+
+local ETAGES: { PlanEtage } = {} -- rempli plus bas (Les étages)
+
+local function tapisDe(etage: number): Tapis
+	if etage == 0 then
+		return TAPIS
+	end
+	return assert(ETAGES[etage], `étage {etage} sans plan dans Disposition.ETAGES`).tapis
+end
 
 local function longueurTroncon(a: Point, b: Point): number
 	return math.sqrt((b.x - a.x) ^ 2 + (b.z - a.z) ^ 2)
 end
 
-function Disposition.longueurTapis(): number
+--- Longueur du tapis de cet étage (0 ou absent : rez-de-chaussée).
+function Disposition.longueurTapis(etage: number?): number
+	local points = tapisDe(etage or 0).points
 	local longueur = 0
-	for i = 1, #POINTS - 1 do
-		longueur += longueurTroncon(POINTS[i], POINTS[i + 1])
+	for i = 1, #points - 1 do
+		longueur += longueurTroncon(points[i], points[i + 1])
 	end
 	return longueur
 end
 
---- Point local du dessus du tapis à cette distance du début (bornée aux bouts). Position d'une pièce à l'instant t :
---- pointTapis(BATIMENTS[generateur].distanceTapis + Reglages.TAPIS.vitesse * (t - depart)).
-function Disposition.pointTapis(distance: number): Point
+--- Point local du dessus du tapis de cet étage (0 ou absent : rez-de-chaussée) à cette distance du début (bornée aux
+--- bouts). Position d'une pièce à l'instant t :
+--- pointTapis(batiment(generateur).distanceTapis + Reglages.TAPIS.vitesse * (t - depart), Reglages.ETAGE_DE[generateur]).
+function Disposition.pointTapis(distance: number, etage: number?): Point
+	local points = tapisDe(etage or 0).points
 	local reste = math.max(0, distance)
-	for i = 1, #POINTS - 1 do
-		local a, b = POINTS[i], POINTS[i + 1]
+	for i = 1, #points - 1 do
+		local a, b = points[i], points[i + 1]
 		local longueur = longueurTroncon(a, b)
 		if reste <= longueur then
 			local part = reste / longueur
@@ -168,7 +224,7 @@ function Disposition.pointTapis(distance: number): Point
 		end
 		reste -= longueur
 	end
-	local fin = POINTS[#POINTS]
+	local fin = points[#points]
 	return point(fin.x, fin.y, fin.z)
 end
 
@@ -179,22 +235,11 @@ Disposition.VENTE = { position = point(20, 0, 45), taille = point(10, 8, 6), lac
 -- Le point de vente : le robot disparaît, et son argent est compté, quand son avant touche la bouche jaune de la vente
 -- (pièce « Bouche » de Parcelles.luau : sa face côté tapis est à BOUCHE studs de VENTE.position.z). Une seule source :
 -- Regles.dureeTrajet (le serveur crédite à cet instant) et l'animation des robots (le client les retire à cette distance).
--- Le dernier tronçon du tapis va en +Z et vise la bouche, au même x que VENTE.
+-- Le dernier tronçon du tapis va en +Z et vise la bouche, au même x que VENTE. De même à chaque étage, avec sa vente.
+-- Fonctions distanceVente et departTapis : après les étages, plus bas.
 local BOUCHE = 0.2 -- studs
 local DEMI_ROBOT = 1.2 -- studs : un robot tient dans 2,4 studs (contrat World)
 
---- Distance sur le tapis où le robot passe la bouche de la vente (au-delà du bout du tapis : il continue tout droit).
-function Disposition.distanceVente(): number
-	local fin = POINTS[#POINTS]
-	return Disposition.longueurTapis() + (Disposition.VENTE.position.z - BOUCHE - fin.z) - DEMI_ROBOT
-end
-
---- Distance du tapis où naît la pièce d'un générateur : distanceTapis, plus le décalage des générateurs face à face (deux
---- robots nés au même instant au même point se chevaucheraient). Sert à la durée du trajet et à l'animation.
-function Disposition.departTapis(generateurId: string): number
-	local batiment = Disposition.BATIMENTS[generateurId]
-	return (batiment.distanceTapis or 0) + (batiment.decalage or 0)
-end
 Disposition.ENSEIGNE = { position = point(-20, 0, -50), taille = point(12, 8, 2), lacet = 0 } :: Emplacement
 
 -- Le propriétaire y apparaît, tourné vers son usine. y est la hauteur du HumanoidRootPart ; taille : zone laissée libre.
@@ -280,5 +325,131 @@ decor("statue_robot", 3, 32, point(8, 18, 8), 3, 22)
 
 Disposition.BOUTONS = BOUTONS
 Disposition.BATIMENTS = BATIMENTS
+
+-- Les étages ---------------------------------------------------------------------------------------------------------
+-- Étage 1 : plancher à y = 20, au-dessus de tout le bas sauf la bande x > 31 (antenne et cheminée le traversent).
+-- Escalier contre le mur du fond, à gauche : il part du coin (x = -42) et monte vers +x. Tapis en U plus petit que
+-- celui du bas : cinq machines le long de la première branche, deux portes sur la base, trois sur la seconde branche.
+
+local function etage1(): PlanEtage
+	local h = 20
+	local dessus = h + DESSUS
+	local boutons: { [string]: Emplacement } = {}
+	local batiments: { [string]: Batiment } = {}
+	local function b(id: string, x: number, y: number, z: number)
+		boutons[id] = { position = point(x, y, z), taille = point(4, 0.5, 4), lacet = 0 }
+	end
+	b("etage_1", -38, 0, 42) -- au rez-de-chaussée, au pied de l'escalier
+	for rang, id in { "atelier_drones", "atelier_androides", "atelier_mechas", "atelier_titans", "forge_colosses" } do
+		local z = -20 + 12 * (rang - 1)
+		batiments[id] = { position = point(-16, h, z), taille = point(8, 10, 8), lacet = 90, distanceTapis = 36 - z }
+		b(id, -9, h, z)
+	end
+	for rang, id in { "circuits_dores", "bouclier_plasma" } do
+		local x = -22 + 12 * rang
+		batiments[id] =
+			{ position = point(x, h, -30), taille = point(4, 9, 10), lacet = -90, distanceTapis = 66 + (x + 24) }
+		b(id, x, h, -39)
+	end
+	for rang, id in { "turbo", "hologramme", "noyau_quantique" } do
+		local z = -30 + 16 * rang
+		batiments[id] =
+			{ position = point(16, h, z), taille = point(10, 9, 4), lacet = 180, distanceTapis = 106 + (z + 30) }
+		b(id, 8, h, z)
+	end
+	return {
+		hauteur = h,
+		plancher = { position = point(-5.5, h - 1, 1), taille = point(73, 1, 98), lacet = 0 },
+		tremie = { position = point(-26, h - 1, 47), taille = point(32, 1, 4), lacet = 0 },
+		escalier = { position = point(-26, 0, 47), taille = point(32, h, 4), lacet = -90 },
+		tapis = {
+			points = { point(-24, dessus, 36), point(-24, dessus, -30), point(16, dessus, -30), point(16, dessus, 36) },
+			largeur = 4,
+			dessus = dessus,
+		},
+		vente = { position = point(16, h, 41), taille = point(10, 8, 6), lacet = 180 },
+		boutons = boutons,
+		batiments = batiments,
+	}
+end
+
+table.insert(ETAGES, etage1())
+Disposition.ETAGES = ETAGES
+
+local REZ: Chaine = { tapis = TAPIS, vente = Disposition.VENTE, boutons = BOUTONS, batiments = BATIMENTS }
+
+--- La chaîne de production d'un étage (0 : rez-de-chaussée). Erreur pour un étage sans plan.
+function Disposition.chaine(etage: number): Chaine
+	if etage == 0 then
+		return REZ
+	end
+	return assert(ETAGES[etage], `étage {etage} sans plan dans Disposition.ETAGES`)
+end
+
+--- Le bâtiment de cet achat, à n'importe quel étage, ou nil.
+function Disposition.batiment(id: string): Batiment?
+	if BATIMENTS[id] then
+		return BATIMENTS[id]
+	end
+	for _, plan in ETAGES do
+		if plan.batiments[id] then
+			return plan.batiments[id]
+		end
+	end
+	return nil
+end
+
+--- Le bouton de cet achat (ou de cet achat d'étage), à n'importe quel étage, ou nil.
+function Disposition.bouton(id: string): Emplacement?
+	if BOUTONS[id] then
+		return BOUTONS[id]
+	end
+	for _, plan in ETAGES do
+		if plan.boutons[id] then
+			return plan.boutons[id]
+		end
+	end
+	return nil
+end
+
+--- Distance sur le tapis de cet étage (0 ou absent : rez-de-chaussée) où le robot passe la bouche de la vente de
+--- l'étage (au-delà du bout du tapis : il continue tout droit).
+function Disposition.distanceVente(etage: number?): number
+	local plan = Disposition.chaine(etage or 0)
+	local fin = plan.tapis.points[#plan.tapis.points]
+	return Disposition.longueurTapis(etage) + (plan.vente.position.z - BOUCHE - fin.z) - DEMI_ROBOT
+end
+
+--- Distance du tapis de son étage où naît la pièce d'un générateur : distanceTapis, plus le décalage des générateurs
+--- face à face (deux robots nés au même instant au même point se chevaucheraient). Sert à la durée du trajet et à
+--- l'animation.
+function Disposition.departTapis(generateurId: string): number
+	local batiment = assert(Disposition.batiment(generateurId), `bâtiment inconnu : {generateurId}`)
+	return (batiment.distanceTapis or 0) + (batiment.decalage or 0)
+end
+
+-- Les arènes de combat -----------------------------------------------------------------------------------------------
+-- Une par parcelle, au-dessus du vide derrière la rangée nord, loin de tout. Repère d'une arène : origine au centre du
+-- dessus de son sol, sans rotation (axes du monde). Les robots du joueur regardent +Z, les ennemis -Z.
+
+export type Arene = {
+	taille: Point, -- sol de l'arène, centré sur l'origine ; World peut l'entourer de murs au-delà
+	tribune: Emplacement, -- le joueur y regarde le combat ; y de position : hauteur du HumanoidRootPart
+	joueurs: { Point }, -- emplacements des robots du joueur, dans l'ordre de l'équipe (y = 0 : sous les pieds)
+	ennemis: { Point }, -- emplacements des ennemis, dans l'ordre du niveau ; le premier (central) reçoit le boss
+}
+
+local ARENES: { Point } = {}
+for numero = 1, 6 do
+	ARENES[numero] = point(-250 + 100 * (numero - 1), 200, 400)
+end
+Disposition.ARENES = ARENES -- origine de l'arène de chaque parcelle, dans le monde
+
+Disposition.ARENE = {
+	taille = point(60, 0, 70),
+	tribune = { position = point(0, 9, -30), taille = point(40, 6, 8), lacet = 180 },
+	joueurs = { point(-8, 0, -12), point(0, 0, -12), point(8, 0, -12) },
+	ennemis = { point(0, 0, 12), point(-8, 0, 12), point(8, 0, 12), point(-16, 0, 12), point(16, 0, 12) },
+} :: Arene
 
 return Disposition

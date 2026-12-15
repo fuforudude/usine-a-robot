@@ -1,6 +1,10 @@
 --!strict
 -- Règles pures des robots animés (src/client/AnimationPieces) : quelles portes un robot a franchies, comment se cumulent
 -- les marques, combien de pièces on accepte de déplacer par image. Aucun accès à Roblox : se teste dans Lune.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Disposition = require(ReplicatedStorage.Partage.Disposition)
+local Reglages = require(ReplicatedStorage.Partage.Reglages)
+
 local MarquesRobots = {}
 
 export type Porte = { id: string, distance: number } -- distance depuis le début du tapis, en studs
@@ -31,6 +35,31 @@ function MarquesRobots.portes(
 		return rang[a.id] < rang[b.id]
 	end)
 	return portes
+end
+
+--- Les portes de chaque étage de l'immeuble (0 : rez-de-chaussée) : `catalogues[n]` est l'ordre d'achat de l'étage
+--- (Reglages.catalogue(n)), `batiments[n]` ses bâtiments (Disposition.chaine(n).batiments). Un robot ne franchit que les
+--- portes du tapis de son étage.
+function MarquesRobots.portesImmeuble(
+	catalogues: { [number]: { Reglages.Achat } },
+	batiments: { [number]: { [string]: Disposition.Batiment } }
+): { [number]: { Porte } }
+	local parEtage: { [number]: { Porte } } = {}
+	for etage, achats in catalogues do
+		local ordre: { string } = {}
+		local ameliorateurs: { [string]: boolean } = {}
+		local distances: { [string]: number } = {}
+		for _, achat in achats do
+			table.insert(ordre, achat.id)
+			ameliorateurs[achat.id] = achat.effet.genre == "ameliorateur"
+			local batiment = batiments[etage][achat.id]
+			if batiment and batiment.distanceTapis then
+				distances[achat.id] = batiment.distanceTapis
+			end
+		end
+		parEtage[etage] = MarquesRobots.portes(ordre, ameliorateurs, distances)
+	end
+	return parEtage
 end
 
 --- Portes franchies quand le robot est à `distance` du début du tapis, à partir de `suivante` (indice de la première
@@ -87,6 +116,23 @@ function MarquesRobots.decider(total: number, cout: number, plafond: number, loc
 		return "accepter"
 	end
 	return if locale then "evincer" else "refuser"
+end
+
+--- Au plafond, quelle parcelle cède des pièces pour que `parcelle` en place `cout` de plus ? `couts` : pièces déplacées par
+--- parcelle ; `locale` : la parcelle du joueur, jamais évincée et toujours servie (elle prend à la plus chargée des autres).
+--- Entre les autres parcelles, partage équitable : on ne prend qu'à une parcelle plus chargée que celle qui demande, de plus
+--- d'un robot (sans quoi deux parcelles se voleraient la place à tour de rôle). nil : personne ne cède, la demande est refusée.
+function MarquesRobots.victime(couts: { [number]: number }, parcelle: number, cout: number, locale: number?): number?
+	local pire, pireCout = nil, 0
+	for numero, c in couts do
+		if numero ~= parcelle and numero ~= locale and (c > pireCout or (c == pireCout and pire and numero < pire)) then
+			pire, pireCout = numero, c
+		end
+	end
+	if pire and (parcelle == locale or pireCout > (couts[parcelle] or 0) + cout) then
+		return pire
+	end
+	return nil
 end
 
 return MarquesRobots

@@ -1,11 +1,7 @@
--- Mise en page selon l'écran : HUD compact, place du bouton Renaissance, taille des étiquettes.
+-- Mise en page selon l'écran : HUD compact, zones réservées, taille et hauteur des étiquettes.
 return function()
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local MiseEnPage = require(ReplicatedStorage.Partage.MiseEnPage)
-
-	local function recouvre(a: MiseEnPage.Zone, b: MiseEnPage.Zone): boolean
-		return a.x0 < b.x1 and b.x0 < a.x1 and a.y0 < b.y1 and b.y0 < a.y1
-	end
 
 	describe("hud", function()
 		it("est plus compact sur un petit écran (téléphone en paysage)", function()
@@ -71,12 +67,7 @@ return function()
 		)
 	end)
 
-	-- Zones très basses, pour la fenêtre de confirmation seule (le HUD y est au minimum de sa largeur) : 473x240 (fenêtre
-	-- 473x298 moins 58 px d'inset) et iPhone SE 1re génération (568x262).
-	local ECRANS_FENETRE = { table.unpack(ECRANS_HUD) }
-	table.insert(ECRANS_FENETRE, { 473, 240 })
-	table.insert(ECRANS_FENETRE, { 568, 262 })
-	local COLONNES = { "argent", "revenu", "renaissances" }
+	local COLONNES = { "argent", "revenu", "etages" }
 
 	describe("icônes", function()
 		it("ne sont jamais de taille nulle : largeur Scale pleine, la hauteur borne le carré", function()
@@ -108,14 +99,14 @@ return function()
 		local function revenu(valeur: number)
 			return string.format("%s/s", Nombres.abreger(valeur, 1, true))
 		end
-		local function renaissances(nombre: number)
-			return string.format("%d ×%s", nombre, Nombres.abreger(1 + 0.5 * nombre, 1))
+		local function etages(nombre: number)
+			return tostring(nombre)
 		end
 
 		-- La valeur la plus longue de chaque colonne, parmi celles que le jeu peut afficher : l'argent jusqu'aux Tn, le
-		-- revenu jusqu'à 999 M/s (le jeu en est à quelques dizaines de milliers par seconde), 99 renaissances.
+		-- revenu jusqu'à 999 M/s (le jeu en est à quelques dizaines de milliers par seconde), 99 étages.
 		local function pires(): { [string]: string }
-			local pire = { argent = "", revenu = "", renaissances = "" }
+			local pire = { argent = "", revenu = "", etages = "" }
 			local function garder(cle: string, texte: string)
 				if utf8.len(texte) > utf8.len(pire[cle]) then
 					pire[cle] = texte
@@ -134,7 +125,7 @@ return function()
 				end
 			end
 			for nombre = 0, 99 do
-				garder("renaissances", renaissances(nombre))
+				garder("etages", etages(nombre))
 			end
 			return pire
 		end
@@ -154,29 +145,24 @@ return function()
 			end
 		)
 
-		it("sur le Galaxy A06 (705x338), les pires valeurs sont courtes (6, 7 et 8 caractères au plus)", function()
+		it("sur le Galaxy A06 (705x338), les pires valeurs sont courtes (6, 7 et 2 caractères au plus)", function()
 			local pire = pires()
 			expect(utf8.len(pire.argent) <= 6).to.equal(true)
 			expect(utf8.len(pire.revenu) <= 7).to.equal(true)
-			expect(utf8.len(pire.renaissances) <= 8).to.equal(true)
-			-- Le garde-fou voit bien l'ancien format : « 12 · ×6,5 » et « 9,99 Md » ne tenaient pas à 10 px.
-			local c = MiseEnPage.hudColonne(705, 338, "renaissances")
-			expect(MiseEnPage.tailleTexte("99 · ×50,5", c.textes, c.valeur, MiseEnPage.VALEUR_MAX) < 10).to.equal(
-				true
-			)
-			c = MiseEnPage.hudColonne(705, 338, "argent")
-			expect(MiseEnPage.tailleTexte("9,99 Md", c.textes, c.valeur, MiseEnPage.VALEUR_MAX) < 10).to.equal(true)
+			expect(utf8.len(pire.etages) <= 2).to.equal(true)
+			-- Le garde-fou voit bien un format trop long : « 999,9 Md » (8 caractères) ne tiendrait pas à 10 px.
+			local c = MiseEnPage.hudColonne(705, 338, "argent")
+			expect(MiseEnPage.tailleTexte("999,9 Md", c.textes, c.valeur, MiseEnPage.VALEUR_MAX) < 10).to.equal(true)
 		end)
 	end)
 
 	describe("légendes du HUD", function()
 		-- Libellés de src/client/Interface/Textes.luau, recopiés : une spec de tests/ ne peut pas requérir src/client.
-		local Textes =
-			{ argent = "Argent", revenu = "Revenu", renaissances = "Renaissances", renaissancesCourt = "Renaiss." }
+		local Textes = { argent = "Argent", revenu = "Revenu", etages = "Étages" }
 		local LIBELLES = {
 			argent = { Textes.argent },
 			revenu = { Textes.revenu },
-			renaissances = { Textes.renaissances, Textes.renaissancesCourt },
+			etages = { Textes.etages },
 		}
 
 		it("restent lisibles : au moins LEGENDE_MIN px sur chaque écran, libellé entier ou court", function()
@@ -190,21 +176,17 @@ return function()
 			end
 		end)
 
-		it(
-			"sur le Galaxy A06 (705x338) : légende de 12 px de haut au moins, « Renaissances » en libellé court",
-			function()
-				for _, nom in COLONNES do
-					expect(MiseEnPage.hudColonne(705, 338, nom).legende >= 12).to.equal(true) -- avant : 8,3 px
-				end
-				expect(MiseEnPage.legendeHud(Textes.renaissances, Textes.renaissancesCourt, 705, 338, "renaissances")).to.equal(
-					Textes.renaissancesCourt
+		it("sur le Galaxy A06 (705x338) : légende de 12 px de haut au moins, libellés entiers", function()
+			for _, nom in COLONNES do
+				expect(MiseEnPage.hudColonne(705, 338, nom).legende >= 12).to.equal(true) -- avant : 8,3 px
+				expect(MiseEnPage.legendeHud(LIBELLES[nom][1], LIBELLES[nom][2], 705, 338, nom)).to.equal(
+					LIBELLES[nom][1]
 				)
-				expect(MiseEnPage.legendeHud(Textes.argent, nil, 705, 338, "argent")).to.equal(Textes.argent)
 			end
-		)
+		end)
 
 		it("ont une police réelle d'au moins 10 px sur la zone du Galaxy A06 (705x280) et sur 800x302", function()
-			-- QA, HUD non adapté : « Renaissances » à ~8 px (705) et ~9 px (800). La police suit la plus petite de la hauteur de
+			-- La police suit la plus petite de la hauteur de
 			-- la boîte et de la largeur du texte sur une ligne : on la calcule avec le libellé réellement affiché.
 			for _, ecran in { { 705, 280 }, { 800, 302 } } do
 				for _, nom in COLONNES do
@@ -215,16 +197,11 @@ return function()
 					)
 					expect(c.legende >= 12).to.equal(true) -- boîte de légende, hors du plancher du texte
 				end
-				-- Sans libellé court (HUD non adapté), « Renaissances » repasse sous 10 px : le court sert bien.
-				local c = MiseEnPage.hudColonne(ecran[1], ecran[2], "renaissances")
-				expect(MiseEnPage.tailleTexte(Textes.renaissances, c.textes, c.legende, MiseEnPage.LEGENDE_MAX) < 10).to.equal(
-					true
-				)
 			end
 		end)
 
 		it("refusent une colonne inconnue avec un message clair (un nom affiché n'est pas une clé)", function()
-			for _, mauvais in { "Argent", "Renaissances", "inconnue", "" } do
+			for _, mauvais in { "Argent", "Étages", "inconnue", "" } do
 				local ok, message = pcall(MiseEnPage.hudColonne, 705, 280, mauvais)
 				expect(ok).to.equal(false)
 				expect(string.find(tostring(message), "colonne de HUD inconnue", 1, true) ~= nil).to.equal(true)
@@ -233,136 +210,13 @@ return function()
 		end)
 
 		it("gardent le libellé entier là où la place existe (grand écran)", function()
-			expect(MiseEnPage.legendeHud(Textes.renaissances, Textes.renaissancesCourt, 1920, 1080, "renaissances")).to.equal(
-				Textes.renaissances
-			)
+			expect(MiseEnPage.legendeHud(Textes.etages, nil, 1920, 1080, "etages")).to.equal(Textes.etages)
 		end)
 	end)
 
-	describe("fenêtre de renaissance", function()
-		it("ne touche pas le HUD, reste dans l'écran et sous la hauteur maximale, sur tous les écrans", function()
-			for _, ecran in ECRANS_FENETRE do
-				local largeur, hauteur = ecran[1], ecran[2]
-				local rect = MiseEnPage.fenetreRenaissance(largeur, hauteur)
-				local hud = MiseEnPage.zonesReservees(largeur, hauteur).hud
-				local f = MiseEnPage.FENETRE
-				if hauteur - f.margeBas - (hud.y1 + f.ecartHud) >= f.minY then -- sinon elle remonte et peut recouvrir le HUD
-					expect(recouvre(rect, hud)).to.equal(false)
-					expect(rect.y0 - hud.y1 >= f.ecartHud - 1e-6).to.equal(true)
-				end
-				expect(rect.x0 >= 0 and rect.x1 <= largeur and rect.y1 <= hauteur).to.equal(true)
-				expect(rect.y1 - rect.y0 <= MiseEnPage.FENETRE.maxY + 1e-6).to.equal(true)
-			end
-		end)
-
-		it("est centrée quand l'écran est assez haut (tablette 1179x819)", function()
-			local rect = MiseEnPage.fenetreRenaissance(1179, 819)
-			expect(math.abs(rect.y0 - (819 - (rect.y1 - rect.y0)) / 2) < 1e-6).to.equal(true)
-		end)
-
-		it(
-			"descend sous le HUD à 548 px de haut au lieu de le toucher (centrée, elle le chevauchait de 1 px)",
-			function()
-				local rect = MiseEnPage.fenetreRenaissance(960, 548)
-				expect(rect.y0 >= MiseEnPage.zonesReservees(960, 548).hud.y1 + MiseEnPage.FENETRE.ecartHud - 1e-6).to.equal(
-					true
-				)
-			end
-		)
-
-		it(
-			"tient entièrement dans la zone, boutons de 48 px au moins, lignes lisibles, sur tous les écrans",
-			function()
-				-- Avant (minY = 240) : zone 705x280 -> fenêtre de y 65 à 305, boutons coupés à 280.
-				for _, ecran in ECRANS_FENETRE do
-					local rect = MiseEnPage.fenetreRenaissance(ecran[1], ecran[2])
-					expect(rect.y1 <= ecran[2] - MiseEnPage.FENETRE.margeBas + 1e-6).to.equal(true)
-					expect(rect.y1 - rect.y0 >= MiseEnPage.FENETRE.minY).to.equal(true)
-					local dispo = MiseEnPage.disposeFenetre(rect.y1 - rect.y0)
-					expect(dispo.boutons * dispo.utile >= 48).to.equal(true)
-					expect(dispo.ligne * dispo.utile >= 28).to.equal(true) -- deux lignes de 12 px
-				end
-				local petit = MiseEnPage.fenetreRenaissance(705, 280)
-				expect(petit.y1 <= 280).to.equal(true)
-				expect(petit.y0 >= MiseEnPage.zonesReservees(705, 280).hud.y1 + MiseEnPage.FENETRE.ecartHud - 1e-6).to.equal(
-					true
-				)
-			end
-		)
-
-		it(
-			"remonte quand le bas manque : entière dans la zone 473x240 et 568x262, même si elle recouvre le HUD",
-			function()
-				-- Avant : 473x240 -> y 64,9 à 244,9, soit 4,9 px sous le bas de la zone.
-				local rect = MiseEnPage.fenetreRenaissance(473, 240)
-				expect(rect.y1 <= 240 - MiseEnPage.FENETRE.margeBas + 1e-6).to.equal(true)
-				expect(rect.y0 >= 0).to.equal(true)
-				expect(rect.y1 - rect.y0).to.equal(MiseEnPage.FENETRE.minY)
-				expect(recouvre(rect, MiseEnPage.zonesReservees(473, 240).hud)).to.equal(true) -- assumé : sous le voile
-				expect(MiseEnPage.fenetreRenaissance(568, 262).y1 <= 262 - MiseEnPage.FENETRE.margeBas + 1e-6).to.equal(
-					true
-				)
-			end
-		)
-
-		it("remplit sa hauteur utile : rien ne reste vide sous les boutons, à toute hauteur", function()
-			for _, hauteur in { 192, 207, 243, 300, 395, 440 } do
-				local d = MiseEnPage.disposeFenetre(hauteur)
-				expect(math.abs(3 * d.ligne + d.boutons + 3 * d.ecart - 1) < 1e-9).to.equal(true)
-				expect(d.ligne > 0).to.equal(true)
-			end
-		end)
-	end)
-
-	describe("renaissance", function()
-		it("reste au milieu à droite avec une souris", function()
-			local a = MiseEnPage.renaissance(false)
-			expect(a.ancreY).to.equal(0.5)
-			expect(a.y).to.equal(0.5)
-		end)
-
-		it("se met à droite, sous la zone de la liste des joueurs, au toucher", function()
-			local a = MiseEnPage.renaissance(true)
-			expect(a.ancreY).to.equal(0)
-			expect(a.x > 0.9).to.equal(true)
-			expect(a.y > 0.4).to.equal(true)
-		end)
-
+	describe("zones réservées", function()
 		-- Écrans de la QA : téléphone 800x360 et 874x402, tablette 1179x819, PC tactile 1365x768.
 		local ECRANS = { { 800, 360 }, { 874, 402 }, { 1179, 819 }, { 1365, 768 } }
-
-		it("ne recouvre ni la liste des joueurs, ni la barre Roblox, ni le HUD, ni le saut et le joystick", function()
-			for _, tactile in { true, false } do
-				for _, ecran in ECRANS do
-					local largeur, hauteur = ecran[1], ecran[2]
-					if not tactile and hauteur < 700 then
-						continue -- milieu droit à la souris : pensé pour un écran d'ordinateur
-					end
-					local rect = MiseEnPage.rectRenaissance(tactile, largeur, hauteur)
-					for nom, zone in MiseEnPage.zonesReservees(largeur, hauteur) do
-						if tactile or (nom ~= "saut" and nom ~= "joystick") then
-							expect(recouvre(rect, zone)).to.equal(false)
-						end
-					end
-					-- Entier dans l'écran.
-					expect(rect.x0 >= 0 and rect.y0 >= 0 and rect.x1 <= largeur and rect.y1 <= hauteur).to.equal(true)
-				end
-			end
-		end)
-
-		it("compte l'échelle maximale : plus grand à la souris (survol, pop), à sa taille au toucher", function()
-			local souris = MiseEnPage.rectRenaissance(false, 1365, 768)
-			local toucher = MiseEnPage.rectRenaissance(true, 1365, 768)
-			local c = MiseEnPage.CONTOUR_BOUTON
-			expect(MiseEnPage.echelleMaxRenaissance(true)).to.equal(1)
-			expect(MiseEnPage.echelleMaxRenaissance(false) >= MiseEnPage.ECHELLE_BOUTON.survol).to.equal(true)
-			expect(MiseEnPage.echelleMaxRenaissance(false) >= MiseEnPage.ECHELLE_BOUTON.pop).to.equal(true)
-			-- Taille de base 190 x 100 (bornée) : tactile = base + contour, souris = base x pop + contour.
-			expect(math.abs((toucher.x1 - toucher.x0) - (190 + 2 * c)) < 1e-6).to.equal(true)
-			expect(math.abs((souris.y1 - souris.y0) - (100 * MiseEnPage.ECHELLE_BOUTON.pop + 2 * c)) < 1e-6).to.equal(
-				true
-			)
-		end)
 
 		it("la zone de la liste couvre la capture de la QA (tablette 1179x819 : 1009,4 à 1182,68)", function()
 			local liste = MiseEnPage.zonesReservees(1179, 819).listeJoueurs
@@ -488,6 +342,86 @@ return function()
 				end
 			end
 			expect(MiseEnPage.ECART_BOUTONS <= plusPetit + 1e-6).to.equal(true)
+		end)
+	end)
+
+	describe("niveauxParHauteur (boutons de l'immeuble)", function()
+		local Disposition = require(ReplicatedStorage.Partage.Disposition)
+		local function tous()
+			local p = {}
+			for id, b in Disposition.BOUTONS do
+				p[id] = b.position
+			end
+			for _, plan in Disposition.ETAGES do
+				for id, b in plan.boutons do
+					p[id] = b.position
+				end
+			end
+			return p
+		end
+
+		it("donne un niveau 0 ou 1 à chaque bouton, étage compris (11 boutons de l'étage 1 dont etage_1)", function()
+			local niveaux = MiseEnPage.niveauxParHauteur(tous(), MiseEnPage.SEUIL_VOISINS)
+			local nombre = 0
+			for id in tous() do
+				nombre += 1
+				expect(niveaux[id] == 0 or niveaux[id] == 1).to.equal(true)
+			end
+			expect(nombre > 40).to.equal(true)
+			expect(niveaux.etage_1 ~= nil and niveaux.atelier_drones ~= nil and niveaux.noyau_quantique ~= nil).to.equal(
+				true
+			)
+		end)
+
+		it("traite le rez-de-chaussée comme avant : les boutons de l'étage ne changent rien en bas", function()
+			local seul = {}
+			for id, b in Disposition.BOUTONS do
+				seul[id] = { x = b.position.x, z = b.position.z }
+			end
+			local avant = MiseEnPage.niveauxEtiquettes(seul, MiseEnPage.SEUIL_VOISINS)
+			local reduitesAvant = MiseEnPage.etiquettesReduites(seul, avant, MiseEnPage.SEUIL_VOISINS)
+			local niveaux, reduites = MiseEnPage.niveauxParHauteur(tous(), MiseEnPage.SEUIL_VOISINS)
+			for id, niveau in avant do
+				expect(niveaux[id]).to.equal(niveau)
+				expect(reduites[id] == true).to.equal(reduitesAvant[id] == true)
+			end
+		end)
+
+		it("alterne les deux hauteurs entre les machines de l'étage (12 studs d'écart)", function()
+			local niveaux = MiseEnPage.niveauxParHauteur(tous(), MiseEnPage.SEUIL_VOISINS)
+			local machines =
+				{ "atelier_drones", "atelier_androides", "atelier_mechas", "atelier_titans", "forge_colosses" }
+			for rang = 1, #machines - 1 do
+				expect(niveaux[machines[rang]] ~= niveaux[machines[rang + 1]]).to.equal(true)
+			end
+		end)
+
+		it(
+			"ne mélange pas les sols : un bouton d'étage n'a pas pour voisin celui qui est 20 studs plus bas",
+			function()
+				-- etage_1 est posé au rez-de-chaussée, au pied de l'escalier (y = 0) : il se compte avec le bas.
+				local p = { haut = { x = 0, y = 20, z = 0 }, bas = { x = 0, y = 0, z = 0 } }
+				local niveaux = MiseEnPage.niveauxParHauteur(p, MiseEnPage.SEUIL_VOISINS)
+				expect(niveaux.haut).to.equal(0)
+				expect(niveaux.bas).to.equal(0)
+			end
+		)
+
+		it("suppose un écart entre boutons de l'étage que MiseEnPage.ECART_BOUTONS respecte", function()
+			local plus = math.huge
+			for _, plan in Disposition.ETAGES do
+				for a, pa in plan.boutons do
+					for b, pb in plan.boutons do
+						if a < b and pa.position.y == pb.position.y then
+							plus = math.min(
+								plus,
+								math.sqrt((pa.position.x - pb.position.x) ^ 2 + (pa.position.z - pb.position.z) ^ 2)
+							)
+						end
+					end
+				end
+			end
+			expect(MiseEnPage.ECART_BOUTONS <= plus + 1e-6).to.equal(true)
 		end)
 	end)
 

@@ -5,7 +5,7 @@
 export type Effet =
 	{ genre: "generateur", valeur: number, periode: number } -- une pièce de `valeur` toutes les `periode` secondes
 	| { genre: "ameliorateur", multiplicateur: number } -- multiplie une fois chaque pièce qui passe dessous
-	| { genre: "decor" } -- aucun effet sur le revenu, mais nécessaire à la renaissance
+	| { genre: "decor" } -- aucun effet sur le revenu, mais nécessaire pour finir l'étage (et acheter le suivant)
 
 export type Achat = {
 	id: string, -- stable : il est dans les sauvegardes, ne jamais le renommer ni le réutiliser
@@ -19,11 +19,6 @@ local Reglages = {}
 
 Reglages.PARCELLES = 6 -- parcelles par serveur, donc joueurs au plus
 
-Reglages.RENAISSANCE = {
-	bonus = 0.5, -- multiplicateur de revenu = 1 + bonus x renaissances
-	delaiDemande = 2, -- s au moins entre deux demandes d'un même joueur ; les autres sont ignorées
-}
-
 Reglages.HORS_LIGNE = {
 	part = 0.25, -- part du revenu théorique versée pendant l'absence
 	plafond = 4 * 3600, -- s d'absence comptées au plus
@@ -34,11 +29,11 @@ Reglages.TAPIS = {
 }
 
 Reglages.ETAT = {
-	delaiEnvoi = 0.1, -- s au moins entre deux EtatJoueur dus aux ventes (au plus 10 par s et par joueur, ventes groupées) ; un achat ou une renaissance part tout de suite
+	delaiEnvoi = 0.1, -- s au moins entre deux EtatJoueur dus aux ventes (au plus 10 par s et par joueur, ventes groupées) ; un achat ou un combat part tout de suite
 }
 
 Reglages.DONNEES = {
-	version = 1, -- version du profil sauvegardé
+	version = 2, -- version du profil sauvegardé (2 : étages et combats, renaissance retirée)
 }
 
 local function generateur(
@@ -99,11 +94,189 @@ local ACHATS: { Achat } = {
 }
 Reglages.ACHATS = ACHATS
 
--- Le même catalogue, par identifiant.
-local PAR_ID: { [string]: Achat } = {}
+-- Les étages, du premier au dernier. Ajouter un étage = une entrée ici (son prix et ses achats, identifiants nouveaux),
+-- son plan dans Disposition.ETAGES, et sa construction par World : rien d'autre à changer.
+-- Prix de l'étage 1 : environ 10 min du revenu d'un rez-de-chaussée complet (81 666 /s). Ses machines, à étage
+-- complet (5 portes) : la première produit plus que la chaîne de robots du bas (46 349 /s), la dernière environ 20 fois
+-- plus. Valeurs simulées par tests/partage/Equilibrage.spec.luau.
+export type Etage = {
+	id: string, -- identifiant du bouton d'achat de l'étage, stable (comme un achat)
+	nom: string, -- affiché au joueur
+	prix: number,
+	achats: { Achat }, -- dans l'ordre d'achat prévu ; le premier n'a pour prérequis que l'étage lui-même
+}
+
+local ETAGES: { Etage } = {
+	{
+		id = "etage_1",
+		nom = "Étage 1",
+		prix = 49000000,
+		achats = {
+			generateur("atelier_drones", "Atelier de drones", 7300000, 25000, 2, {}),
+			ameliorateur("circuits_dores", "Circuits dorés", 11000000, 1.25, { "atelier_drones" }),
+			generateur("atelier_androides", "Atelier d'androïdes", 15000000, 51000, 2, { "circuits_dores" }),
+			ameliorateur("bouclier_plasma", "Bouclier plasma", 23000000, 1.5, { "atelier_androides" }),
+			generateur("atelier_mechas", "Atelier de mechas", 32000000, 103000, 2, { "bouclier_plasma" }),
+			ameliorateur("turbo", "Turbo", 60000000, 1.25, { "atelier_mechas" }),
+			generateur("atelier_titans", "Atelier de titans", 79000000, 210000, 2, { "turbo" }),
+			ameliorateur("hologramme", "Hologramme", 160000000, 1.5, { "atelier_titans" }),
+			generateur("forge_colosses", "Forge de colosses", 250000000, 420000, 2, { "hologramme" }),
+			ameliorateur("noyau_quantique", "Noyau quantique", 540000000, 1.25, { "forge_colosses" }),
+		},
+	},
+}
+Reglages.ETAGES = ETAGES
+
+-- Tous les achats de l'immeuble : le rez-de-chaussée (ACHATS) puis chaque étage, dans l'ordre.
+local CATALOGUE: { Achat } = table.clone(ACHATS)
+-- Étage de chaque achat (0 = rez-de-chaussée) et numéro de chaque bouton d'étage.
+local ETAGE_DE: { [string]: number } = {}
+local ETAGE_PAR_ID: { [string]: number } = {}
 for _, achat in ACHATS do
+	ETAGE_DE[achat.id] = 0
+end
+for numero, etage in ETAGES do
+	ETAGE_PAR_ID[etage.id] = numero
+	for _, achat in etage.achats do
+		ETAGE_DE[achat.id] = numero
+		table.insert(CATALOGUE, achat)
+	end
+end
+Reglages.CATALOGUE = CATALOGUE
+Reglages.ETAGE_DE = ETAGE_DE
+Reglages.ETAGE_PAR_ID = ETAGE_PAR_ID
+
+-- Tout le catalogue, par identifiant (rez-de-chaussée et étages ; pas les boutons d'étage : ETAGE_PAR_ID).
+local PAR_ID: { [string]: Achat } = {}
+for _, achat in CATALOGUE do
 	PAR_ID[achat.id] = achat
 end
 Reglages.PAR_ID = PAR_ID
+
+--- Les achats d'un étage (0 = rez-de-chaussée), dans l'ordre prévu ; table vide pour un étage inconnu.
+function Reglages.catalogue(etage: number): { Achat }
+	if etage == 0 then
+		return ACHATS
+	end
+	local plan = ETAGES[etage]
+	return if plan then plan.achats else {}
+end
+
+-- Combats ------------------------------------------------------------------------------------------------------------
+
+export type Statistiques = {
+	vie: number, -- points de vie
+	attaque: number, -- dégâts d'un coup
+	cadence: number, -- coups par seconde
+}
+
+-- Un ennemi : un type de robot (modèle « corrompu »), sa force (multiplie vie et attaque du type), boss ou non.
+export type Ennemi = { type: string, force: number, boss: boolean }
+
+export type NiveauCombat = {
+	ennemis: { Ennemi }, -- au plus #Disposition.ARENE.ennemis ; le boss se met en premier (emplacement central)
+	secondes: number, -- 1re victoire : argent = revenu par seconde de l'usine x secondes
+	trophees: number, -- 1re victoire seulement
+	pieces: number, -- pièces de combat de la 1re victoire ; rejouer en donne une part (COMBAT.partRejouer)
+}
+
+local function ennemi(type: string, force: number): Ennemi
+	return { type = type, force = force, boss = false }
+end
+
+local function boss(type: string, force: number): Ennemi
+	return { type = type, force = force, boss = true }
+end
+
+local function niveau(ennemis: { Ennemi }, secondes: number, trophees: number, pieces: number): NiveauCombat
+	return { ennemis = ennemis, secondes = secondes, trophees = trophees, pieces = pieces }
+end
+
+-- Les niveaux, de plus en plus durs ; un boss aux niveaux 5 et 10. En ajouter = une entrée de plus.
+local NIVEAUX: { NiveauCombat } = {
+	niveau(
+		{ ennemi("presse_boulons", 0.6), ennemi("presse_boulons", 0.6), ennemi("presse_boulons", 0.6) },
+		120,
+		10,
+		10
+	),
+	niveau({ ennemi("presse_engrenages", 1), ennemi("presse_boulons", 1), ennemi("atelier_cables", 1) }, 120, 15, 15),
+	niveau(
+		{ ennemi("atelier_moteurs", 1.25), ennemi("atelier_cables", 1.25), ennemi("atelier_moteurs", 1.25) },
+		150,
+		20,
+		20
+	),
+	niveau(
+		{ ennemi("atelier_batteries", 1.25), ennemi("atelier_capteurs", 1.25), ennemi("atelier_batteries", 1.25) },
+		150,
+		25,
+		25
+	),
+	niveau({ boss("atelier_capteurs", 1.25) }, 240, 50, 50),
+	niveau(
+		{ ennemi("atelier_chassis", 1.25), ennemi("atelier_bras", 1.25), ennemi("atelier_chassis", 1.25) },
+		180,
+		30,
+		35
+	),
+	niveau(
+		{ ennemi("atelier_cerveaux", 1.25), ennemi("atelier_chassis", 1.25), ennemi("atelier_cerveaux", 1.25) },
+		180,
+		35,
+		40
+	),
+	niveau(
+		{ ennemi("chaine_robots", 1.25), ennemi("atelier_cerveaux", 1.25), ennemi("chaine_robots", 1.25) },
+		210,
+		40,
+		45
+	),
+	niveau(
+		{ ennemi("atelier_drones", 1.25), ennemi("atelier_androides", 1.25), ennemi("atelier_drones", 1.25) },
+		210,
+		45,
+		50
+	),
+	niveau({ boss("atelier_mechas", 1), ennemi("atelier_titans", 1), ennemi("atelier_titans", 1) }, 300, 100, 100),
+}
+
+Reglages.COMBAT = {
+	equipe = 3, -- robots par équipe ; un même type peut revenir plusieurs fois
+	dureeMax = 60, -- s : au-delà, défaite
+	partRejouer = 0.25, -- part des pièces d'un niveau déjà gagné (arrondie vers le bas, 1 au moins)
+	delaiDemande = 1, -- s au moins entre deux demandes d'un même joueur (lancer, améliorer) ; les autres sont ignorées
+	retour = 3, -- s après la fin du combat avant de ramener le joueur sur sa parcelle
+	amelioration = {
+		bonus = 0.1, -- +10 % de vie et d'attaque de base par niveau d'amélioration
+		coutBase = 10, -- pièces de combat pour passer du niveau 0 au niveau 1
+		croissance = 1.5, -- le coût de chaque niveau suivant est multiplié par ceci (arrondi vers le bas)
+	},
+	boss = {
+		vie = 5, -- multiplicateurs appliqués en plus de la force
+		attaque = 1.5,
+	},
+	-- Statistiques de base de chaque type de robot : plus sa machine est chère, plus il est fort (vie et dégâts par
+	-- seconde x1,25 par rang). Trois profils tournent : normal (1 coup/s), rapide (2 coups/s, coups deux fois plus
+	-- faibles), lourd (0,5 coup/s, coups deux fois plus forts).
+	robots = {
+		presse_boulons = { vie = 300, attaque = 10, cadence = 1 },
+		presse_engrenages = { vie = 375, attaque = 6, cadence = 2 },
+		atelier_cables = { vie = 468, attaque = 31, cadence = 0.5 },
+		atelier_moteurs = { vie = 585, attaque = 20, cadence = 1 },
+		atelier_batteries = { vie = 732, attaque = 12, cadence = 2 },
+		atelier_capteurs = { vie = 915, attaque = 61, cadence = 0.5 },
+		atelier_bras = { vie = 1143, attaque = 38, cadence = 1 },
+		atelier_chassis = { vie = 1431, attaque = 24, cadence = 2 },
+		atelier_cerveaux = { vie = 1788, attaque = 119, cadence = 0.5 },
+		chaine_robots = { vie = 2235, attaque = 75, cadence = 1 },
+		atelier_drones = { vie = 2793, attaque = 47, cadence = 2 },
+		atelier_androides = { vie = 3492, attaque = 233, cadence = 0.5 },
+		atelier_mechas = { vie = 4365, attaque = 146, cadence = 1 },
+		atelier_titans = { vie = 5457, attaque = 91, cadence = 2 },
+		forge_colosses = { vie = 6822, attaque = 455, cadence = 0.5 },
+	} :: { [string]: Statistiques },
+	niveaux = NIVEAUX,
+}
 
 return Reglages

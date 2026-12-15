@@ -1,6 +1,6 @@
 --!strict
 -- Petites icônes dessinées en code (formes arrondies et contours sombres), faute d'images téléversées : pièce,
--- engrenage, étoile et pastille à symbole. Chaque fonction rend un cadre carré transparent : l'appelant donne la
+-- engrenage, immeuble, trophée et pastille à symbole. Chaque fonction rend un cadre carré transparent : l'appelant donne la
 -- HAUTEUR avec Icones.dimensionner (largeur pleine, la hauteur borne : voir MiseEnPage.tailleIcone).
 -- Quand des icônes sur mesure existeront (rbxassetid), il suffira de remplacer le corps de ces fonctions.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -56,14 +56,16 @@ function Icones.dimensionner(icone: Frame, hauteur: number, largeur: number?)
 	icone.Size = UDim2.fromScale(taille.x, taille.y)
 end
 
---- Pièce d'or : anneau foncé, face dorée avec reflet.
-function Icones.piece(parent: Instance, nom: string): Frame
+--- Pièce d'or : anneau foncé, face dorée avec reflet. `couleur` change la face (pièce de combat violette).
+function Icones.piece(parent: Instance, nom: string, couleur: Color3?): Frame
 	local cadre = conteneur(parent, nom)
-	local bord = forme(cadre, "Bord", OR_FONCE, 1, 0.5)
+	local teinte = couleur or Style.COULEURS.argent
+	local fonce = if couleur then Style.assombrir(couleur, 0.4) else OR_FONCE
+	local bord = forme(cadre, "Bord", fonce, 1, 0.5)
 	Style.contour(bord, 2)
-	local face = forme(bord, "Face", Style.COULEURS.argent, 0.74, 0.5)
+	local face = forme(bord, "Face", teinte, 0.74, 0.5)
 	Style.degrade(face, 190)
-	Style.contour(face, 1.5, OR_FONCE)
+	Style.contour(face, 1.5, fonce)
 	local reflet = forme(face, "Reflet", Color3.new(1, 1, 1), 0.28, 0.5)
 	reflet.AnchorPoint = Vector2.new(0, 0)
 	reflet.Position = UDim2.fromScale(0.18, 0.14)
@@ -88,16 +90,69 @@ function Icones.engrenage(parent: Instance, nom: string, couleur: Color3): Frame
 	return cadre
 end
 
---- Étoile à huit branches (deux carrés arrondis superposés), pour la renaissance.
-function Icones.etoile(parent: Instance, nom: string, couleur: Color3): Frame
+--- Immeuble de trois étages (une façade sombre, trois rangées de deux fenêtres claires), pour le nombre d'étages.
+function Icones.immeuble(parent: Instance, nom: string, couleur: Color3): Frame
 	local cadre = conteneur(parent, nom)
 	local sombre = Style.COULEURS.fondSombre
-	forme(cadre, "ContourA", sombre, 0.86, 0.22, 0)
-	forme(cadre, "ContourB", sombre, 0.86, 0.22, 45)
-	local a = forme(cadre, "A", couleur, 0.72, 0.2, 0)
-	local b = forme(cadre, "B", couleur, 0.72, 0.2, 45)
-	Style.degrade(a, 215)
-	Style.degrade(b, 215)
+	local contour = forme(cadre, "Contour", sombre, 1, 0.18)
+	contour.Size = UDim2.fromScale(0.74, 1)
+	local facade = forme(contour, "Facade", couleur, 1, 0.14)
+	facade.Size = UDim2.fromScale(0.84, 0.88)
+	Style.degrade(facade, 200)
+	for rang = 0, 2 do
+		for colonne = 0, 1 do
+			local fenetre = forme(facade, "Fenetre", sombre, 1, 0.2)
+			fenetre.AnchorPoint = Vector2.new(0, 0)
+			fenetre.Size = UDim2.fromScale(0.3, 0.2)
+			fenetre.Position = UDim2.fromScale(0.15 + 0.4 * colonne, 0.12 + 0.28 * rang)
+		end
+	end
+	return cadre
+end
+
+--- Trophée : une coupe dorée à deux anses, sur un socle.
+function Icones.trophee(parent: Instance, nom: string): Frame
+	local cadre = conteneur(parent, nom)
+	local sombre = Style.COULEURS.fondSombre
+	local dore = Style.COULEURS.argent
+	for _, cote in { 0.08, 0.92 } do
+		local anse = forme(cadre, "Anse", sombre, 0.34, 0.5)
+		anse.Position = UDim2.fromScale(cote, 0.3)
+		local trou = forme(anse, "Trou", dore, 0.6, 0.5)
+		trou.BackgroundColor3 = Style.COULEURS.fond
+	end
+	local coupe = forme(cadre, "Coupe", dore, 1, 0.3)
+	coupe.Size = UDim2.fromScale(0.56, 0.58)
+	coupe.Position = UDim2.fromScale(0.5, 0.34)
+	Style.degrade(coupe, 190)
+	Style.contour(coupe, 1.5, OR_FONCE)
+	local tige = forme(cadre, "Tige", dore, 1, 0.1)
+	tige.Size = UDim2.fromScale(0.16, 0.2)
+	tige.Position = UDim2.fromScale(0.5, 0.7)
+	Style.contour(tige, 1.2, OR_FONCE)
+	local socle = forme(cadre, "Socle", dore, 1, 0.2)
+	socle.Size = UDim2.fromScale(0.5, 0.16)
+	socle.Position = UDim2.fromScale(0.5, 0.88)
+	Style.contour(socle, 1.5, OR_FONCE)
+	return cadre
+end
+
+--- Croix de fermeture : deux barres blanches à contour sombre qui se croisent.
+function Icones.croix(parent: Instance, nom: string): Frame
+	local cadre = conteneur(parent, nom)
+	for passe = 1, 2 do
+		for _, angle in { 45, -45 } do
+			local barre = forme(
+				cadre,
+				"Barre",
+				if passe == 1 then Style.COULEURS.fondSombre else Color3.new(1, 1, 1),
+				1,
+				0.4,
+				angle
+			)
+			barre.Size = if passe == 1 then UDim2.fromScale(0.26, 0.92) else UDim2.fromScale(0.16, 0.84)
+		end
+	end
 	return cadre
 end
 

@@ -1,4 +1,5 @@
--- Construction de la carte : le terrain, la place centrale, le point d'apparition et l'horizon, d'après Disposition.
+-- Construction de la carte : le terrain, la place centrale, le bâtiment de l'arène, le point d'apparition et l'horizon,
+-- d'après Disposition.
 --
 -- Reçoit R (constructeurs Roblox) et Disposition : outils/monde/generer.luau la charge dans Lune ; pour un aperçu dans
 -- Studio, passer require(ReplicatedStorage.Partage.Disposition).
@@ -187,8 +188,9 @@ return function(R, Disposition)
 		end
 	end
 
-	-- Bacs à fleurs le long de l'allée principale, entre les entrées et les monuments : la place n'est jamais nue.
-	for _, x in { 24, 84, 132 } do
+	-- Bacs à fleurs le long de l'allée principale, entre les entrées et les monuments : la place n'est jamais nue. Les
+	-- derniers encadrent le parvis de l'arène (à l'est ; à l'ouest, symétriques).
+	for _, x in { 24, 84, 121 } do
 		for _, sensX in { -1, 1 } do
 			for _, sensZ in { -1, 1 } do
 				bacAFleurs(sensX * x + (math.random() - 0.5) * 3, sensZ * 8)
@@ -390,6 +392,119 @@ return function(R, Disposition)
 			usine(c.x, c.crete - 2, c.z, c.axe == "x")
 		end
 	end
+
+	-- Bâtiment de l'arène (spec 2026-12-15-combats) : au bout est de la place, dans l'axe de l'allée qui part de
+	-- l'apparition, le chemin y mène sans panneau. Tambour rouge cerclé de blanc sous un dôme d'acier, porche jaune tourné
+	-- vers la place, emblème (engrenage et clés croisées), bannières, deux robots boxeurs bleu et rouge en gardiens, deux
+	-- projecteurs. La porte est la part taguée EntreeArene : son ProximityPrompt ouvre l'écran des combats (côté client) ;
+	-- on ne la franchit pas, le combat a lieu dans les arènes hors de la carte (Arenes.luau).
+	local arene = dossier("Arene")
+	local CX, RAYON = PLACE.x / 2 - 6, 13 -- centre et rayon du tambour
+	local ROUGE, JAUNE, BLEU = rgb(226, 72, 66), rgb(250, 200, 60), rgb(62, 128, 220)
+	local ACIER = rgb(150, 160, 172)
+	local function tambour(nom, diametre, haut, y, couleur, materiau)
+		piece(arene, nom, { haut, diametre, diametre }, { CX, y, 0 }, couleur, {
+			forme = FORME.Cylinder,
+			angles = DEBOUT,
+			materiau = materiau,
+		})
+	end
+	tambour("Socle", 30, 1, 0.5, rgb(200, 204, 210), MATERIAU.Concrete)
+	tambour("Tambour", 2 * RAYON, 12, 7, ROUGE)
+	for _, y in { 4, 10 } do
+		tambour("Bande", 2 * RAYON + 0.4, 0.8, y, BLANC)
+	end
+	tambour("Couronne", 2 * RAYON + 1, 1.2, 13.6, SOMBRE)
+	local dome = piece(arene, "Dome", { 22, 22, 22 }, { CX, 12, 0 }, ACIER, { forme = FORME.Ball })
+	dome.Reflectance = 0.2
+	piece(arene, "Mat", { 6, 0.5, 0.5 }, { CX, 25.5, 0 }, SOMBRE, { forme = FORME.Cylinder, angles = DEBOUT })
+	piece(arene, "Drapeau", { 0.2, 2, 3 }, { CX, 27.4, 1.7 }, ROUGE, { materiau = MATERIAU.Fabric, traversable = true })
+	-- Bannières sur le tambour, de part et d'autre du porche, tournées vers l'extérieur.
+	for i, angle in { -80, -40, 40, 80 } do
+		local a = math.rad(angle)
+		piece(
+			arene,
+			"Banniere",
+			{ 0.3, 7, 3 },
+			{ CX - (RAYON + 0.2) * math.cos(a), 7.5, (RAYON + 0.2) * math.sin(a) },
+			if i % 2 == 0 then JAUNE else BLEU,
+			{ angles = R.CFrame.Angles(0, a, 0), materiau = MATERIAU.Fabric, traversable = true }
+		)
+	end
+
+	-- Porche devant le tambour (face -X), porte et perron.
+	local xPorche = CX - RAYON - 2
+	for _, z in { -6, 6 } do
+		piece(arene, "Pilier", { 2.4, 15, 2.4 }, { xPorche, 7.5, z }, SOMBRE)
+	end
+	piece(arene, "Fronton", { 3.2, 3.2, 15.4 }, { xPorche, 16.6, 0 }, JAUNE)
+	local face = xPorche - 1.6 -- devant du fronton
+	piece(arene, "Engrenage", { 0.4, 4, 4 }, { face - 0.2, 16.6, 0 }, OR, { forme = FORME.Cylinder })
+	for _, angle in { 45, -45 } do
+		piece(arene, "Cle", { 0.3, 0.7, 6 }, { face - 0.45, 16.6, 0 }, SOMBRE, {
+			angles = R.CFrame.Angles(math.rad(angle), 0, 0),
+			traversable = true,
+		})
+	end
+	local xPorte = CX - RAYON - 0.8
+	piece(arene, "Cadre", { 0.4, 10, 9 }, { xPorte + 0.4, 6, 0 }, JAUNE, { materiau = MATERIAU.Neon })
+	local porte = piece(arene, "Porte", { 0.6, 9, 8 }, { xPorte, 5.5, 0 }, SOMBRE, { materiau = MATERIAU.DiamondPlate })
+	porte:AddTag(Disposition.TAGS.entreeArene)
+	local invite = R.Instance.new("ProximityPrompt")
+	invite.ActionText = "Combattre"
+	invite.ObjectText = "Arène"
+	invite.HoldDuration = 0
+	invite.MaxActivationDistance = 12
+	invite.RequiresLineOfSight = false
+	invite.Parent = porte
+	piece(arene, "Perron", { 4, 0.5, 14 }, { xPorche - 3.2, 0.25, 0 }, rgb(200, 204, 210), {
+		materiau = MATERIAU.Concrete,
+	})
+
+	-- Gardiens : un robot boxeur par camp, bleu (le joueur) et rouge (les ennemis), tournés vers la place.
+	local xGardien = xPorche - 3.5
+	for _, g in { { -9.5, BLEU }, { 9.5, ROUGE } } do
+		local z, couleur = g[1], g[2]
+		piece(arene, "Socle", { 3, 1, 3 }, { xGardien, 0.5, z }, SOMBRE, { materiau = MATERIAU.DiamondPlate })
+		piece(arene, "Corps", { 1.8, 3.4, 2.4 }, { xGardien, 2.7, z }, couleur)
+		piece(arene, "Tete", { 1.6, 1.4, 1.8 }, { xGardien, 5.1, z }, couleur)
+		piece(arene, "Oeil", { 0.1, 0.3, 1.2 }, { xGardien - 0.85, 5.2, z }, JAUNE, { materiau = MATERIAU.Neon })
+		for _, s in { -1, 1 } do
+			piece(arene, "Gant", { 1.3, 1.3, 1.3 }, { xGardien - 1.1, 3.9, z + s * 1.5 }, OR, { forme = FORME.Ball })
+		end
+	end
+
+	-- Projecteurs de part et d'autre du perron, tournés vers le porche.
+	for _, z in { -12, 12 } do
+		local x = xPorche - 7
+		piece(arene, "Mat", { 0.8, 12, 0.8 }, { x, 6, z }, SOMBRE)
+		local projecteur = piece(arene, "Projecteur", { 1.4, 1.2, 2 }, { x + 0.4, 12.4, z }, BLANC, {
+			materiau = MATERIAU.Neon,
+			angles = R.CFrame.Angles(0, math.rad(if z < 0 then -110 else -70), 0) * R.CFrame.Angles(math.rad(10), 0, 0),
+			traversable = true,
+		})
+		local lumiere = R.Instance.new("SpotLight")
+		lumiere.Face = R.Enum.NormalId.Front
+		lumiere.Angle = 60
+		lumiere.Range = 30
+		lumiere.Brightness = 2
+		lumiere.Color = LAMPE
+		lumiere.Shadows = false
+		lumiere.Parent = projecteur
+	end
+
+	-- L'allée de la place se prolonge jusqu'au perron, un tapis rouge mène à la porte.
+	local finAllee = colonnes[#colonnes] + 6
+	local debutPerron = xPorche - 5.2
+	piece(place, "Allee", { debutPerron - finAllee, PAS, 8 }, { (finAllee + debutPerron) / 2, PAS / 2, 0 }, ALLEE, {
+		traversable = true,
+		materiau = MATERIAU.Brick,
+	})
+	piece(place, "TapisRouge", { debutPerron - finAllee - 2, 2 * PAS, 4 }, {
+		(finAllee + 2 + debutPerron) / 2,
+		PAS,
+		0,
+	}, ROUGE, { traversable = true, materiau = MATERIAU.Fabric })
 
 	local apparition = piece(carte, NOMS.apparition, { 10, 0.4, 10 }, { 0, 0.2, 0 }, rgb(80, 210, 230), {
 		classe = "SpawnLocation",

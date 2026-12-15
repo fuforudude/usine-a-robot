@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = require(ReplicatedStorage.Partage.Remotes)
+local Combats = require(script.Combats)
 local Donnees = require(script.Donnees)
 local Joueurs = require(script.Joueurs)
 local Parcelles = require(script.Parcelles)
@@ -13,4 +14,5 @@ Remotes.obtenir("EtatJoueur") -- crée tous les RemoteEvent, que les clients att
 Donnees.demarrer()
 Parcelles.demarrer(Usine.contact)
 Usine.demarrer()
+Combats.demarrer()
 Joueurs.demarrer()

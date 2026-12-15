@@ -1,7 +1,8 @@
 {
   "name": "usine-a-robots",
   "globIgnorePaths": [
-    "monde/Robots.rbxm"
+    "monde/Robots.rbxm",
+    "monde/RobotsCorrompus.rbxm"
   ],
   "tree": {
     "$className": "DataModel",
@@ -11,6 +12,9 @@
       },
       "Robots": {
         "$path": "monde/Robots.rbxm"
+      },
+      "RobotsCorrompus": {
+        "$path": "monde/RobotsCorrompus.rbxm"
       }
     },
     "ServerScriptService": {

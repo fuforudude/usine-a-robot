@@ -46,6 +46,7 @@ Style.COULEURS_ACHAT = {
 	generateur = Color3.fromRGB(88, 190, 98),
 	ameliorateur = Color3.fromRGB(250, 200, 60),
 	decor = Color3.fromRGB(80, 210, 230),
+	etage = Color3.fromRGB(176, 128, 240), -- bouton d'achat d'un étage
 } :: { [string]: Color3 }
 
 -- Polices rondes fournies par Roblox : Fredoka One pour les titres et les chiffres, Builder Sans pour le texte courant.

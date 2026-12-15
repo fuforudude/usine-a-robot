@@ -20,9 +20,12 @@ local HAUTEUR_DEFAUT, CHAMP_DEFAUT = 720, 70 -- sans caméra (démarrage) : écr
 
 local RAYON_PLAQUE = 10 -- px : coins de la plaque d'une étiquette de bouton
 
+-- Ce qu'une étiquette dit d'un bouton : un achat du catalogue, ou l'achat d'un étage (Reglages.ETAGES).
+type Fiche = { nom: string, prix: number, genre: string }
+
 type EtiquetteBouton = {
 	bouton: BasePart,
-	achat: Reglages.Achat,
+	fiche: Fiche,
 	parcelle: number,
 	gui: BillboardGui,
 	prix: TextLabel,
@@ -63,6 +66,20 @@ local function appliquerTaille(gui: BillboardGui, niveau: number, reduite: boole
 	gui.StudsOffsetWorldSpace = Vector3.new(0, MiseEnPage.hauteurEtiquette(niveau, hauteurEcran, champ), 0)
 end
 
+--- Nom, prix et genre du bouton d'un achat, ou d'un étage (genre « etage ») ; nil pour un identifiant inconnu.
+local function fiche(id: string): Fiche?
+	local achat = Reglages.PAR_ID[id]
+	if achat then
+		local genre: string = achat.effet.genre
+		return { nom = achat.nom, prix = achat.prix, genre = genre }
+	end
+	local etage = Reglages.ETAGES[Reglages.ETAGE_PAR_ID[id]]
+	if etage then
+		return { nom = etage.nom, prix = etage.prix, genre = "etage" }
+	end
+	return nil
+end
+
 local function parcelleDuJoueur(): number?
 	local valeur = Players.LocalPlayer:GetAttribute(Disposition.ATTRIBUTS.parcelle)
 	return if typeof(valeur) == "number" then valeur else nil
@@ -71,7 +88,7 @@ end
 --- Prix en vert si le joueur peut payer (sur sa parcelle), en rouge avec ce qu'il manque sinon ; neutre ailleurs.
 local function rafraichirBouton(etiquette: EtiquetteBouton)
 	local etat = Etat.courant()
-	local prix = etiquette.achat.prix
+	local prix = etiquette.fiche.prix
 	etiquette.prix.Text = string.format(Textes.prix, Nombres.abreger(prix))
 	if not etat or parcelleDuJoueur() ~= etiquette.parcelle then
 		etiquette.prix.TextColor3 = Style.COULEURS.texteDiscret
@@ -93,7 +110,7 @@ local function ajouterBouton(instance: Instance)
 	end
 	local idBrut = instance:GetAttribute(Disposition.ATTRIBUTS.achatId)
 	local parcelle = instance:GetAttribute(Disposition.ATTRIBUTS.parcelle)
-	local achat = if typeof(idBrut) == "string" then Reglages.PAR_ID[idBrut] else nil
+	local achat = if typeof(idBrut) == "string" then fiche(idBrut) else nil
 	if not achat or typeof(parcelle) ~= "number" then
 		return
 	end
@@ -103,7 +120,7 @@ local function ajouterBouton(instance: Instance)
 	-- cyan décor), comme les boutons du monde.
 	local niveau = niveaux[idBrut :: string] or 0
 	local reduite = reduites[idBrut :: string] == true
-	local famille = Style.COULEURS_ACHAT[achat.effet.genre] or Style.COULEURS.info
+	local famille = Style.COULEURS_ACHAT[achat.genre] or Style.COULEURS.info
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "Etiquette"
 	gui.Adornee = instance
@@ -192,7 +209,7 @@ local function ajouterBouton(instance: Instance)
 
 	local etiquette: EtiquetteBouton = {
 		bouton = instance,
-		achat = achat,
+		fiche = achat,
 		parcelle = parcelle,
 		gui = gui,
 		prix = prix,
@@ -350,12 +367,17 @@ function EtiquettesMonde.monter()
 		return
 	end
 	actif = true
-	local positions: { [string]: { x: number, z: number } } = {}
+	-- Tous les boutons de l'immeuble : le bas, puis chaque étage (le bouton d'un étage est posé sur celui du dessous).
+	local positions: { [string]: MiseEnPage.Position } = {}
 	for id, place in Disposition.BOUTONS do
-		positions[id] = { x = place.position.x, z = place.position.z }
+		positions[id] = place.position
 	end
-	niveaux = MiseEnPage.niveauxEtiquettes(positions, MiseEnPage.SEUIL_VOISINS)
-	reduites = MiseEnPage.etiquettesReduites(positions, niveaux, MiseEnPage.SEUIL_VOISINS)
+	for _, plan in Disposition.ETAGES do
+		for id, place in plan.boutons do
+			positions[id] = place.position
+		end
+	end
+	niveaux, reduites = MiseEnPage.niveauxParHauteur(positions, MiseEnPage.SEUIL_VOISINS)
 	local tagBouton, tagParcelle = Disposition.TAGS.bouton, Disposition.TAGS.parcelle
 	table.insert(connexions, CollectionService:GetInstanceAddedSignal(tagBouton):Connect(ajouterBouton))
 	table.insert(connexions, CollectionService:GetInstanceRemovedSignal(tagBouton):Connect(retirerBouton))

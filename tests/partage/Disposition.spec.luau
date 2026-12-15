@@ -223,6 +223,204 @@ return function()
 		end)
 	end)
 
+	describe("Tous les étages", function()
+		it(
+			"donne un plan à chaque étage des réglages, un bâtiment et un bouton à chaque achat, un bouton à l'étage",
+			function()
+				expect(#Reglages.ETAGES > 0).to.equal(true)
+				for n, etage in Reglages.ETAGES do
+					local plan = Disposition.ETAGES[n]
+					expect(plan).to.be.ok()
+					expect(Disposition.bouton(etage.id)).to.be.ok()
+					for _, achat in etage.achats do
+						expect(plan.batiments[achat.id]).to.be.ok()
+						expect(plan.boutons[achat.id]).to.be.ok()
+					end
+				end
+			end
+		)
+	end)
+
+	describe("L'étage 1", function()
+		local plan = Disposition.ETAGES[1]
+		local h = plan.hauteur
+
+		local function emprisesEtage()
+			local liste = { rectangle("vente de l'étage", plan.vente.position, plan.vente.taille) }
+			for id, batiment in plan.batiments do
+				table.insert(liste, rectangle(`bâtiment {id}`, batiment.position, batiment.taille))
+			end
+			for id, bouton in plan.boutons do
+				if bouton.position.y == h then
+					table.insert(liste, rectangle(`bouton {id}`, bouton.position, bouton.taille))
+				end
+			end
+			return liste
+		end
+
+		local function tapisEtage()
+			local liste = {}
+			local points, largeur = plan.tapis.points, plan.tapis.largeur
+			for i = 1, #points - 1 do
+				local a, b = points[i], points[i + 1]
+				table.insert(liste, {
+					nom = `tapis {i}`,
+					x1 = math.min(a.x, b.x) - largeur / 2,
+					x2 = math.max(a.x, b.x) + largeur / 2,
+					z1 = math.min(a.z, b.z) - largeur / 2,
+					z2 = math.max(a.z, b.z) + largeur / 2,
+				})
+			end
+			return liste
+		end
+
+		it("donne un bâtiment et un bouton à chaque achat de l'étage, et un bouton à l'étage lui-même", function()
+			for _, achat in Reglages.ETAGES[1].achats do
+				expect(plan.batiments[achat.id]).to.be.ok()
+				expect(plan.boutons[achat.id]).to.be.ok()
+				expect(Disposition.batiment(achat.id)).to.equal(plan.batiments[achat.id])
+				expect(Disposition.bouton(achat.id)).to.equal(plan.boutons[achat.id])
+			end
+			expect(Disposition.bouton("etage_1").position.y).to.equal(0) -- au rez-de-chaussée
+			expect(Disposition.bouton("presse_engrenages")).to.equal(Disposition.BOUTONS.presse_engrenages)
+			expect(Disposition.batiment("inconnu")).never.to.be.ok()
+		end)
+
+		it("n'a aucun chevauchement sur son plancher, et rien dans la trémie de l'escalier", function()
+			local liste = emprisesEtage()
+			table.insert(liste, rectangle("trémie", plan.tremie.position, plan.tremie.taille))
+			verifierSansChevauchement(liste)
+			for _, troncon in tapisEtage() do
+				expect(seTouchent(troncon, rectangle("trémie", plan.tremie.position, plan.tremie.taille))).to.equal(
+					false
+				)
+			end
+		end)
+
+		it("ne laisse que les portes enjamber le tapis de l'étage, et tient sur le plancher", function()
+			local plancher = rectangle("plancher", plan.plancher.position, plan.plancher.taille)
+			local liste = emprisesEtage()
+			for _, emprise in liste do
+				local id = string.match(emprise.nom, "^bâtiment (.+)$")
+				local enjambe = id ~= nil and Reglages.PAR_ID[id].effet.genre == "ameliorateur"
+				local touche = false
+				for _, troncon in tapisEtage() do
+					touche = touche or seTouchent(emprise, troncon)
+				end
+				if touche ~= enjambe then
+					error(`{emprise.nom} : touche le tapis = {touche}, attendu = {enjambe}`)
+				end
+			end
+			for _, troncon in tapisEtage() do
+				table.insert(liste, troncon)
+			end
+			for _, r in liste do
+				if r.x1 < plancher.x1 or r.x2 > plancher.x2 or r.z1 < plancher.z1 or r.z2 > plancher.z2 then
+					error(`{r.nom} sort du plancher`)
+				end
+			end
+		end)
+
+		it("pose son plancher au-dessus de tout le bas qu'il couvre, et tient dans la parcelle", function()
+			local plancher = rectangle("plancher", plan.plancher.position, plan.plancher.taille)
+			expect(plan.plancher.position.y + plan.plancher.taille.y).to.equal(h)
+			for id, batiment in Disposition.BATIMENTS do
+				if seTouchent(plancher, rectangle(id, batiment.position, batiment.taille)) then
+					if batiment.taille.y > plan.plancher.position.y then
+						error(`{id} traverse le plancher de l'étage`)
+					end
+				end
+			end
+			local demiX, demiZ = Disposition.TAILLE_PARCELLE.x / 2, Disposition.TAILLE_PARCELLE.z / 2
+			expect(plancher.x1 >= -demiX and plancher.x2 <= demiX and plancher.z1 >= -demiZ and plancher.z2 <= demiZ).to.equal(
+				true
+			)
+		end)
+
+		it("a un escalier qui monte du sol à l'étage, sous la trémie, sans rien toucher en bas", function()
+			local escalier = plan.escalier
+			expect(escalier.position.y).to.equal(0)
+			expect(escalier.taille.y).to.equal(h)
+			local r = rectangle("escalier", escalier.position, escalier.taille)
+			local t = rectangle("trémie", plan.tremie.position, plan.tremie.taille)
+			expect(presque(r.x1, t.x1) and presque(r.x2, t.x2) and presque(r.z1, t.z1) and presque(r.z2, t.z2)).to.equal(
+				true
+			)
+			local liste = emprises()
+			for _, troncon in rectanglesTapis() do
+				table.insert(liste, troncon)
+			end
+			table.insert(liste, rectangle("bouton etage_1", plan.boutons.etage_1.position, plan.boutons.etage_1.taille))
+			for _, emprise in liste do
+				if seTouchent(r, emprise) then
+					error(`l'escalier chevauche {emprise.nom}`)
+				end
+			end
+		end)
+
+		it(
+			"a un tapis comme celui du bas : générateurs en face, portes dessus, toute pièce avant toute porte",
+			function()
+				local dernierDepot, premiere = 0, math.huge
+				expect(Disposition.pointTapis(0, 1).y).to.equal(plan.tapis.dessus)
+				expect(plan.tapis.dessus).to.equal(h + Disposition.TAPIS.dessus)
+				for _, achat in Reglages.ETAGES[1].achats do
+					local batiment = plan.batiments[achat.id]
+					local point = Disposition.pointTapis(batiment.distanceTapis, 1)
+					if achat.effet.genre == "generateur" then
+						expect(presque(point.z, batiment.position.z)).to.equal(true)
+						expect(math.abs(point.x - batiment.position.x)).to.equal(8)
+						expect(-math.sin(math.rad(batiment.lacet)) * (point.x - batiment.position.x) > 0).to.equal(true)
+						dernierDepot = math.max(dernierDepot, batiment.distanceTapis)
+					else
+						expect(presque(point.x, batiment.position.x) and presque(point.z, batiment.position.z)).to.equal(
+							true
+						)
+						local suite = Disposition.pointTapis(batiment.distanceTapis + 1, 1)
+						local angle = math.rad(batiment.lacet)
+						expect(presque(suite.x - point.x, -math.sin(angle))).to.equal(true)
+						expect(presque(suite.z - point.z, -math.cos(angle))).to.equal(true)
+						premiere = math.min(premiere, batiment.distanceTapis)
+					end
+				end
+				expect(dernierDepot < premiere).to.equal(true)
+				local fin = Disposition.pointTapis(Disposition.longueurTapis(1), 1)
+				expect(presque(fin.z + 5, plan.vente.position.z)).to.equal(true)
+			end
+		)
+	end)
+
+	describe("Les arènes", function()
+		it("une par parcelle, hors du terrain, sans se chevaucher", function()
+			expect(#Disposition.ARENES).to.equal(Reglages.PARCELLES)
+			local taille = Disposition.ARENE.taille
+			local liste = {}
+			for numero, origine in Disposition.ARENES do
+				expect(math.abs(origine.z) - taille.z / 2 > Disposition.TERRAIN.z / 2).to.equal(true)
+				table.insert(liste, rectangle(`arène {numero}`, origine, taille))
+			end
+			verifierSansChevauchement(liste)
+		end)
+
+		it(
+			"a la place de chaque robot et de la tribune dans l'arène, assez d'emplacements pour chaque niveau",
+			function()
+				local arene = Disposition.ARENE
+				expect(#arene.joueurs).to.equal(Reglages.COMBAT.equipe)
+				for _, niveau in Reglages.COMBAT.niveaux do
+					expect(#niveau.ennemis <= #arene.ennemis).to.equal(true)
+				end
+				for _, liste in { arene.joueurs, arene.ennemis } do
+					for _, p in liste do
+						expect(math.abs(p.x) <= arene.taille.x / 2 and math.abs(p.z) <= arene.taille.z / 2).to.equal(
+							true
+						)
+					end
+				end
+			end
+		)
+	end)
+
 	describe("Le plan du monde", function()
 		local function rectangleMonde(numero)
 			local demi = { x = Disposition.TAILLE_PARCELLE.x / 2, y = 0, z = Disposition.TAILLE_PARCELLE.z / 2 }

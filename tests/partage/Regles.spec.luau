@@ -1,4 +1,4 @@
--- Règles du jeu : production, achats, renaissance, hors ligne.
+-- Règles du jeu : production, achats, étages, hors ligne.
 return function()
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local Disposition = require(ReplicatedStorage.Partage.Disposition)
@@ -7,10 +7,13 @@ return function()
 
 	local JOUEUR, AUTRE = 11, 22
 
-	local function tousLesAchats()
+	-- Tous les achats du rez-de-chaussée (et des étages jusqu'à `etages`).
+	local function tousLesAchats(etages)
 		local achats = {}
-		for _, achat in Reglages.ACHATS do
-			achats[achat.id] = true
+		for etage = 0, etages or 0 do
+			for _, achat in Reglages.catalogue(etage) do
+				achats[achat.id] = true
+			end
 		end
 		return achats
 	end
@@ -35,7 +38,12 @@ return function()
 		it("produit dès zéro argent", function()
 			local profil = Regles.profilNeuf()
 			expect(profil.argent).to.equal(0)
-			expect(Regles.revenuParSeconde(profil.achats, profil.renaissances) > 0).to.equal(true)
+			expect(Regles.revenuParSeconde(profil.achats) > 0).to.equal(true)
+			expect(profil.etages).to.equal(0)
+			expect(profil.combat.niveauMax).to.equal(0)
+			expect(profil.combat.pieces).to.equal(0)
+			expect(next(profil.combat.ameliorations)).never.to.be.ok()
+			expect(profil.renaissances).never.to.be.ok()
 		end)
 
 		it("est une table neuve à chaque appel", function()
@@ -46,19 +54,15 @@ return function()
 
 	describe("Valeur d'une pièce", function()
 		it("vaut la valeur de base sans améliorateur", function()
-			expect(Regles.valeurPiece("presse_engrenages", {}, 0)).to.equal(4)
+			expect(Regles.valeurPiece("presse_engrenages", {})).to.equal(4)
 		end)
 
 		it("est multipliée par chaque améliorateur", function()
-			expect(Regles.valeurPiece("presse_engrenages", { "polissage", "peinture" }, 0)).to.equal(4 * 1.25 * 1.5)
+			expect(Regles.valeurPiece("presse_engrenages", { "polissage", "peinture" })).to.equal(4 * 1.25 * 1.5)
 		end)
 
 		it("n'applique un améliorateur qu'une seule fois", function()
-			expect(Regles.valeurPiece("presse_engrenages", { "peinture", "peinture", "peinture" }, 0)).to.equal(6)
-		end)
-
-		it("applique le multiplicateur de renaissance (2 renaissances : x2)", function()
-			expect(Regles.valeurPiece("presse_engrenages", {}, 2)).to.equal(8)
+			expect(Regles.valeurPiece("presse_engrenages", { "peinture", "peinture", "peinture" })).to.equal(6)
 		end)
 
 		it("ne compte que les améliorateurs achetés, dans l'ordre du tapis", function()
@@ -70,14 +74,39 @@ return function()
 			expect(traverses[2]).to.equal("certification")
 		end)
 
-		it("donne une durée de trajet positive à chaque générateur", function()
-			for _, achat in Reglages.ACHATS do
+		it("donne une durée de trajet positive à chaque générateur, étages compris", function()
+			for _, achat in Reglages.CATALOGUE do
 				if achat.effet.genre == "generateur" then
 					expect(Regles.dureeTrajet(achat.id) > 0).to.equal(true)
 				end
 			end
 		end)
 
+		it("ne fait passer une pièce d'étage que sous les portes de son étage, et inversement", function()
+			local achats = tousLesAchats(1)
+			local haut = Regles.ameliorateursTraverses("atelier_drones", achats)
+			expect(#haut).to.equal(5)
+			for _, id in haut do
+				expect(Reglages.ETAGE_DE[id]).to.equal(1)
+			end
+			for _, id in Regles.ameliorateursTraverses("chaine_robots", achats) do
+				expect(Reglages.ETAGE_DE[id]).to.equal(0)
+			end
+		end)
+
+		it("vend une pièce d'étage à la bouche de la vente de son étage, après le bout de son tapis", function()
+			for _, achat in Reglages.ETAGES[1].achats do
+				if achat.effet.genre == "generateur" then
+					local duree = Regles.dureeTrajet(achat.id)
+					local arrive = Disposition.departTapis(achat.id) + Reglages.TAPIS.vitesse * duree
+					expect(math.abs(arrive - Disposition.distanceVente(1)) < 1e-9).to.equal(true)
+				end
+			end
+			local jusquAuBout = (Disposition.longueurTapis(1) - Disposition.departTapis("atelier_drones"))
+				/ Reglages.TAPIS.vitesse
+			expect(Regles.dureeTrajet("atelier_drones") > jusquAuBout).to.equal(true)
+			expect(Disposition.distanceVente(1) ~= Disposition.distanceVente()).to.equal(true)
+		end)
 		it("mène la pièce de son point de départ à la bouche de la vente, à la vitesse du tapis", function()
 			for _, achat in Reglages.ACHATS do
 				if achat.effet.genre == "generateur" then
@@ -110,19 +139,31 @@ return function()
 
 	describe("Revenu théorique par seconde", function()
 		it("additionne valeur / période de chaque générateur", function()
-			expect(Regles.revenuParSeconde({ presse_boulons = true, presse_engrenages = true }, 0)).to.equal(1 + 2)
+			expect(Regles.revenuParSeconde({ presse_boulons = true, presse_engrenages = true })).to.equal(1 + 2)
 		end)
 
-		it("compte améliorateurs et renaissances", function()
-			expect(Regles.revenuParSeconde({ presse_boulons = true, peinture = true }, 1)).to.equal(1 * 1.5 * 1.5)
+		it("compte les améliorateurs", function()
+			expect(Regles.revenuParSeconde({ presse_boulons = true, peinture = true })).to.equal(1 * 1.5)
+		end)
+
+		it("additionne le revenu de tous les étages", function()
+			local bas = tousLesAchats(0)
+			local haut = { atelier_drones = true, circuits_dores = true }
+			local tout = tousLesAchats(0)
+			for id in haut do
+				tout[id] = true
+			end
+			local attendu = Regles.revenuParSeconde(bas) + Regles.revenuParSeconde(haut)
+			expect(math.abs(Regles.revenuParSeconde(tout) - attendu) < 1e-6).to.equal(true)
+			expect(Regles.revenuParSeconde(haut)).to.equal(25000 * 1.25 / 2)
 		end)
 
 		it("ignore un achat inconnu et un décor", function()
-			expect(Regles.revenuParSeconde({ presse_boulons = true, portail = true, disparu = true }, 0)).to.equal(1)
+			expect(Regles.revenuParSeconde({ presse_boulons = true, portail = true, disparu = true })).to.equal(1)
 		end)
 
 		it("vaut 0 sans générateur", function()
-			expect(Regles.revenuParSeconde({ peinture = true }, 3)).to.equal(0)
+			expect(Regles.revenuParSeconde({ peinture = true })).to.equal(0)
 		end)
 	end)
 
@@ -131,96 +172,94 @@ return function()
 		local depart = Regles.achatsDeDepart()
 
 		it("est accepté avec le prix exact", function()
-			expect(Regles.refusAchat("presse_engrenages", prix, depart, JOUEUR, JOUEUR)).never.to.be.ok()
+			expect(Regles.refusAchat("presse_engrenages", prix, depart, 0, JOUEUR, JOUEUR)).never.to.be.ok()
 		end)
 
 		it("est refusé au joueur trop pauvre", function()
-			expect(Regles.refusAchat("presse_engrenages", prix - 0.01, depart, JOUEUR, JOUEUR)).to.equal("trop_pauvre")
+			expect(Regles.refusAchat("presse_engrenages", prix - 0.01, depart, 0, JOUEUR, JOUEUR)).to.equal(
+				"trop_pauvre"
+			)
 		end)
 
 		it("est refusé sur la parcelle d'un autre", function()
-			expect(Regles.refusAchat("presse_engrenages", 1e9, depart, JOUEUR, AUTRE)).to.equal("parcelle_etrangere")
+			expect(Regles.refusAchat("presse_engrenages", 1e9, depart, 0, JOUEUR, AUTRE)).to.equal("parcelle_etrangere")
 		end)
 
 		it("est refusé sur une parcelle libre", function()
-			expect(Regles.refusAchat("presse_engrenages", 1e9, depart, JOUEUR, 0)).to.equal("parcelle_etrangere")
-			expect(Regles.refusAchat("presse_engrenages", 1e9, depart, 0, 0)).to.equal("parcelle_etrangere")
+			expect(Regles.refusAchat("presse_engrenages", 1e9, depart, 0, JOUEUR, 0)).to.equal("parcelle_etrangere")
+			expect(Regles.refusAchat("presse_engrenages", 1e9, depart, 0, 0, 0)).to.equal("parcelle_etrangere")
 		end)
 
 		it("est refusé s'il est déjà fait", function()
 			local achats = { presse_boulons = true, presse_engrenages = true }
-			expect(Regles.refusAchat("presse_engrenages", 1e9, achats, JOUEUR, JOUEUR)).to.equal("deja_achete")
+			expect(Regles.refusAchat("presse_engrenages", 1e9, achats, 0, JOUEUR, JOUEUR)).to.equal("deja_achete")
 		end)
 
 		it("est refusé s'il manque un prérequis", function()
-			expect(Regles.refusAchat("atelier_cables", 1e9, depart, JOUEUR, JOUEUR)).to.equal("prerequis_manquant")
+			expect(Regles.refusAchat("atelier_cables", 1e9, depart, 0, JOUEUR, JOUEUR)).to.equal("prerequis_manquant")
 		end)
 
 		it("est refusé si l'identifiant est inconnu ou d'un mauvais type", function()
-			expect(Regles.refusAchat("inconnu", 1e9, depart, JOUEUR, JOUEUR)).to.equal("inconnu")
-			expect(Regles.refusAchat(12, 1e9, depart, JOUEUR, JOUEUR)).to.equal("inconnu")
-			expect(Regles.refusAchat(nil, 1e9, depart, JOUEUR, JOUEUR)).to.equal("inconnu")
+			expect(Regles.refusAchat("inconnu", 1e9, depart, 0, JOUEUR, JOUEUR)).to.equal("inconnu")
+			expect(Regles.refusAchat(12, 1e9, depart, 0, JOUEUR, JOUEUR)).to.equal("inconnu")
+			expect(Regles.refusAchat(nil, 1e9, depart, 0, JOUEUR, JOUEUR)).to.equal("inconnu")
 		end)
 
 		it("est refusé si l'argent n'est pas un nombre valable", function()
-			expect(Regles.refusAchat("presse_engrenages", 0 / 0, depart, JOUEUR, JOUEUR)).to.equal("trop_pauvre")
+			expect(Regles.refusAchat("presse_engrenages", 0 / 0, depart, 0, JOUEUR, JOUEUR)).to.equal("trop_pauvre")
 		end)
 	end)
 
 	describe("Bouton", function()
 		it("se montre quand les prérequis sont faits et l'achat pas encore", function()
 			local depart = Regles.achatsDeDepart()
-			expect(Regles.boutonVisible("presse_engrenages", depart)).to.equal(true)
-			expect(Regles.boutonVisible("atelier_cables", depart)).to.equal(false)
-			expect(Regles.boutonVisible("presse_boulons", {})).to.equal(false)
-			expect(Regles.boutonVisible("presse_engrenages", tousLesAchats())).to.equal(false)
+			expect(Regles.boutonVisible("presse_engrenages", depart, 0)).to.equal(true)
+			expect(Regles.boutonVisible("atelier_cables", depart, 0)).to.equal(false)
+			expect(Regles.boutonVisible("presse_boulons", {}, 0)).to.equal(false)
+			expect(Regles.boutonVisible("presse_engrenages", tousLesAchats(), 0)).to.equal(false)
 		end)
 	end)
 
-	describe("Renaissance", function()
-		local function profilComplet()
-			return {
-				version = 1,
-				argent = 500,
-				achats = tousLesAchats(),
-				renaissances = 1,
-				dernierDepart = 1234,
-				revenu = 99,
-			}
-		end
+	describe("Étages", function()
+		local PRIX = Reglages.ETAGES[1].prix
 
-		it("est impossible tant qu'il manque un achat", function()
-			expect(Regles.renaissancePossible(Regles.achatsDeDepart())).to.equal(false)
+		it("le bouton « Étage 1 » apparaît quand tout le rez-de-chaussée est acheté, pas avant", function()
+			expect(Regles.boutonVisible("etage_1", tousLesAchats(), 0)).to.equal(true)
 			for _, achat in Reglages.ACHATS do
 				local achats = tousLesAchats()
 				achats[achat.id] = nil
-				expect(Regles.renaissancePossible(achats)).to.equal(false)
+				expect(Regles.boutonVisible("etage_1", achats, 0)).to.equal(false)
 			end
-			expect(Regles.renaitre(Regles.profilNeuf())).never.to.be.ok()
+			expect(Regles.boutonVisible("etage_1", tousLesAchats(), 1)).to.equal(false) -- déjà acheté
 		end)
 
-		it("remet argent et achats à zéro, avec le générateur offert", function()
-			local neuf = Regles.renaitre(profilComplet())
-			expect(neuf.argent).to.equal(0)
-			expect(compter(neuf.achats)).to.equal(1)
-			expect(neuf.achats.presse_boulons).to.equal(true)
-			expect(neuf.renaissances).to.equal(2)
-			expect(neuf.revenu).to.equal(2) -- 1/s de départ, x2
-			expect(neuf.dernierDepart).to.equal(1234)
+		it("s'achète au prix de l'étage, une seule fois", function()
+			local complet = tousLesAchats()
+			expect(Regles.refusAchat("etage_1", PRIX, complet, 0, JOUEUR, JOUEUR)).never.to.be.ok()
+			expect(Regles.refusAchat("etage_1", PRIX - 1, complet, 0, JOUEUR, JOUEUR)).to.equal("trop_pauvre")
+			expect(Regles.refusAchat("etage_1", 1e12, complet, 1, JOUEUR, JOUEUR)).to.equal("deja_achete")
+			expect(Regles.refusAchat("etage_1", 1e12, complet, 0, JOUEUR, AUTRE)).to.equal("parcelle_etrangere")
+			expect(Regles.refusAchat("etage_1", 1e12, Regles.achatsDeDepart(), 0, JOUEUR, JOUEUR)).to.equal(
+				"prerequis_manquant"
+			)
+			expect(Regles.prix("etage_1")).to.equal(PRIX)
 		end)
 
-		it("ne modifie pas le profil reçu", function()
-			local avant = profilComplet()
-			Regles.renaitre(avant)
-			expect(avant.argent).to.equal(500)
-			expect(avant.renaissances).to.equal(1)
+		it("ses machines et portes n'apparaissent qu'une fois l'étage acheté, une à une", function()
+			local achats = tousLesAchats()
+			expect(Regles.boutonVisible("atelier_drones", achats, 0)).to.equal(false)
+			expect(Regles.refusAchat("atelier_drones", 1e12, achats, 0, JOUEUR, JOUEUR)).to.equal("prerequis_manquant")
+			expect(Regles.boutonVisible("atelier_drones", achats, 1)).to.equal(true)
+			expect(Regles.boutonVisible("circuits_dores", achats, 1)).to.equal(false)
+			achats.atelier_drones = true
+			expect(Regles.boutonVisible("circuits_dores", achats, 1)).to.equal(true)
+			expect(Regles.refusAchat("circuits_dores", 1e12, achats, 1, JOUEUR, JOUEUR)).never.to.be.ok()
 		end)
 
-		it("donne 1 + 0,5 x renaissances, sans limite", function()
-			expect(Regles.multiplicateur(0)).to.equal(1)
-			expect(Regles.multiplicateur(1)).to.equal(1.5)
-			expect(Regles.multiplicateur(2)).to.equal(2)
-			expect(Regles.multiplicateur(100)).to.equal(51)
+		it("est complet quand tous ses achats sont faits", function()
+			expect(Regles.etageComplet(0, tousLesAchats())).to.equal(true)
+			expect(Regles.etageComplet(1, tousLesAchats())).to.equal(false)
+			expect(Regles.etageComplet(1, tousLesAchats(1))).to.equal(true)
 		end)
 	end)
 
