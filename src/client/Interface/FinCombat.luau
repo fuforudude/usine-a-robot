@@ -19,7 +19,8 @@ type Case = { racine: Frame, valeur: TextLabel, echelle: UIScale }
 local FinCombat = {}
 
 local fenetre: Fenetre.Fenetre? = nil
-local mesure: MiseEnPageCombat.Fin = MiseEnPageCombat.fin(705, 280)
+local enVictoire = true -- la mise en page diffère : une défaite n'a pas de cases de gains
+local mesure: MiseEnPageCombat.Fin = MiseEnPageCombat.fin(705, 280, true)
 local message: TextLabel? = nil
 local info: TextLabel? = nil
 local rangeeGains: Frame? = nil
@@ -42,13 +43,16 @@ local function placer()
 	message.Position = UDim2.fromOffset(marge, y)
 	message.Size = UDim2.fromOffset(l, m.hauteurMessage)
 	y += m.hauteurMessage + ecart
-	rangeeGains.Position = UDim2.fromOffset(marge, y)
-	rangeeGains.Size = UDim2.fromOffset(l, m.hauteurGains)
-	local largeurCase = math.floor((l - 2 * MiseEnPageCombat.ECART) / 3)
-	for _, c in cases do
-		c.racine.Size = UDim2.fromOffset(largeurCase, m.hauteurGains)
+	rangeeGains.Visible = m.gains
+	if m.gains then
+		rangeeGains.Position = UDim2.fromOffset(marge, y)
+		rangeeGains.Size = UDim2.fromOffset(l, m.hauteurGains)
+		local largeurCase = math.floor((l - 2 * MiseEnPageCombat.ECART) / 3)
+		for _, c in cases do
+			c.racine.Size = UDim2.fromOffset(largeurCase, m.hauteurGains)
+		end
+		y += m.hauteurGains + ecart
 	end
-	y += m.hauteurGains + ecart
 	info.Position = UDim2.fromOffset(marge, y)
 	info.Size = UDim2.fromOffset(l, m.hauteurInfo)
 	y += m.hauteurInfo + ecart
@@ -123,7 +127,7 @@ function FinCombat.monter()
 		titre = Textes.finVictoire,
 		couleur = Style.COULEURS.accent,
 		taille = function(zoneL: number, zoneH: number): (number, number)
-			mesure = MiseEnPageCombat.fin(zoneL, zoneH)
+			mesure = MiseEnPageCombat.fin(zoneL, zoneH, enVictoire)
 			return mesure.panneau.l, mesure.panneau.h
 		end,
 		surTaille = placer,
@@ -135,7 +139,7 @@ function FinCombat.monter()
 	})
 	fenetre = f
 	local contenu = f.contenu
-	message = Style.texte(contenu, "Message", "", { gras = true, tailleMin = 11, tailleMax = 22 })
+	message = Style.texte(contenu, "Message", "", { gras = true, tailleMin = 11, tailleMax = 24 })
 	local gains = Instance.new("Frame")
 	gains.Name = "Gains"
 	gains.BackgroundTransparency = 1
@@ -210,6 +214,7 @@ function FinCombat.afficher(deroule: ReglesCombat.Deroule)
 		Fenetre.cacher(f)
 	end
 	local victoire = deroule.victoire
+	enVictoire = victoire -- avant Fenetre.ouvrir, qui calcule la mise en page
 	Fenetre.titrer(
 		f,
 		if victoire then Textes.finVictoire else Textes.finDefaite,

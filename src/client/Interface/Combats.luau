@@ -25,15 +25,13 @@ local connexions: { RBXScriptConnection } = {}
 local suivis: { [Instance]: { RBXScriptConnection } } = {} -- entrées d'arène : connexions du prompt
 local fil: thread? = nil
 
---- Un combat est-il à l'écran (lecture ou résultat) ? Pas de nouveau choix pendant ce temps.
-local function occupe(): boolean
-	return LectureCombat.enCours() or FinCombat.estOuvert()
-end
-
+--- L'invite de l'arène : pas de nouveau choix pendant la lecture d'un combat ; l'écran de fin, lui, se ferme et laisse la
+--- place au choix (le joueur rejoue sans cliquer sur Continuer).
 local function ouvrirChoix()
-	if occupe() or Ameliorations.estOuvert() then
+	if LectureCombat.enCours() or Ameliorations.estOuvert() then
 		return
 	end
+	FinCombat.cacher()
 	ChoixCombat.afficher()
 end
 

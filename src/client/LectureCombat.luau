@@ -2,7 +2,7 @@
 -- Lecture d'un combat dans l'arène du joueur. Le serveur a tout calculé (ReglesCombat.Deroule) et a posé le personnage sur
 -- la tribune ; ici, tout est visuel et purement local : on clone les robots de ReplicatedStorage.Robots (les ennemis :
 -- ReplicatedStorage.RobotsCorrompus, un boss deux fois plus grand) aux emplacements de l'arène de la parcelle
--- (Disposition.ARENES, ARENE), on joue chaque coup à sa date (le robot s'élance vers sa cible, un éclat, les dégâts et la
+-- (Disposition.ARENES, ARENE) sous une caméra de combat (CameraCombat : plongée sur le ring), on joue chaque coup à sa date (le robot s'élance vers sa cible, un éclat, les dégâts et la
 -- barre de vie), un robot détruit rétrécit et disparaît, puis on prévient l'interface quand le combat est fini à l'écran.
 -- Le calendrier, la validation et les courbes sont dans DeroulCombat (pur, testé). Si World n'a pas encore construit l'arène,
 -- les robots sont posés aux mêmes coordonnées, sans décor ; s'il manque un modèle corrompu, le robot du joueur, assombri.
@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
+local CameraCombat = require(ReplicatedStorage.Partage.CameraCombat)
 local DeroulCombat = require(ReplicatedStorage.Partage.DeroulCombat)
 local Disposition = require(ReplicatedStorage.Partage.Disposition)
 local Nombres = require(ReplicatedStorage.Partage.Nombres)
@@ -33,6 +34,8 @@ type Robot = {
 	mort: number?, -- os.clock() de la destruction
 }
 
+type CameraAvant = { type: Enum.CameraType, sujet: Instance?, champ: number }
+
 local AVERTI: { [string]: boolean } = {}
 local TEINTE_CORROMPU = Color3.fromRGB(34, 12, 18)
 
@@ -45,11 +48,74 @@ local depart = 0
 local boucle: RBXScriptConnection? = nil
 local suite: (() -> ())? = nil
 local fini = false
+-- Caméra de combat (Scriptable, en plongée sur le ring) : `cameraAvant` est ce qu'il faut rendre ; nil = caméra normale.
+local cameraAvant: CameraAvant? = nil
+local origineArene: Vector3? = nil
+local tailleVue: Vector2? = nil
+local connexionsCamera: { RBXScriptConnection } = {}
 
 local function avertir(message: string)
 	if not AVERTI[message] then
 		AVERTI[message] = true
 		warn(`[LectureCombat] {message}`)
+	end
+end
+
+--- Rend la caméra normale (suivre le personnage) : fin du combat, retour sur la parcelle, mort, départ.
+local function rendreCamera()
+	for _, connexion in connexionsCamera do
+		connexion:Disconnect()
+	end
+	table.clear(connexionsCamera)
+	local avant = cameraAvant
+	cameraAvant, origineArene, tailleVue = nil, nil, nil
+	local camera = Workspace.CurrentCamera
+	if not (avant and camera) then
+		return
+	end
+	local personnage = Players.LocalPlayer.Character
+	local humanoide = if personnage then personnage:FindFirstChildOfClass("Humanoid") else nil
+	camera.CameraType = avant.type
+	camera.CameraSubject = humanoide or avant.sujet
+	camera.FieldOfView = avant.champ
+end
+
+--- Cadre le ring selon le format de l'écran (recalculé quand la fenêtre change).
+local function cadrerCamera()
+	local camera = Workspace.CurrentCamera
+	local origine = origineArene
+	if not (camera and origine and cameraAvant) then
+		return
+	end
+	local vue = camera.ViewportSize
+	if tailleVue == vue or vue.X < 1 or vue.Y < 1 then
+		return
+	end
+	tailleVue = vue
+	local cadrage = CameraCombat.cadrer(vue.X / vue.Y)
+	local p, c = cadrage.position, cadrage.cible
+	camera.FieldOfView = cadrage.champ
+	camera.CFrame = CFrame.lookAt(origine + Vector3.new(p.x, p.y, p.z), origine + Vector3.new(c.x, c.y, c.z))
+end
+
+--- Prend la caméra : Scriptable, en plongée sur le ring depuis la tribune. Rendue si le personnage meurt ou est remplacé.
+local function prendreCamera(parcelle: number)
+	local camera = Workspace.CurrentCamera
+	local origine = Disposition.ARENES[parcelle]
+	if not (camera and origine) then
+		return
+	end
+	rendreCamera()
+	cameraAvant = { type = camera.CameraType, sujet = camera.CameraSubject, champ = camera.FieldOfView }
+	origineArene = Vector3.new(origine.x, origine.y, origine.z)
+	camera.CameraType = Enum.CameraType.Scriptable
+	cadrerCamera()
+	local joueur = Players.LocalPlayer
+	table.insert(connexionsCamera, joueur.CharacterRemoving:Connect(rendreCamera))
+	local personnage = joueur.Character
+	local humanoide = if personnage then personnage:FindFirstChildOfClass("Humanoid") else nil
+	if humanoide then
+		table.insert(connexionsCamera, humanoide.Died:Connect(rendreCamera))
 	end
 end
 
@@ -282,6 +348,7 @@ function LectureCombat.nettoyer()
 		robot.modele:Destroy()
 	end
 	table.clear(robots)
+	rendreCamera()
 	if dossier then
 		dossier:Destroy()
 		dossier = nil
@@ -303,6 +370,7 @@ function LectureCombat.jouer(deroule: ReglesCombat.Deroule, quandFini: () -> ())
 		for _, c in deroule.combattants do
 			creerRobot(c, parcelle)
 		end
+		prendreCamera(parcelle)
 	else
 		avertir("joueur sans parcelle : le combat se joue sans robots")
 	end
@@ -321,6 +389,11 @@ function LectureCombat.jouer(deroule: ReglesCombat.Deroule, quandFini: () -> ())
 			jouerCoup(coup, maintenant)
 		end
 		animer(maintenant)
+		cadrerCamera()
+		-- Le serveur ramène le joueur sur sa parcelle à cet instant : la caméra le suit de nouveau.
+		if cameraAvant and ecoule >= DeroulCombat.instantRetour(courante.deroule) then
+			rendreCamera()
+		end
 		if not fini and DeroulCombat.terminee(courante, ecoule) then
 			fini = true
 			local appel = suite

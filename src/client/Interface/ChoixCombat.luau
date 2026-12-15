@@ -241,14 +241,9 @@ function ChoixCombat.monter()
 		table.insert(
 			connexions,
 			carte.bouton.racine.Activated:Connect(function()
+				local rangPlace = equipe.actif -- la place que ce clic remplit
 				equipe = EquipeCombat.choisir(equipe, type)
 				rafraichir()
-				local rangPlace = 1
-				for i = 1, Reglages.COMBAT.equipe do
-					if equipe.types[i] == type then
-						rangPlace = i
-					end
-				end
 				if places[rangPlace] then
 					BoutonComposant.pulser(places[rangPlace])
 				end

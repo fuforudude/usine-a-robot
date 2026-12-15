@@ -58,7 +58,7 @@ return {
 	finDefaite = "Défaite",
 	finPremiere = "Première victoire du niveau %d !",
 	finRejouee = "Niveau %d déjà gagné : seulement des pièces.",
-	finDefaiteInfo = "Rien n'est perdu : améliore tes robots et réessaie.",
+	finDefaiteInfo = "Aucun gain cette fois, mais rien n'est perdu : améliore tes robots et réessaie.",
 	finArgent = "Argent",
 	finTrophees = "Trophées",
 	finPieces = "Pièces de combat",
