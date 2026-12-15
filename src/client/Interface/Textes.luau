@@ -10,11 +10,13 @@ return {
 	-- HUD
 	argent = "Argent",
 	revenu = "Revenu",
-	parSeconde = "%s /s",
+	parSeconde = "%s/s",
 	renaissances = "Renaissances",
 	renaissancesCourt = "Renaiss.", -- quand la légende entière ne tient pas à 10 px (petit écran)
-	renaissancesValeur = "%d  ·  ×%s",
-	gain = "+%s",
+	renaissancesValeur = "%d ×%s", -- court : 8 caractères au plus jusqu'à 99 renaissances (HUD du plus petit téléphone)
+
+	-- Robots du tapis regroupés en lot : badge au-dessus du robot affiché
+	lot = "×%d",
 
 	-- Renaissance : bouton
 	renaissanceTitre = "Renaissance",

@@ -18,7 +18,7 @@ local Textes = require(script.Parent.Textes)
 
 local HAUTEUR_DEFAUT, CHAMP_DEFAUT = 720, 70 -- sans caméra (démarrage) : écran moyen, champ de vision par défaut
 
-local RAYON_PLAQUE = 12 -- px : coins de la plaque d'une étiquette de bouton
+local RAYON_PLAQUE = 10 -- px : coins de la plaque d'une étiquette de bouton
 
 type EtiquetteBouton = {
 	bouton: BasePart,
@@ -27,7 +27,8 @@ type EtiquetteBouton = {
 	gui: BillboardGui,
 	prix: TextLabel,
 	manque: TextLabel,
-	niveau: number, -- 0, 1, 2 : hauteur de l'étiquette (voisins à des hauteurs différentes, voir MiseEnPage)
+	niveau: number, -- 0 ou 1 : hauteur de l'étiquette (voisins à des hauteurs différentes, voir MiseEnPage)
+	reduite: boolean, -- trop près d'une voisine de même hauteur : plus petite
 }
 
 type EtiquetteEnseigne = {
@@ -45,20 +46,21 @@ local enseignes: { [Instance]: EtiquetteEnseigne } = {}
 local connexions: { RBXScriptConnection } = {}
 local connexionsCamera: { RBXScriptConnection } = {}
 local niveaux: { [string]: number } = {} -- par identifiant d'achat, calculé au montage depuis Disposition
+local reduites: { [string]: boolean } = {}
 local desabonner: (() -> ())? = nil
 local actif = false
 
 --- Taille en pixels, distance d'affichage et hauteur des étiquettes, selon l'écran et la caméra (voir
 --- MiseEnPage.etiquette et MiseEnPage.pasEtiquette).
-local function appliquerTaille(gui: BillboardGui, niveau: number)
+local function appliquerTaille(gui: BillboardGui, niveau: number, reduite: boolean)
 	local camera = workspace.CurrentCamera
 	local hauteurEcran = if camera then camera.ViewportSize.Y else HAUTEUR_DEFAUT
 	local champ = if camera then camera.FieldOfView else CHAMP_DEFAUT
 	local mesure = MiseEnPage.etiquette(hauteurEcran, champ)
-	gui.Size = UDim2.fromOffset(mesure.largeur, mesure.hauteur)
+	local echelle = if reduite then MiseEnPage.ECHELLE_REDUITE else 1
+	gui.Size = UDim2.fromOffset(mesure.largeur * echelle, mesure.hauteur * echelle)
 	gui.MaxDistance = mesure.distanceMax
-	gui.StudsOffsetWorldSpace =
-		Vector3.new(0, MiseEnPage.HAUTEUR_BASE + niveau * MiseEnPage.pasEtiquette(hauteurEcran, champ), 0)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, MiseEnPage.hauteurEtiquette(niveau, hauteurEcran, champ), 0)
 end
 
 local function parcelleDuJoueur(): number?
@@ -100,11 +102,12 @@ local function ajouterBouton(instance: Instance)
 	-- Plaque bleu nuit à contour et bandeau de la couleur de famille du bouton (vert générateur, jaune améliorateur,
 	-- cyan décor), comme les boutons du monde.
 	local niveau = niveaux[idBrut :: string] or 0
+	local reduite = reduites[idBrut :: string] == true
 	local famille = Style.COULEURS_ACHAT[achat.effet.genre] or Style.COULEURS.info
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "Etiquette"
 	gui.Adornee = instance
-	appliquerTaille(gui, niveau)
+	appliquerTaille(gui, niveau, reduite)
 	gui.LightInfluence = 0
 	gui.ResetOnSpawn = false
 	local fond = Instance.new("Frame")
@@ -116,7 +119,7 @@ local function ajouterBouton(instance: Instance)
 	coins.CornerRadius = UDim.new(0, RAYON_PLAQUE)
 	coins.Parent = fond
 	Style.degrade(fond)
-	Style.contour(fond, 3, Style.assombrir(famille, 0.55))
+	Style.contour(fond, 2.5, Style.assombrir(famille, 0.55))
 	local bandeau = Instance.new("Frame")
 	bandeau.Name = "Bandeau"
 	bandeau.BackgroundColor3 = famille
@@ -152,7 +155,7 @@ local function ajouterBouton(instance: Instance)
 	colonne.Parent = contenu
 
 	-- Le cadre a une taille fixe en pixels : le texte suit son cadre, borné pour rester lisible.
-	local nom = Style.texte(contenu, "Nom", achat.nom, { titre = true, contour = 2, tailleMin = 10, tailleMax = 26 })
+	local nom = Style.texte(contenu, "Nom", achat.nom, { titre = true, contour = 2, tailleMin = 10, tailleMax = 22 })
 	nom.LayoutOrder = 1
 	nom.Size = UDim2.fromScale(1, 0.42)
 	local ligne = Instance.new("Frame")
@@ -170,7 +173,7 @@ local function ajouterBouton(instance: Instance)
 	local piece = Icones.piece(ligne, "Piece")
 	piece.LayoutOrder = 1
 	Icones.dimensionner(piece, 0.9)
-	local prix = Style.texte(ligne, "Prix", "", { titre = true, contour = 1.5, tailleMin = 10, tailleMax = 24 })
+	local prix = Style.texte(ligne, "Prix", "", { titre = true, contour = 1.5, tailleMin = 10, tailleMax = 20 })
 	prix.LayoutOrder = 2
 	prix.Size = UDim2.fromScale(0.78, 1)
 	ligne.Parent = contenu
@@ -178,7 +181,7 @@ local function ajouterBouton(instance: Instance)
 		contenu,
 		"Manque",
 		"",
-		{ gras = true, couleur = Style.COULEURS.texteDiscret, tailleMin = 10, tailleMax = 18 }
+		{ gras = true, couleur = Style.COULEURS.texteDiscret, tailleMin = 10, tailleMax = 15 }
 	)
 	manque.LayoutOrder = 3
 	manque.Size = UDim2.fromScale(1, 0.26)
@@ -195,6 +198,7 @@ local function ajouterBouton(instance: Instance)
 		prix = prix,
 		manque = manque,
 		niveau = niveau,
+		reduite = reduite,
 	}
 	boutons[instance] = etiquette
 	rafraichirBouton(etiquette)
@@ -316,7 +320,7 @@ end
 
 local function retaillerEtiquettes()
 	for _, etiquette in boutons do
-		appliquerTaille(etiquette.gui, etiquette.niveau)
+		appliquerTaille(etiquette.gui, etiquette.niveau, etiquette.reduite)
 	end
 end
 
@@ -351,6 +355,7 @@ function EtiquettesMonde.monter()
 		positions[id] = { x = place.position.x, z = place.position.z }
 	end
 	niveaux = MiseEnPage.niveauxEtiquettes(positions, MiseEnPage.SEUIL_VOISINS)
+	reduites = MiseEnPage.etiquettesReduites(positions, niveaux, MiseEnPage.SEUIL_VOISINS)
 	local tagBouton, tagParcelle = Disposition.TAGS.bouton, Disposition.TAGS.parcelle
 	table.insert(connexions, CollectionService:GetInstanceAddedSignal(tagBouton):Connect(ajouterBouton))
 	table.insert(connexions, CollectionService:GetInstanceRemovedSignal(tagBouton):Connect(retirerBouton))

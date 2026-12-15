@@ -193,8 +193,10 @@ return function(R, Disposition, Reglages)
 	end
 
 	local function generateur(id, poser)
-		poser("Socle", { 7.8, 0.6, 7.8 }, { 0, 0.3, 0 }, SOMBRE, { materiau = MATERIAU.DiamondPlate })
-		poser("Lisere", { 7.9, 0.2, 7.9 }, { 0, 0.5, 0 }, JAUNE, PEINTURE)
+		-- Deux dalles posées au sol, dessus à 0,4 (liseré jaune, un peu plus large) et 0,6 (tôle sombre) : jamais deux
+		-- dessus à la même hauteur (controler.luau : couchesDistinctes).
+		poser("Lisere", { 7.9, 0.4, 7.9 }, { 0, 0.2, 0 }, JAUNE, PEINTURE)
+		poser("Socle", { 7.5, 0.6, 7.5 }, { 0, 0.3, 0 }, SOMBRE, { materiau = MATERIAU.DiamondPlate })
 		blocArrondi(poser, "Corps", { 6.4, 4.8, 6 }, { 0, 3, 0.6 }, COULEUR_GENERATEUR[id], 0.7)
 		poser("Couvercle", { 6.6, 0.4, 6.2 }, { 0, 5.6, 0.6 }, SOMBRE)
 		-- Le bec va jusqu'à l'axe du tapis (z = -8), au-dessus de y = 4 ; on peut marcher au travers.
@@ -282,8 +284,8 @@ return function(R, Disposition, Reglages)
 	end
 
 	function portiques.emballage(poser)
-		poser("Carton", { 3.6, 1.1, 3.2 }, { 0, 8.4, 0 }, CARTON)
-		poser("Ruban", { 0.8, 1.15, 3.3 }, { 0, 8.4, 0 }, ROUGE, { traversable = true })
+		poser("Carton", { 3.6, 1, 3.2 }, { 0, 8.4, 0 }, CARTON)
+		poser("Ruban", { 0.8, 1.2, 3.4 }, { 0, 8.4, 0 }, ROUGE, { traversable = true })
 		for _, x in { -4, 4 } do
 			poser("Rouleau", { 1.1, 1.1, 2.4 }, { x, 8.4, 0 }, CARTON, { axe = "Z" })
 		end
@@ -338,7 +340,7 @@ return function(R, Disposition, Reglages)
 		pan("Haut", longueur - 1, 1.5, 1.4, 0, 10.25, BLANC)
 		pan("Bandeau", longueur, 1, 2, 0, 11.5, accent)
 		for i = 0, 3 do
-			pan("Pilier", 2, 11, 2, (longueur - 2) * (i / 3 - 0.5), 5.5, SOMBRE)
+			pan("Pilier", 2, 11.1, 2, (longueur - 2) * (i / 3 - 0.5), 5.55, SOMBRE) -- finit dans le bandeau
 		end
 	end
 	decors.mur_gauche, decors.mur_droit, decors.mur_fond = mur, mur, mur
@@ -441,69 +443,228 @@ return function(R, Disposition, Reglages)
 		poser("Or", { 4.4, 4.4, 1 }, { 0, 5.8, -1 }, OR, { axe = "Z", reflet = 0.2 })
 	end
 
-	-- Trois tronçons jointifs sans se recouvrir : les impairs vont jusqu'au bout des angles, les pairs s'y arrêtent.
+	-- Tapis roulant, de bas en haut : pieds, châssis (Troncon, couleur de la parcelle) traversé de rouleaux dont les bouts
+	-- dépassent sur les côtés, bande de caoutchouc (dessus à TAPIS.dessus), rebords d'acier, flèches qui défilent.
+	-- Châssis jointifs sans se recouvrir : les impairs vont jusqu'au bout des angles, les pairs s'y arrêtent.
+	-- Les bandes portent le joueur : leur Velocity (vitesse de surface d'une pièce ancrée, enregistrée dans le .rbxm ;
+	-- AssemblyLinearVelocity ne l'est pas) l'emporte à Reglages.TAPIS.vitesse. Une bande par tronçon entre les angles, et
+	-- une carrée à chaque angle qui pousse en diagonale (entrée + sortie) : le joueur tourne en se recentrant. Rebords,
+	-- rouleaux et pieds sont traversables : rien ne bloque le joueur ; il monte sur le tapis par le châssis.
+	-- Image du décalque « Conveyor Arrow » 4934594785 (Creator Store, LePerplex) : chevrons sur fond transparent qui
+	-- pointent vers Attachment1 (le long du Beam).
+	local FLECHES = "rbxassetid://4934594776"
 	local function tapis(parent, repere, accent)
-		local points, largeur = Disposition.TAPIS.points, Disposition.TAPIS.largeur
-		for i = 1, #points - 1 do
+		local points, largeur, dessus = Disposition.TAPIS.points, Disposition.TAPIS.largeur, Disposition.TAPIS.dessus
+		local vitesse = Reglages.TAPIS.vitesse
+		local BANDE, REBORD, PIED, ROULEAU = 0.2, 0.25, 0.5, 0.42 -- épaisseurs, largeur des rebords, diamètre des rouleaux
+		local chassis, utile = dessus - BANDE, largeur - 2 * REBORD -- dessus du châssis, largeur de la bande
+		local TRAVERSABLE, CAOUTCHOUC = { traversable = true }, { materiau = MATERIAU.Rubber }
+		local n = #points
+
+		-- Sens du tronçon i dans le repère de la parcelle (x, z unitaires) et sa longueur.
+		local function sens(i)
 			local a, b = points[i], points[i + 1]
-			local dx, dz = math.abs(b.x - a.x), math.abs(b.z - a.z)
-			local longueur = math.max(dx, dz) + if i % 2 == 1 then largeur else -largeur
-			local centre = { (a.x + b.x) / 2, a.y / 2, (a.z + b.z) / 2 }
-			local function taille(l, h)
-				return if dx > dz then { longueur, h, l } else { l, h, longueur }
+			local l = math.sqrt((b.x - a.x) ^ 2 + (b.z - a.z) ^ 2)
+			return (b.x - a.x) / l, (b.z - a.z) / l, l
+		end
+
+		for i = 1, n - 1 do
+			local a, b = points[i], points[i + 1]
+			local fx, fz, l = sens(i)
+			-- Repère du tronçon : origine au sol sous le milieu de l'axe, avant (-Z) dans le sens de marche, droite (+X) en
+			-- (-fz, fx). Abscisse s le long de la marche : -l/2 en a, l/2 en b.
+			local cadre = repere
+				* R.CFrame.new((a.x + b.x) / 2, 0, (a.z + b.z) / 2)
+				* R.CFrame.Angles(0, math.atan2(-fx, -fz), 0)
+			local function poser(p, nom, taille, s, x, y, couleur, options)
+				return piece(p, cadre, nom, { taille[1], taille[2], taille[3] }, { x, y, -s }, couleur, options)
 			end
-			local troncon = piece(parent, repere, `Troncon{i}`, taille(largeur, a.y), centre, accent)
-			centre[2] = a.y
-			-- La bande dépasse de 0,025 : juste assez pour se voir entre les rails.
-			local bande = { traversable = true, materiau = MATERIAU.Rubber }
-			piece(troncon, repere, "Bande", taille(largeur - 1, 0.05), centre, SOMBRE, bande)
+			local h = l / 2
+			local bout = if i % 2 == 1 then largeur / 2 else -largeur / 2
+			local debut, fin = -h - bout, h + bout -- abscisses des bouts du châssis
+			local milieu = (chassis + PIED) / 2
+			local troncon = poser(parent, `Troncon{i}`, { largeur, chassis - PIED, fin - debut }, 0, 0, milieu, accent)
+
+			-- Bande entre les angles, jusqu'au bout du châssis aux extrémités du tapis, poussée dans le sens du tronçon.
+			local s0 = if i == 1 then debut + REBORD else -h + utile / 2
+			local s1 = if i == n - 1 then fin else h - utile / 2
+			local bande = poser(
+				troncon,
+				"Bande",
+				{ utile, BANDE, s1 - s0 },
+				(s0 + s1) / 2,
+				0,
+				dessus - BANDE / 2,
+				SOMBRE,
+				CAOUTCHOUC
+			)
+			bande.Velocity = bande.CFrame.LookVector * vitesse
+
+			-- Flèches : Beam à plat sur la bande, texture qui défile de Attachment0 (amont) vers Attachment1 à la vitesse du
+			-- tapis (TextureSpeed : répétitions par seconde). Bouts : X dans le sens de marche, Y en travers de la bande
+			-- (le ruban s'étale selon Y : Y vers le haut le mettrait debout).
+			-- Bouts en os imbriqués Bande > Amont > Aval > Fleches, et pas en attachements frères : Rojo 7.4 (rojo serve)
+			-- ajoute séparément chaque sous-arbre nouveau d'une pièce existante, dans un ordre quelconque, et laisse à nil
+			-- une référence vers un frère pas encore créé. Imbriqués, le Beam est toujours créé avec ou après ses bouts.
+			local function extremite(nom, s, parent)
+				local noeud = R.Instance.new("Bone")
+				noeud.Name = nom
+				local cadreBout = R.CFrame.new(0, BANDE / 2 + 0.03, (s0 + s1) / 2 - s)
+					* R.CFrame.Angles(0, math.pi / 2, 0)
+					* R.CFrame.Angles(math.pi / 2, 0, 0)
+				-- CFrame d'un os : relatif à l'os parent s'il y en a un, sinon à la pièce.
+				noeud.CFrame = if parent:IsA("Bone") then parent.CFrame:Inverse() * cadreBout else cadreBout
+				noeud.Parent = parent
+				return noeud
+			end
+			local amont = extremite("Amont", s0 + 0.5, bande)
+			local aval = extremite("Aval", s1 - 0.5, amont)
+			local fleches = R.Instance.new("Beam")
+			fleches.Name = "Fleches"
+			fleches.Attachment0 = amont
+			fleches.Attachment1 = aval
+			fleches.Texture = FLECHES
+			fleches.TextureMode = R.Enum.TextureMode.Wrap
+			fleches.TextureLength = 2.5
+			fleches.TextureSpeed = vitesse / fleches.TextureLength
+			fleches.Width0, fleches.Width1 = 2, 2
+			fleches.FaceCamera = false
+			fleches.Segments = 1
+			fleches.Color = R.ColorSequence.new(JAUNE)
+			fleches.Transparency = R.NumberSequence.new(0.2)
+			fleches.LightInfluence = 1
+			fleches.Parent = aval
+
+			-- Angle couvert par ce châssis (tronçons impairs) au début ou à la fin : bande carrée qui pousse en diagonale.
+			-- interieur[s] : côté (-1 gauche, 1 droite) par où arrive ou repart la bande à ce bout, 0 sans angle.
+			local interieur = { debut = 0, fin = 0 }
+			for _, cote in { "debut", "fin" } do
+				local voisin = if cote == "debut" then i - 1 else i + 1
+				if voisin < 1 or voisin > n - 1 then
+					continue
+				end
+				local vx, vz = sens(voisin)
+				local ox, oz = if cote == "debut" then -vx else vx, if cote == "debut" then -vz else vz -- vers le voisin
+				interieur[cote] = if ox * -fz + oz * fx > 0 then 1 else -1
+				if bout > 0 then
+					local p = points[if cote == "debut" then i else i + 1]
+					local angle = piece(
+						troncon,
+						repere,
+						"Angle",
+						{ utile, BANDE, utile },
+						{ p.x, dessus - BANDE / 2, p.z },
+						SOMBRE,
+						CAOUTCHOUC
+					)
+					-- en diagonale : sens d'entrée + sens de sortie
+					angle.Velocity = repere:VectorToWorldSpace(R.Vector3.new(fx + vx, 0, fz + vz).Unit * vitesse)
+				end
+			end
+
+			-- Rebords d'acier de chaque côté, arrêtés côté intérieur d'un angle couvert (la bande y passe) ; un rebord ferme
+			-- l'extérieur de cet angle et le début du tapis. La fin reste ouverte : les pièces entrent dans la vente.
+			local hautRebord = dessus + 0.25
+			local function rebord(taille, s, x)
+				poser(
+					troncon,
+					"Rebord",
+					{ taille[1], hautRebord - chassis, taille[2] },
+					s,
+					x,
+					(hautRebord + chassis) / 2,
+					ACIER,
+					{
+						traversable = true,
+						reflet = 0.1,
+					}
+				)
+			end
+			for _, cote in { -1, 1 } do
+				local r0, r1 = debut, fin
+				if bout > 0 and interieur.debut == cote then
+					r0 = -h + largeur / 2
+				end
+				if bout > 0 and interieur.fin == cote then
+					r1 = h - largeur / 2
+				end
+				rebord({ REBORD, r1 - r0 }, (r0 + r1) / 2, cote * (largeur - REBORD) / 2)
+			end
+			if i == 1 or (bout > 0 and interieur.debut ~= 0) then
+				rebord({ largeur, REBORD }, debut + REBORD / 2, 0)
+			end
+			if bout > 0 and interieur.fin ~= 0 then
+				rebord({ largeur, REBORD }, fin - REBORD / 2, 0)
+			end
+
+			-- Rouleaux tous les 4 studs (leurs bouts dépassent du châssis) et pieds tous les 8.
+			for s = debut + 1, fin - 0.5, 4 do
+				poser(troncon, "Rouleau", { largeur + 0.16, ROULEAU, ROULEAU }, s, 0, milieu, SOMBRE, {
+					axe = "X",
+					traversable = true,
+				})
+			end
+			for s = debut + 1.5, fin - 1, 8 do
+				poser(troncon, "Pied", { largeur - 0.6, PIED, 0.7 }, s, 0, PIED / 2, SOMBRE, TRAVERSABLE)
+			end
 		end
 	end
 
 	-- Décor permanent d'une parcelle (dossier Decor, toujours visible, hors de tout emplacement du plan : controler.luau) :
 	-- sol peint, lampadaires, cadre de l'enseigne, bac à fleurs, palettes, établi. Les objets générés sont dans Decor.luau.
 	local function decorParcelle(poser, accent)
-		-- Sol peint : carrelage pastel dans le U du tapis, allée jaune du portail jusqu'à l'usine.
+		-- Couches du sol, du bas vers le haut, posées sur la dalle (dessus à y = 0). Chaque couche est une plaque pleine du
+		-- sol à son dessus, et son dessus est à PAS au moins de celui de la couche d'en dessous : pas de dessus coplanaires
+		-- (controler.luau : couchesDistinctes). Au-dessus de COUCHES.centre (0,3), plus rien de plat : les bâtiments.
+		local PAS = 0.06
+		local COUCHES = { joint = 1, carrelage = 2, marquage = 3, travail = 4, arrivee = 5, centre = 6 }
+		local function couche(nom, rang, taille, centre, couleur, options)
+			local haut = COUCHES[rang] * PAS
+			local o = table.clone(options or PEINTURE)
+			o.traversable = true
+			return poser(nom, { taille[1], haut, taille[2] }, { centre[1], haut / 2, centre[2] }, couleur, o)
+		end
+
+		-- Joints de la dalle tous les 8 studs (le béton se lit en panneaux), sous le carrelage.
+		local t = Disposition.TAILLE_PARCELLE
+		local joint = rgb(150, 156, 166)
+		for x = -t.x / 2 + 8, t.x / 2 - 8, 8 do
+			couche("Joint", "joint", { 0.15, t.z }, { x, 0 }, joint)
+		end
+		for z = -t.z / 2 + 8, t.z / 2 - 8, 8 do
+			couche("Joint", "joint", { t.x, 0.15 }, { 0, z }, joint)
+		end
+		-- Carrelage pastel dans le U du tapis, allée jaune du portail jusqu'à l'usine, bande de zone de travail.
 		local pastel = R.Color3.new(
 			accent.R + (1 - accent.R) * 0.65,
 			accent.G + (1 - accent.G) * 0.65,
 			accent.B + (1 - accent.B) * 0.65
 		)
-		local carreaux = { materiau = MATERIAU.CeramicTiles, traversable = true }
-		poser("Carrelage", { 35, 0.04, 63 }, { 0, 0.02, 10 }, pastel, carreaux)
+		couche("Carrelage", "carrelage", { 35, 63 }, { 0, 10 }, pastel, { materiau = MATERIAU.CeramicTiles })
 		for _, x in { -6.5, 6.5 } do
-			poser("Allee", { 0.8, 0.04, 26 }, { x, 0.02, -38 }, JAUNE, PEINTURE)
+			couche("Allee", "marquage", { 0.8, 26 }, { x, -38 }, JAUNE)
 		end
-		-- Joints de la dalle tous les 8 studs (le béton se lit en panneaux), rond d'arrivée et bande de zone de travail.
-		local t = Disposition.TAILLE_PARCELLE
-		local joint = rgb(150, 156, 166)
-		for x = -t.x / 2 + 8, t.x / 2 - 8, 8 do
-			poser("Joint", { 0.15, 0.02, t.z }, { x, 0.01, 0 }, joint, PEINTURE)
-		end
-		for z = -t.z / 2 + 8, t.z / 2 - 8, 8 do
-			poser("Joint", { t.x, 0.02, 0.15 }, { 0, 0.01, z }, joint, PEINTURE)
-		end
+		couche("ZoneTravail", "travail", { 36, 1.2 }, { 0, -28 }, JAUNE)
+		-- Rond d'arrivée du joueur.
 		local a = Disposition.APPARITION.position
-		local plat = { axe = "Y", materiau = MATERIAU.SmoothPlastic, traversable = true }
-		poser("Arrivee", { 9, 0.05, 9 }, { a.x, 0.025, a.z }, accent, plat)
-		poser("Arrivee", { 7, 0.06, 7 }, { a.x, 0.03, a.z }, pastel, plat)
-		poser("ZoneTravail", { 36, 0.05, 1.2 }, { 0, 0.025, -28 }, JAUNE, PEINTURE)
+		local plat = { axe = "Y", materiau = MATERIAU.SmoothPlastic }
+		couche("Arrivee", "arrivee", { 9, 9 }, { a.x, a.z }, accent, plat)
+		couche("Arrivee", "centre", { 7, 7 }, { a.x, a.z }, pastel, plat)
 
 		-- Emplacement de chaque machine et bâtiment à venir (hors murs et portail) : une plaque de tôle au sol. Une parcelle
 		-- qui démarre se lit comme une usine à construire, et la plaque disparaît sous le socle quand le bâtiment arrive.
 		for _, achat in Reglages.ACHATS do
 			local place, genre = Disposition.BATIMENTS[achat.id], achat.effet.genre
 			if genre ~= "ameliorateur" and math.min(place.taille.x, place.taille.z) > 2 then
-				local t = place.taille
-				poser(
+				local taille = { place.taille.x - 0.4, place.taille.z - 0.4 }
+				local centre = { place.position.x, place.position.z }
+				couche(
 					"Emplacement",
-					{ t.x - 0.4, 0.06, t.z - 0.4 },
-					{ place.position.x, 0.04, place.position.z },
+					"marquage",
+					taille,
+					centre,
 					rgb(96, 104, 118),
-					{
-						materiau = MATERIAU.DiamondPlate,
-						traversable = true,
-					}
+					{ materiau = MATERIAU.DiamondPlate }
 				)
 			end
 		end
@@ -533,8 +694,8 @@ return function(R, Disposition, Reglages)
 		for _, sens in { -1, 1 } do
 			poser(
 				"Poteau",
-				{ 1.2, 9, 1.2 },
-				{ e.position.x + sens * (e.taille.x / 2 + 0.6), 4.5, e.position.z },
+				{ 1.2, e.taille.y + 0.5, 1.2 }, -- finit dans le fronton
+				{ e.position.x + sens * (e.taille.x / 2 + 0.6), (e.taille.y + 0.5) / 2, e.position.z },
 				SOMBRE
 			)
 		end

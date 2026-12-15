@@ -34,7 +34,7 @@ Reglages.TAPIS = {
 }
 
 Reglages.ETAT = {
-	delaiEnvoi = 0.25, -- s au moins entre deux EtatJoueur dus aux ventes ; un achat ou une renaissance part tout de suite
+	delaiEnvoi = 0.1, -- s au moins entre deux EtatJoueur dus aux ventes (au plus 10 par s et par joueur, ventes groupées) ; un achat ou une renaissance part tout de suite
 }
 
 Reglages.DONNEES = {

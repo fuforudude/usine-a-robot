@@ -31,6 +31,46 @@ return function()
 		{ 1365, 768 },
 		{ 1920, 1080 },
 	}
+	-- Taille du HUD avant la v2 (0,6 x 0,13 de la zone, 560 x 100 au plus ; petit écran : 0,42, minimum 240 x 54).
+	local function hudAvant(largeur: number, hauteur: number): (number, number)
+		if hauteur < MiseEnPage.PETIT_ECRAN then
+			return math.clamp(0.42 * largeur, 240, 560), math.clamp(0.13 * hauteur, 54, 100)
+		end
+		return math.clamp(0.6 * largeur, 280, 560), math.clamp(0.13 * hauteur, 64, 100)
+	end
+
+	describe("taille du HUD", function()
+		it(
+			"fait les deux tiers de l'ancienne sur ordinateur et tablette (373 x 67 au plus, 560 x 100 avant)",
+			function()
+				for _, ecran in { { 1179, 819 }, { 1365, 768 }, { 1920, 1080 } } do
+					local avantL, avantH = hudAvant(ecran[1], ecran[2])
+					local l, h = MiseEnPage.hudPixels(ecran[1], ecran[2])
+					expect(math.abs(l / avantL - 2 / 3) < 0.01).to.equal(true)
+					expect(math.abs(h / avantH - 2 / 3) < 0.01).to.equal(true)
+				end
+			end
+		)
+
+		it("est plus petit partout, d'au moins un cinquième en largeur et en hauteur", function()
+			for _, ecran in ECRANS_HUD do
+				local avantL, avantH = hudAvant(ecran[1], ecran[2])
+				local l, h = MiseEnPage.hudPixels(ecran[1], ecran[2])
+				expect(l <= 0.8 * avantL + 1e-6).to.equal(true)
+				expect(h <= 0.8 * avantH + 1e-6).to.equal(true)
+			end
+		end)
+
+		it(
+			"reste de 236 x 41 px sur le Galaxy A06 (zone 705 x 280) : le plus petit où les légendes tiennent à 10 px",
+			function()
+				local l, h = MiseEnPage.hudPixels(705, 280)
+				expect(l).to.equal(236) -- avant : 296 x 54, soit 80 % et 76 %
+				expect(h).to.equal(41)
+			end
+		)
+	end)
+
 	-- Zones très basses, pour la fenêtre de confirmation seule (le HUD y est au minimum de sa largeur) : 473x240 (fenêtre
 	-- 473x298 moins 58 px d'inset) et iPhone SE 1re génération (568x262).
 	local ECRANS_FENETRE = { table.unpack(ECRANS_HUD) }
@@ -56,6 +96,76 @@ return function()
 					)
 				end
 			end
+		end)
+	end)
+
+	describe("valeurs du HUD", function()
+		local Nombres = require(ReplicatedStorage.Partage.Nombres)
+		-- Formats de src/client/Interface/Textes.luau et de Hud.luau, recopiés (une spec de tests/ ne requiert pas src/client).
+		local function argent(valeur: number)
+			return Nombres.abreger(valeur, nil, true)
+		end
+		local function revenu(valeur: number)
+			return string.format("%s/s", Nombres.abreger(valeur, 1, true))
+		end
+		local function renaissances(nombre: number)
+			return string.format("%d ×%s", nombre, Nombres.abreger(1 + 0.5 * nombre, 1))
+		end
+
+		-- La valeur la plus longue de chaque colonne, parmi celles que le jeu peut afficher : l'argent jusqu'aux Tn, le
+		-- revenu jusqu'à 999 M/s (le jeu en est à quelques dizaines de milliers par seconde), 99 renaissances.
+		local function pires(): { [string]: string }
+			local pire = { argent = "", revenu = "", renaissances = "" }
+			local function garder(cle: string, texte: string)
+				if utf8.len(texte) > utf8.len(pire[cle]) then
+					pire[cle] = texte
+				end
+			end
+			for exposant = 0, 17 do
+				for _, mantisse in { 1, 9.99, 99.9, 999 } do
+					garder("argent", argent(mantisse * 10 ^ exposant))
+				end
+			end
+			for exposant = 0, 8 do
+				for _, mantisse in { 1, 9.99, 99.9, 999.9 } do
+					if mantisse * 10 ^ exposant < 1e9 then
+						garder("revenu", revenu(mantisse * 10 ^ exposant))
+					end
+				end
+			end
+			for nombre = 0, 99 do
+				garder("renaissances", renaissances(nombre))
+			end
+			return pire
+		end
+
+		it(
+			"tiennent à 10 px au moins dans leur colonne, sur tous les écrans, même la valeur la plus longue",
+			function()
+				local pire = pires()
+				expect(MiseEnPage.VALEUR_MIN).to.equal(10)
+				for _, ecran in ECRANS_HUD do
+					for _, nom in COLONNES do
+						local c = MiseEnPage.hudColonne(ecran[1], ecran[2], nom)
+						local taille = MiseEnPage.tailleTexte(pire[nom], c.textes, c.valeur, MiseEnPage.VALEUR_MAX)
+						expect(taille >= MiseEnPage.VALEUR_MIN).to.equal(true)
+					end
+				end
+			end
+		)
+
+		it("sur le Galaxy A06 (705x338), les pires valeurs sont courtes (6, 7 et 8 caractères au plus)", function()
+			local pire = pires()
+			expect(utf8.len(pire.argent) <= 6).to.equal(true)
+			expect(utf8.len(pire.revenu) <= 7).to.equal(true)
+			expect(utf8.len(pire.renaissances) <= 8).to.equal(true)
+			-- Le garde-fou voit bien l'ancien format : « 12 · ×6,5 » et « 9,99 Md » ne tenaient pas à 10 px.
+			local c = MiseEnPage.hudColonne(705, 338, "renaissances")
+			expect(MiseEnPage.tailleTexte("99 · ×50,5", c.textes, c.valeur, MiseEnPage.VALEUR_MAX) < 10).to.equal(
+				true
+			)
+			c = MiseEnPage.hudColonne(705, 338, "argent")
+			expect(MiseEnPage.tailleTexte("9,99 Md", c.textes, c.valeur, MiseEnPage.VALEUR_MAX) < 10).to.equal(true)
 		end)
 	end)
 
@@ -267,15 +377,6 @@ return function()
 		end)
 	end)
 
-	describe("annonce des gains cumulés", function()
-		it("annonce tout de suite la première fois, puis au plus une fois par délai", function()
-			expect(MiseEnPage.attenteAnnonce(nil, 5, 1)).to.equal(0)
-			expect(MiseEnPage.attenteAnnonce(10, 11.5, 1)).to.equal(0)
-			expect(MiseEnPage.attenteAnnonce(10, 10, 1)).to.equal(1)
-			expect(math.abs(MiseEnPage.attenteAnnonce(10, 10.25, 1) - 0.75) < 1e-9).to.equal(true)
-		end)
-	end)
-
 	describe("tactile", function()
 		it("suit la dernière vraie entrée : toucher oui, souris, clavier et manette non", function()
 			for _, avant in { true, false } do
@@ -301,10 +402,20 @@ return function()
 		it("a une taille en pixels bornée, quel que soit l'écran", function()
 			for _, hauteur in HAUTEURS do
 				local e = MiseEnPage.etiquette(hauteur, 70)
-				expect(e.largeur >= 150 and e.largeur <= 220).to.equal(true)
+				expect(e.largeur >= 120 and e.largeur <= 188).to.equal(true)
 				expect(e.hauteur).to.equal(e.largeur / 2)
 			end
 		end)
+
+		it(
+			"est plus petite qu'avant la v2 (150 à 220 px de large, 0,32 de la hauteur d'écran) : 85 % au plus",
+			function()
+				for _, hauteur in HAUTEURS do
+					local avant = math.clamp(hauteur * 0.32, 150, 220)
+					expect(MiseEnPage.etiquette(hauteur, 70).largeur <= 0.86 * avant).to.equal(true)
+				end
+			end
+		)
 
 		it("borne la distance où l'étiquette disparaît, au moins 45 studs", function()
 			expect(MiseEnPage.DISTANCE_MIN).to.equal(45)
@@ -393,29 +504,56 @@ return function()
 			return math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2)
 		end
 
-		it(
-			"donne des niveaux différents à deux boutons plus proches que le seuil, y compris la rangée à 8 studs",
-			function()
-				local p = positions()
-				local niveaux = MiseEnPage.niveauxEtiquettes(p, MiseEnPage.SEUIL_VOISINS)
-				local paires, huit = 0, 0
-				for a, pa in p do
-					for b, pb in p do
-						if a < b and distance(pa, pb) < MiseEnPage.SEUIL_VOISINS then
-							paires += 1
-							expect(niveaux[a] ~= niveaux[b]).to.equal(true)
-							if math.abs(distance(pa, pb) - MiseEnPage.ECART_BOUTONS) < 1e-6 then
-								huit += 1
-							end
+		it("n'a que deux hauteurs, 0 et 1", function()
+			for _, niveau in MiseEnPage.niveauxEtiquettes(positions(), MiseEnPage.SEUIL_VOISINS) do
+				expect(niveau == 0 or niveau == 1).to.equal(true)
+			end
+		end)
+
+		it("donne des hauteurs différentes à la rangée à 8 studs et à presque tous les voisins", function()
+			local p = positions()
+			local niveaux = MiseEnPage.niveauxEtiquettes(p, MiseEnPage.SEUIL_VOISINS)
+			local paires, huit, memes = 0, 0, 0
+			for a, pa in p do
+				for b, pb in p do
+					if a < b and distance(pa, pb) < MiseEnPage.SEUIL_VOISINS then
+						paires += 1
+						if niveaux[a] == niveaux[b] then
+							memes += 1
+						end
+						if math.abs(distance(pa, pb) - MiseEnPage.ECART_BOUTONS) < 1e-6 then
+							huit += 1
 						end
 					end
 				end
-				expect(paires > 0 and huit > 0).to.equal(true) -- le test exerce de vraies paires
-				-- Disposition : seconde branche, z = -22 + 8 * rang, x = 12.
-				expect(niveaux.vernis ~= niveaux.calibrage).to.equal(true)
-				expect(niveaux.calibrage ~= niveaux.programmation).to.equal(true)
 			end
-		)
+			expect(paires > 0 and huit > 0).to.equal(true) -- le test exerce de vraies paires
+			expect(memes * 5 <= paires).to.equal(true) -- au plus une paire proche sur cinq reste à la même hauteur
+			-- Disposition : seconde branche, z = -22 + 8 * rang, x = 12.
+			expect(niveaux.vernis ~= niveaux.calibrage).to.equal(true)
+			expect(niveaux.calibrage ~= niveaux.programmation).to.equal(true)
+		end)
+
+		it("réduit toute étiquette trop proche d'une voisine de même hauteur, et elle seule", function()
+			local p = positions()
+			local niveaux = MiseEnPage.niveauxEtiquettes(p, MiseEnPage.SEUIL_VOISINS)
+			local reduites = MiseEnPage.etiquettesReduites(p, niveaux, MiseEnPage.SEUIL_VOISINS)
+			local nombre = 0
+			for a, pa in p do
+				local voisine = false
+				for b, pb in p do
+					if a ~= b and niveaux[a] == niveaux[b] and distance(pa, pb) < MiseEnPage.SEUIL_VOISINS then
+						voisine = true
+					end
+				end
+				expect(reduites[a] == true).to.equal(voisine)
+				if voisine then
+					nombre += 1
+				end
+			end
+			expect(nombre > 0 and nombre <= 8).to.equal(true) -- il en reste, mais peu (6 aujourd'hui)
+			expect(MiseEnPage.ECHELLE_REDUITE < 1 and MiseEnPage.ECHELLE_REDUITE >= 0.5).to.equal(true)
+		end)
 
 		it("est le même à chaque appel, quel que soit l'ordre d'itération", function()
 			local a = MiseEnPage.niveauxEtiquettes(positions(), MiseEnPage.SEUIL_VOISINS)
@@ -437,35 +575,102 @@ return function()
 			end
 		end)
 
-		it("garde peu de niveaux (les étiquettes ne montent pas trop haut)", function()
+		it(
+			"pose le niveau 0 juste sous la hauteur des yeux, au-dessus du bouton (centre du bouton à 0,25 stud du sol)",
+			function()
+				local centre = 0.25 + MiseEnPage.hauteurEtiquette(0, 720, 70) -- studs au-dessus du sol
+				expect(centre < MiseEnPage.HAUTEUR_YEUX).to.equal(true)
+				expect(centre > MiseEnPage.HAUTEUR_YEUX - 2).to.equal(true)
+			end
+		)
+
+		it("tient chaque étiquette dans l'écran, caméra à hauteur des yeux, de 12 à 20 studs", function()
+			-- Le haut de l'étiquette (centre + demi-hauteur en pixels) ne dépasse pas le haut de l'écran : le joueur la lit
+			-- sans lever la caméra (caméra horizontale à la hauteur des yeux, même modèle que le test précédent).
+			local niveaux = MiseEnPage.niveauxEtiquettes(positions(), MiseEnPage.SEUIL_VOISINS)
+			local verifies = 0
+			for _, hauteur in { 338, 402, 548, 768, 819, 1080 } do
+				for _, champ in { 55, 70, 90 } do
+					local focale = (hauteur / 2) / math.tan(math.rad(champ) / 2)
+					local pixels = MiseEnPage.etiquette(hauteur, champ).hauteur
+					for _, niveau in niveaux do
+						do
+							local haut = 0.25
+								+ MiseEnPage.hauteurEtiquette(niveau, hauteur, champ)
+								- MiseEnPage.HAUTEUR_YEUX
+							for dist = 12, MiseEnPage.DISTANCE_PRIX, 2 do
+								verifies += 1
+								expect(focale * haut / dist + pixels / 2 <= hauteur / 2 + 1e-6).to.equal(true)
+							end
+						end
+					end
+				end
+			end
+			expect(verifies > 0).to.equal(true)
+		end)
+
+		it(
+			"sur le Galaxy A06 (705 x 338), caméra par défaut : toutes les étiquettes visibles tiennent dans l'écran",
+			function()
+				local p = positions()
+				local niveaux = MiseEnPage.niveauxEtiquettes(p, MiseEnPage.SEUIL_VOISINS)
+				local reduites = MiseEnPage.etiquettesReduites(p, niveaux, MiseEnPage.SEUIL_VOISINS)
+				local hauteur, champ = 338, 70
+				local focale = (hauteur / 2) / math.tan(math.rad(champ) / 2)
+				local mesure = MiseEnPage.etiquette(hauteur, champ)
+				local verifiees = 0
+				for id, niveau in niveaux do
+					local demi = mesure.hauteur / 2 * (if reduites[id] then MiseEnPage.ECHELLE_REDUITE else 1)
+					local dessus = 0.25 + MiseEnPage.hauteurEtiquette(niveau, hauteur, champ) - MiseEnPage.HAUTEUR_YEUX
+					-- De 8 studs (le joueur au pied du bouton, caméra derrière lui) jusqu'à la distance où l'étiquette disparaît.
+					local dist = 8
+					while dist <= mesure.distanceMax do
+						verifiees += 1
+						expect(focale * dessus / dist + demi <= hauteur / 2 + 1e-6).to.equal(true) -- haut
+						expect(focale * dessus / dist - demi >= -hauteur / 2 - 1e-6).to.equal(true) -- bas
+						dist += 1
+					end
+				end
+				expect(verifiees > 0).to.equal(true)
+			end
+		)
+
+		it("garde deux niveaux au plus (les étiquettes ne montent pas trop haut)", function()
 			local haut = 0
 			for _, niveau in MiseEnPage.niveauxEtiquettes(positions(), MiseEnPage.SEUIL_VOISINS) do
 				haut = math.max(haut, niveau)
 			end
-			expect(haut <= 2).to.equal(true)
+			expect(haut).to.equal(1)
 		end)
 
-		it("sépare deux étiquettes voisines d'au moins la hauteur d'une étiquette, de 12 à 30 studs", function()
-			local p = positions()
-			local niveaux = MiseEnPage.niveauxEtiquettes(p, MiseEnPage.SEUIL_VOISINS)
-			for _, hauteur in { 360, 402, 768, 819, 1080 } do
-				for _, champ in { 55, 70, 90 } do
-					local pas = MiseEnPage.pasEtiquette(hauteur, champ)
-					local focale = (hauteur / 2) / math.tan(math.rad(champ) / 2)
-					local pixels = MiseEnPage.etiquette(hauteur, champ).hauteur
-					for a, pa in p do
-						for b, pb in p do
-							if a < b and distance(pa, pb) < MiseEnPage.SEUIL_VOISINS then
-								local ecart = math.abs(niveaux[a] - niveaux[b]) * pas
-								for dist = 12, 30, 6 do
-									-- écart vertical à l'écran, en pixels, au moins la hauteur d'une étiquette
-									expect(ecart * focale / dist >= pixels - 1e-6).to.equal(true)
+		it(
+			"sépare deux étiquettes voisines de hauteurs différentes d'au moins la hauteur d'une étiquette, de 12 à 20 studs",
+			function()
+				local p = positions()
+				local niveaux = MiseEnPage.niveauxEtiquettes(p, MiseEnPage.SEUIL_VOISINS)
+				for _, hauteur in { 360, 402, 768, 819, 1080 } do
+					for _, champ in { 55, 70, 90 } do
+						local pas = MiseEnPage.pasEtiquette(hauteur, champ)
+						local focale = (hauteur / 2) / math.tan(math.rad(champ) / 2)
+						local pixels = MiseEnPage.etiquette(hauteur, champ).hauteur
+						for a, pa in p do
+							for b, pb in p do
+								if
+									a < b
+									and niveaux[a] ~= niveaux[b]
+									and distance(pa, pb) < MiseEnPage.SEUIL_VOISINS
+								then
+									local ecart = math.abs(niveaux[a] - niveaux[b]) * pas
+									for dist = 12, MiseEnPage.DISTANCE_PRIX, 2 do
+										-- écart vertical à l'écran, en pixels, au moins la hauteur d'une étiquette
+										expect(ecart * focale / dist >= pixels - 1e-6).to.equal(true)
+									end
 								end
 							end
 						end
 					end
 				end
 			end
-		end)
+		)
 	end)
 end

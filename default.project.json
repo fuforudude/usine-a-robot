@@ -1,10 +1,16 @@
 {
   "name": "usine-a-robots",
+  "globIgnorePaths": [
+    "monde/Robots.rbxm"
+  ],
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
       "Partage": {
         "$path": "src/partage"
+      },
+      "Robots": {
+        "$path": "monde/Robots.rbxm"
       }
     },
     "ServerScriptService": {

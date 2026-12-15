@@ -30,7 +30,8 @@
 --         ProprietaireId : number, UserId du propriétaire ou 0 (libre). World pose 0, Gameplay l'écrit.
 --         ProprietaireNom : string, DisplayName ou "". World pose "", Gameplay l'écrit.
 --       Dalle : Part
---       Tapis : Model, trois tronçons droits qui se rejoignent aux TAPIS.points
+--       Tapis : Model, trois tronçons droits qui se rejoignent aux TAPIS.points. Leurs bandes (dessus à TAPIS.dessus)
+--         emportent le joueur à Reglages.TAPIS.vitesse par leur Velocity, sans script ; flèches en Beam qui défilent.
 --       Vente : Model à VENTE, où finit le tapis ; toujours visible
 --       Enseigne : Part à ENSEIGNE, toujours visible ; UI y affiche ProprietaireNom (SurfaceGui côté client, face avant)
 --       Boutons : Folder
@@ -63,6 +64,8 @@ export type Batiment = {
 	lacet: number,
 	-- Distance depuis le début du tapis : où la pièce d'un générateur y tombe, ou l'axe d'un améliorateur. Décor : nil.
 	distanceTapis: number?,
+	-- Générateur face à face : la pièce naît ce nombre de studs plus loin que distanceTapis (voir departTapis). Sinon nil.
+	decalage: number?,
 }
 
 local Disposition = {}
@@ -130,10 +133,14 @@ end
 -- Une parcelle : le tapis --------------------------------------------------------------------------------------------
 
 -- Tapis en U : les générateurs bordent la première branche, les améliorateurs enjambent la base et la seconde branche.
-local POINTS: { Point } = { point(-20, 1, 40), point(-20, 1, -24), point(20, 1, -24), point(20, 1, 40) }
+-- Dessus visible de la bande : le joueur y est porté, les pièces y roulent (pointTapis), Parcelles.luau y pose la bande.
+local DESSUS = 1.2
+local POINTS: { Point } =
+	{ point(-20, DESSUS, 40), point(-20, DESSUS, -24), point(20, DESSUS, -24), point(20, DESSUS, 40) }
 Disposition.TAPIS = {
-	points = POINTS, -- axe du tapis, sur le dessus (y = 1), du début à la vente
+	points = POINTS, -- axe du tapis, sur le dessus de la bande (y = dessus), du début à la vente
 	largeur = 4, -- bords compris ; le tapis dépasse d'une demi-largeur à chaque bout et aux angles
+	dessus = DESSUS,
 }
 
 local function longueurTroncon(a: Point, b: Point): number
@@ -168,6 +175,26 @@ end
 -- Une parcelle : ce qui est toujours là ------------------------------------------------------------------------------
 
 Disposition.VENTE = { position = point(20, 0, 45), taille = point(10, 8, 6), lacet = 180 } :: Emplacement
+
+-- Le point de vente : le robot disparaît, et son argent est compté, quand son avant touche la bouche jaune de la vente
+-- (pièce « Bouche » de Parcelles.luau : sa face côté tapis est à BOUCHE studs de VENTE.position.z). Une seule source :
+-- Regles.dureeTrajet (le serveur crédite à cet instant) et l'animation des robots (le client les retire à cette distance).
+-- Le dernier tronçon du tapis va en +Z et vise la bouche, au même x que VENTE.
+local BOUCHE = 0.2 -- studs
+local DEMI_ROBOT = 1.2 -- studs : un robot tient dans 2,4 studs (contrat World)
+
+--- Distance sur le tapis où le robot passe la bouche de la vente (au-delà du bout du tapis : il continue tout droit).
+function Disposition.distanceVente(): number
+	local fin = POINTS[#POINTS]
+	return Disposition.longueurTapis() + (Disposition.VENTE.position.z - BOUCHE - fin.z) - DEMI_ROBOT
+end
+
+--- Distance du tapis où naît la pièce d'un générateur : distanceTapis, plus le décalage des générateurs face à face (deux
+--- robots nés au même instant au même point se chevaucheraient). Sert à la durée du trajet et à l'animation.
+function Disposition.departTapis(generateurId: string): number
+	local batiment = Disposition.BATIMENTS[generateurId]
+	return (batiment.distanceTapis or 0) + (batiment.decalage or 0)
+end
 Disposition.ENSEIGNE = { position = point(-20, 0, -50), taille = point(12, 8, 2), lacet = 0 } :: Emplacement
 
 -- Le propriétaire y apparaît, tourné vers son usine. y est la hauteur du HumanoidRootPart ; taille : zone laissée libre.
@@ -204,6 +231,7 @@ do
 		taille = point(8, 10, 8),
 		lacet = 90 * cote,
 		distanceTapis = POINTS[1].z - z,
+		decalage = if cote == 1 then nil else 3, -- face à face : un robot de 2,4 studs et un peu d'air (PlacementRobots.ESPACE)
 	}
 	if rang > 1 then
 		bouton(id, if cote == 1 then -5 else -36, z)

@@ -135,6 +135,12 @@ return function()
 			expect(Disposition.longueurTapis()).to.equal(168)
 		end)
 
+		it("pose les pièces sur le dessus de la bande", function()
+			for _, distance in { -5, 0, 50, 64, 100, 168, 1e6 } do
+				expect(Disposition.pointTapis(distance).y).to.equal(Disposition.TAPIS.dessus)
+			end
+		end)
+
 		it("ne sort pas de ses bouts", function()
 			expect(presque(Disposition.pointTapis(-5).z, points[1].z)).to.equal(true)
 			expect(presque(Disposition.pointTapis(1e6).z, points[#points].z)).to.equal(true)
@@ -168,6 +174,39 @@ return function()
 					expect(avantX * (point.x - batiment.position.x) > 0).to.equal(true)
 				end
 			end
+		end)
+
+		it("vend à la bouche de la vente, dans son axe, après le bout du tapis", function()
+			local longueur = Disposition.longueurTapis()
+			local vente = Disposition.distanceVente()
+			expect(vente > longueur).to.equal(true)
+			expect(vente - longueur < Disposition.VENTE.taille.z).to.equal(true)
+			-- Le dernier tronçon va en +Z, au même x que la vente : l'avant du robot touche la bouche à ce point.
+			local fin = Disposition.pointTapis(longueur)
+			expect(presque(fin.x, Disposition.VENTE.position.x)).to.equal(true)
+			local avantRobot = fin.z + (vente - longueur) + 1.2
+			expect(avantRobot < Disposition.VENTE.position.z and avantRobot > Disposition.VENTE.position.z - 0.5).to.equal(
+				true
+			)
+		end)
+
+		it("décale d'au moins un robot les générateurs face à face, sans franchir une porte", function()
+			local depots: { number } = {}
+			local premierAmeliorateur = math.huge
+			for _, achat in Reglages.ACHATS do
+				local batiment = Disposition.BATIMENTS[achat.id]
+				if achat.effet.genre == "generateur" then
+					table.insert(depots, Disposition.departTapis(achat.id))
+					expect(Disposition.departTapis(achat.id) >= batiment.distanceTapis).to.equal(true)
+				elseif achat.effet.genre == "ameliorateur" then
+					premierAmeliorateur = math.min(premierAmeliorateur, batiment.distanceTapis)
+				end
+			end
+			table.sort(depots)
+			for i = 2, #depots do
+				expect(depots[i] - depots[i - 1] >= 3 - 1e-9).to.equal(true)
+			end
+			expect(depots[#depots] < premierAmeliorateur).to.equal(true)
 		end)
 
 		it("fait passer toute pièce avant tous les améliorateurs", function()

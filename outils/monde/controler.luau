@@ -14,6 +14,8 @@ local TOLERANCE = 0.01
 -- Pièces au plus dans le monde entier (carte, parcelles, décor de la bibliothèque). Passe de détail : environ 3 450
 -- mesurées (dont ~230 MeshPart), 41 000 à 90 000 triangles et 56 à 82 appels de dessin selon la vue.
 local BUDGET = 4500
+-- Peinture au sol : plaques plates dont le dessus est à y <= 0,4 (couches du sol de Parcelles.luau, jusqu'à 0,36).
+local SOL_PEINT = 0.4
 
 local function donnees(nom)
 	return luau.load(fs.readFile(`src/partage/{nom}.luau`), { debugName = nom })()
@@ -183,11 +185,13 @@ local CLASSES = {
 	MeshPart = true,
 	PointLight = true,
 	SurfaceAppearance = true, -- teinte de l'Arbre (Decor.luau)
+	Bone = true, -- bouts des flèches du tapis (os imbriqués, voir Beam dans communs)
+	Beam = true, -- flèches qui défilent sur le tapis, sans script
 }
 
 -- Le décor d'une parcelle (dossier Decor, construction Decor) ne gêne rien de ce que le plan réserve : bâtiments (au-dessus
 -- du sol peint), boutons, tapis et trajet des pièces, vente, enseigne, apparition, passage du portail. Une pièce plate
--- (dessus à y <= 0,1 : peinture au sol) peut passer dessous.
+-- (dessus à y <= SOL_PEINT : peinture au sol) peut passer dessous.
 local function zonesReservees()
 	local zones = {}
 	local function ajouter(boite, nom)
@@ -195,7 +199,7 @@ local function zonesReservees()
 	end
 	for id, emplacement in Disposition.BATIMENTS do
 		local b = boiteDe(emplacement)
-		b.y1 = 0.1
+		b.y1 = SOL_PEINT
 		ajouter(b, `bâtiment {id}`)
 	end
 	for id, emplacement in Disposition.BOUTONS do
@@ -209,7 +213,7 @@ local function zonesReservees()
 		ajouter({
 			x1 = math.min(a.x, b.x) - demi,
 			x2 = math.max(a.x, b.x) + demi,
-			y1 = 0.1,
+			y1 = SOL_PEINT,
 			y2 = 3,
 			z1 = math.min(a.z, b.z) - demi,
 			z2 = math.max(a.z, b.z) + demi,
@@ -237,7 +241,7 @@ local function decorLibre(racine, repere, ou)
 			continue
 		end
 		local b = boitePiece(piece, repere)
-		if b.y2 <= 0.1 + TOLERANCE then
+		if b.y2 <= SOL_PEINT + TOLERANCE then
 			continue
 		end
 		for _, zone in ZONES do
@@ -252,6 +256,14 @@ local function communs(racine)
 	for _, instance in racine:GetDescendants() do
 		local ou = instance:GetFullName()
 		verifier(CLASSES[instance.ClassName], `{ou} : classe {instance.ClassName} non prévue`)
+		if instance:IsA("Beam") then
+			-- Ses deux bouts, relus du .rbxm, et ancêtres du Beam : rojo serve crée alors le Beam avec ou après eux (un bout
+			-- frère, créé après lui, resterait à nil dans Studio).
+			for _, cle in { "Attachment0", "Attachment1" } do
+				local b = instance[cle]
+				verifier(b ~= nil and instance:IsDescendantOf(b), `{ou} : {cle} absent ou pas ancêtre du Beam`)
+			end
+		end
 		if estPiece(instance) then
 			pieces += 1
 			local bouton = instance:HasTag(TAGS.bouton)
@@ -274,10 +286,83 @@ local function communs(racine)
 	return pieces
 end
 
+-- Dessus des pièces posées à plat : bloc dont un axe est vertical, ou cylindre debout. Ni boule, ni biseau, ni maillage,
+-- ni pièce inclinée. Empreinte : rectangle englobant dans le plan XZ. Les dessous ne servent pas : on ne les voit que
+-- d'en dessous, toujours posés sur ou sous un autre solide.
+local ECART_COUCHES = 0.05 -- deux dessus visibles à moins de 0,05 stud l'un de l'autre scintillent (z-fighting)
+
+local function dessus(piece)
+	if piece.ClassName ~= "Part" and piece.ClassName ~= "SpawnLocation" then
+		return nil
+	end
+	local forme = piece.Shape.Name
+	local cf, t = piece.CFrame, piece.Size
+	local axes, tailles = { cf.RightVector, cf.UpVector, cf.LookVector }, { t.X, t.Y, t.Z }
+	local i = 0
+	for j, axe in axes do
+		if math.abs(axe.Y) > 0.999 then
+			i = j
+		end
+	end
+	if forme == "Ball" or i == 0 or (forme == "Cylinder" and i ~= 1) then
+		return nil
+	end
+	local x, z = 0, 0
+	for j, axe in axes do
+		if j ~= i then
+			x += math.abs(axe.X) * tailles[j] / 2
+			z += math.abs(axe.Z) * tailles[j] / 2
+		end
+	end
+	if forme == "Cylinder" then
+		x, z = t.Y / 2, t.Y / 2
+	end
+	local c = cf.Position
+	return { y = c.Y + tailles[i] / 2, x1 = c.X - x, x2 = c.X + x, z1 = c.Z - z, z2 = c.Z + z, piece = piece }
+end
+
+local function memeAspect(a, b)
+	return a.Color == b.Color
+		and a.Material == b.Material
+		and a.Transparency == b.Transparency
+		and a.Reflectance == b.Reflectance
+end
+
+-- Deux dessus à moins de ECART_COUCHES de hauteur qui se recouvrent scintillent, sauf deux pièces de même aspect (couleur,
+-- matière, transparence, reflet : mêmes pixels, rien à voir). Se corrige en étageant les couches (épaisseurs et hauteurs
+-- explicites), pas en retouchant une pièce au cas par cas.
+local function couchesDistinctes(racine, ou)
+	local faces = {}
+	for _, piece in racine:GetDescendants() do
+		local face = if piece:IsA("BasePart") and piece.Transparency < 1 then dessus(piece) else nil
+		if face then
+			table.insert(faces, face)
+		end
+	end
+	table.sort(faces, function(a, b)
+		return a.y < b.y
+	end)
+	for i, a in faces do
+		for j = i + 1, #faces do
+			local b = faces[j]
+			if b.y - a.y >= ECART_COUCHES - 0.001 then
+				break
+			end
+			local recouvre = math.min(a.x2, b.x2) - math.max(a.x1, b.x1) > 0.01
+				and math.min(a.z2, b.z2) - math.max(a.z1, b.z1) > 0.01
+			if recouvre and not memeAspect(a.piece, b.piece) then
+				local ecart = math.round((b.y - a.y) * 1000) / 1000
+				verifier(false, `{ou} : dessus de {a.piece:GetFullName()} et de {b.piece:GetFullName()} à {ecart}`)
+			end
+		end
+	end
+end
+
 -- La carte --------------------------------------------------------------------------------------------------------------
 
 local carte = charger(NOMS.carte)
 local piecesCarte = communs(carte)
+couchesDistinctes(carte, NOMS.carte)
 local MONDE = roblox.CFrame.new(0, 0, 0)
 
 local apparitions = 0
@@ -329,6 +414,7 @@ end
 
 local parcelles = charger(NOMS.parcelles)
 local piecesParcelles = communs(parcelles)
+couchesDistinctes(parcelles, NOMS.parcelles)
 verifier(#parcelles:GetChildren() == Reglages.PARCELLES, `{#parcelles:GetChildren()} parcelles`)
 
 local nombreBoutons, nombreBatiments = 0, 0
@@ -379,10 +465,26 @@ for numero, plan in Disposition.PARCELLES do
 		encombrement(vente, repere, Disposition.VENTE, `{nom}.Vente`)
 	end
 
-	-- Tapis : un tronçon par segment ; sa surface totale est celle du U, sans recouvrement.
+	-- Tapis : un tronçon (châssis) par segment ; sa surface totale est celle du U, sans recouvrement. Sa bande a son dessus
+	-- à TAPIS.dessus et emporte le joueur dans le sens du tronçon à Reglages.TAPIS.vitesse (Velocity) ; chaque angle a une
+	-- bande qui pousse en diagonale, vers l'intérieur du U.
 	local tapis = enfant(parcelle, NOMS.tapis, "Model", nom)
 	if tapis then
-		local points, largeur = Disposition.TAPIS.points, Disposition.TAPIS.largeur
+		local points, largeur, haut = Disposition.TAPIS.points, Disposition.TAPIS.largeur, Disposition.TAPIS.dessus
+		local vitesse, angles = Reglages.TAPIS.vitesse, 0
+		local function sensMonde(a, b) -- sens de a vers b, dans le monde
+			local d = roblox.Vector3.new(b.x - a.x, 0, b.z - a.z).Unit
+			return repere:VectorToWorldSpace(d)
+		end
+		local function porte(bande, attendue, ou)
+			local b = boitePiece(bande, repere)
+			verifier(presque(b.y2, haut), `{ou} : dessus à {b.y2} au lieu de TAPIS.dessus`)
+			verifier(bande.CanCollide and bande.Anchored, `{ou} : doit porter le joueur`)
+			verifier(
+				(bande.Velocity - attendue).Magnitude < TOLERANCE,
+				`{ou} : vitesse {bande.Velocity} au lieu de {attendue}`
+			)
+		end
 		verifier(#tapis:GetChildren() == #points - 1, `{nom}.Tapis : {#tapis:GetChildren()} tronçons`)
 		local aire = 0
 		for i = 1, #points - 1 do
@@ -402,8 +504,22 @@ for numero, plan in Disposition.PARCELLES do
 			}
 			aire += (t.x2 - t.x1) * (t.z2 - t.z1)
 			verifier(contient(attendue, t), `{nom}.Tapis : tronçon {i} hors de son tracé`)
-			verifier(presque(t.y1, 0) and presque(t.y2, a.y), `{nom}.Tapis : hauteur du tronçon {i}`)
+			verifier(t.y1 >= -TOLERANCE and t.y2 < haut, `{nom}.Tapis : hauteur du tronçon {i}`)
+			local bande = enfant(troncon, "Bande", "Part", `{nom}.Tapis.Troncon{i}`)
+			if bande then
+				porte(bande, sensMonde(a, b) * vitesse, `{nom}.Tapis.Troncon{i}.Bande`)
+			end
+			for _, angle in troncon:GetChildren() do
+				if angle.Name == "Angle" then
+					angles += 1
+					local c = repere:PointToObjectSpace(angle.CFrame.Position)
+					local k = if presque(c.X, points[i].x) and presque(c.Z, points[i].z) then i else i + 1
+					local diagonale = (sensMonde(points[k - 1], points[k]) + sensMonde(points[k], points[k + 1])).Unit
+					porte(angle, diagonale * vitesse, `{nom}.Tapis.Troncon{i}.Angle`)
+				end
+			end
 		end
+		verifier(angles == #points - 2, `{nom}.Tapis : {angles} angles au lieu de {#points - 2}`)
 		verifier(presque(aire, (Disposition.longueurTapis() + largeur) * largeur), `{nom}.Tapis : trou ou recouvrement`)
 	end
 
@@ -473,11 +589,153 @@ local racines, piecesDecor = { carte, parcelles }, 0
 if fs.isFile(`{DOSSIER}/Decor.rbxm`) then
 	local decor = charger("Decor")
 	piecesDecor = communs(decor)
+	couchesDistinctes(decor, "Decor")
 	for numero, plan in Disposition.PARCELLES do
 		decorLibre(decor, repereDe(plan), `Decor dans la parcelle {numero}`)
 	end
 	table.insert(racines, decor)
 end
+
+-- Les robots (construction Robots, ReplicatedStorage.Robots, spec 2026-12-13-robots-v2) : un Model par générateur,
+-- PrimaryPart Corps sans rotation, au plus 8 pièces visibles ; un dossier de marque par améliorateur, au plus 3 pièces,
+-- invisibles, attributs Couleur / Matiere / Cible valides ; ni script ni MeshPart, rien ne collisionne ni ne reçoit de
+-- requête ; tout tient dans 2,4 studs de côté, dessous à y = 0. Rend le nombre de pièces visibles de tous les robots neufs.
+local function controlerRobots()
+	local COTE, VISIBLES, PAR_MARQUE = 2.4, 8, 3
+	local CLASSES_ROBOT = { Model = true, Folder = true, Part = true }
+	local racines = roblox.deserializeModel(fs.readFile(`{DOSSIER}/Robots.rbxm`))
+	local racine = racines[1]
+	if
+		not verifier(
+			#racines == 1 and racine.Name == "Robots" and racine.ClassName == "Folder",
+			"Robots.rbxm : une seule racine, le dossier « Robots »"
+		)
+	then
+		return 0
+	end
+	local generateurs, ameliorateurs = {}, {}
+	for _, achat in Reglages.ACHATS do
+		local liste = if achat.effet.genre == "generateur"
+			then generateurs
+			elseif achat.effet.genre == "ameliorateur" then ameliorateurs
+			else nil
+		if liste then
+			table.insert(liste, achat.id)
+		end
+	end
+	verifier(#racine:GetChildren() == #generateurs, `Robots : {#racine:GetChildren()} robots au lieu de {#generateurs}`)
+	local total = 0
+	for _, id in generateurs do
+		local robot = enfant(racine, id, "Model", "Robots")
+		if not robot then
+			continue
+		end
+		local ou = `Robots.{id}`
+		local corps = robot.PrimaryPart
+		if
+			verifier(
+				corps and corps.Name == "Corps" and corps.Parent == robot,
+				`{ou} : PrimaryPart doit être son enfant « Corps »`
+			)
+		then
+			local r = corps.CFrame
+			verifier(
+				r.RightVector:Dot(roblox.Vector3.new(1, 0, 0)) > 0.9999 and r.UpVector.Y > 0.9999,
+				`{ou}.Corps : tourné (le repère du robot est celui de Corps)`
+			)
+			verifier(presque(r.Position.X, 0) and presque(r.Position.Z, 0), `{ou}.Corps : pas centré en X et Z`)
+		end
+		local boite
+		for _, instance in robot:GetDescendants() do
+			local chemin = instance:GetFullName()
+			verifier(CLASSES_ROBOT[instance.ClassName], `{chemin} : classe {instance.ClassName} non prévue`)
+			verifier(#instance:GetTags() == 0, `{chemin} : tag`)
+			if instance:IsA("BasePart") then
+				verifier(instance.Anchored, `{chemin} : non ancré`)
+				verifier(
+					not instance.CanCollide and not instance.CanQuery and not instance.CanTouch,
+					`{chemin} : CanCollide, CanQuery ou CanTouch`
+				)
+				verifier(instance.Size.X > 0 and instance.Size.Y > 0 and instance.Size.Z > 0, `{chemin} : taille nulle`)
+				local b = boitePiece(instance, MONDE)
+				if boite then
+					for _, axe in AXES do
+						boite[axe[1]] = math.min(boite[axe[1]], b[axe[1]])
+						boite[axe[2]] = math.max(boite[axe[2]], b[axe[2]])
+					end
+				else
+					boite = b
+				end
+			end
+		end
+		if boite then
+			verifier(presque(boite.y1, 0), `{ou} : le dessous n'est pas à y = 0`)
+			verifier(boite.y2 <= COTE + TOLERANCE, `{ou} : plus haut que {COTE}`)
+			for _, axe in { "x", "z" } do
+				local a, b = boite[axe .. "1"], boite[axe .. "2"]
+				verifier(a >= -COTE / 2 - TOLERANCE and b <= COTE / 2 + TOLERANCE, `{ou} : dépasse {COTE} en {axe}`)
+			end
+		end
+		-- Robot neuf : ses enfants directs sont ses pièces, toutes visibles, et le dossier Marques.
+		local pieces, noms = 0, {}
+		for _, e in robot:GetChildren() do
+			if e:IsA("BasePart") then
+				pieces += 1
+				noms[e.Name] = true
+				verifier(e.Transparency < 1, `{ou}.{e.Name} : invisible sur le robot neuf`)
+			else
+				verifier(e.Name == "Marques" and e.ClassName == "Folder", `{ou}.{e.Name} : enfant inattendu`)
+			end
+		end
+		verifier(pieces <= VISIBLES, `{ou} : {pieces} pièces visibles au lieu de {VISIBLES} au plus`)
+		total += pieces
+		local marques = enfant(robot, "Marques", "Folder", ou)
+		if not marques then
+			continue
+		end
+		verifier(
+			#marques:GetChildren() == #ameliorateurs,
+			`{ou}.Marques : {#marques:GetChildren()} marques au lieu de {#ameliorateurs}`
+		)
+		for _, marque in ameliorateurs do
+			local dossier = enfant(marques, marque, "Folder", `{ou}.Marques`)
+			if not dossier then
+				continue
+			end
+			local lieu = `{ou}.Marques.{marque}`
+			local nombre = #dossier:GetChildren()
+			verifier(nombre <= PAR_MARQUE, `{lieu} : {nombre} pièces au lieu de {PAR_MARQUE} au plus`)
+			for _, p in dossier:GetDescendants() do
+				verifier(
+					p:IsA("BasePart") and p.Parent == dossier and p.Transparency == 1,
+					`{lieu}.{p.Name} : pas une pièce invisible`
+				)
+				verifier(not noms[p.Name], `{lieu}.{p.Name} : même nom qu'une pièce du robot (Cible ambiguë)`)
+			end
+			local attributs = dossier:GetAttributes()
+			for nom, valeur in attributs do
+				verifier(nom == "Couleur" or nom == "Matiere" or nom == "Cible", `{lieu} : attribut {nom} inattendu`)
+				if nom == "Couleur" then
+					verifier(typeof(valeur) == "Color3", `{lieu} : Couleur n'est pas une Color3`)
+				elseif nom == "Matiere" then
+					verifier(typeof(valeur) == "string" and pcall(function()
+						return roblox.Enum.Material[valeur]
+					end), `{lieu} : Matiere {valeur} n'est pas un Enum.Material`)
+				end
+			end
+			local change = attributs.Couleur ~= nil or attributs.Matiere ~= nil
+			verifier(change == (attributs.Cible ~= nil), `{lieu} : Cible va avec Couleur ou Matiere`)
+			verifier(change or nombre > 0, `{lieu} : marque vide`)
+			if typeof(attributs.Cible) == "string" then
+				for cible in string.gmatch(attributs.Cible, "[^,]+") do
+					verifier(noms[cible], `{lieu} : cible {cible} absente du robot`)
+				end
+			end
+		end
+	end
+	return total
+end
+local piecesRobots = controlerRobots()
 
 -- Aucun tag en trop, nulle part.
 local tags = {}
@@ -519,6 +777,7 @@ end
 local total = piecesCarte + piecesParcelles + piecesDecor
 verifier(total <= BUDGET, "budget de pièces dépassé")
 print(`Pièces : {piecesCarte} (carte) + {piecesParcelles} (parcelles) + {piecesDecor} (décor) = {total}`)
+print(`Robots : {piecesRobots} pièces visibles pour les robots neufs (hors marques)`)
 for _, attente in enAttente do
 	print(`En attente de la bibliothèque, non généré : {attente}`)
 end
