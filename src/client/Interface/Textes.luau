@@ -16,6 +16,56 @@ return {
 	-- Robots du tapis regroupés en lot : badge au-dessus du robot affiché
 	lot = "×%d",
 
+	-- Combats : choix de l'équipe
+	choixTitre = "Arène de combat",
+	choixAstuce = "Touche un robot pour l'ajouter à l'équipe.",
+	choixIncomplete = "Choisis encore %d robot(s).",
+	choixAucun = "Achète une machine pour débloquer un robot.",
+	placeVide = "+",
+	niveau = "Niveau %d",
+	niveauBoss = "Niveau %d · BOSS",
+	niveauGagne = "Déjà gagné",
+	niveauNouveau = "À gagner",
+	precedent = "<",
+	suivant = ">",
+	ennemis = "Ennemis : %s",
+	ennemiGroupe = "%d× %s",
+	ennemiBoss = "BOSS %s",
+	gainsPremiere = "1re victoire : +%s, %d trophées, %d pièces",
+	gainsRejouer = "Déjà gagné : +%d pièces de combat",
+	lancer = "Lancer",
+	ameliorer = "Améliorer",
+	pastilleNombre = "×%d",
+
+	-- Combats : statistiques d'un robot (carte, amélioration)
+	statVie = "PV %s",
+	statAttaque = "ATQ %s",
+	statCadence = "%s coup/s",
+
+	-- Combats : amélioration
+	amelioTitre = "Améliorer tes robots",
+	amelioPieces = "Pièces de combat",
+	amelioNiveau = "Niv. %d",
+	amelioBouton = "Améliorer",
+	amelioCout = "%d pièces",
+	amelioManque = "Il manque %d",
+	amelioVie = "PV %s > %s",
+	amelioAttaque = "ATQ %s > %s",
+	amelioVide = "Achète une machine pour débloquer un robot.",
+
+	-- Combats : fin
+	finVictoire = "Victoire !",
+	finDefaite = "Défaite",
+	finPremiere = "Première victoire du niveau %d !",
+	finRejouee = "Niveau %d déjà gagné : seulement des pièces.",
+	finDefaiteInfo = "Rien n'est perdu : améliore tes robots et réessaie.",
+	finArgent = "Argent",
+	finTrophees = "Trophées",
+	finPieces = "Pièces de combat",
+	finRetour = "Tu retournes sur ta parcelle.",
+	finContinuer = "Continuer",
+	finAmeliorer = "Améliorer",
+
 	-- Gains hors ligne
 	horsLigneTitre = "Bon retour !",
 	horsLigneCorps = "Pendant ton absence (%s), ton usine a rapporté %s.",

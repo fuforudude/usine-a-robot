@@ -137,6 +137,25 @@ function Icones.trophee(parent: Instance, nom: string): Frame
 	return cadre
 end
 
+--- Croix de fermeture : deux barres blanches à contour sombre qui se croisent.
+function Icones.croix(parent: Instance, nom: string): Frame
+	local cadre = conteneur(parent, nom)
+	for passe = 1, 2 do
+		for _, angle in { 45, -45 } do
+			local barre = forme(
+				cadre,
+				"Barre",
+				if passe == 1 then Style.COULEURS.fondSombre else Color3.new(1, 1, 1),
+				1,
+				0.4,
+				angle
+			)
+			barre.Size = if passe == 1 then UDim2.fromScale(0.26, 0.92) else UDim2.fromScale(0.16, 0.84)
+		end
+	end
+	return cadre
+end
+
 --- Pastille ronde colorée avec un symbole d'un ou deux caractères (« i », « ! », « + »).
 function Icones.pastille(parent: Instance, nom: string, couleur: Color3, symbole: string): Frame
 	local cadre = conteneur(parent, nom)

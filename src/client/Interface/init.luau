@@ -2,6 +2,7 @@
 -- Interface du jeu : monte tous les écrans, les montre au premier EtatJoueur (avant : « Chargement »), les détruit à l'arrêt.
 -- Un écran qui plante n'entraîne pas les autres : chaque étape est protégée et l'erreur est écrite dans la console.
 local Chargement = require(script.Chargement)
+local Combats = require(script.Combats)
 local Etat = require(script.Etat)
 local EtiquettesMonde = require(script.EtiquettesMonde)
 local GainsHorsLigne = require(script.GainsHorsLigne)
@@ -24,6 +25,7 @@ local function montrerJeu()
 	Chargement.cacher()
 	proteger("Hud", Hud.afficher)
 	proteger("GainsHorsLigne", GainsHorsLigne.afficher)
+	proteger("Combats", Combats.afficher)
 end
 
 --- Monte les écrans, puis connecte les remotes et attend le premier état du serveur.
@@ -37,6 +39,7 @@ function Interface.demarrer()
 	proteger("Hud", Hud.monter)
 	proteger("GainsHorsLigne", GainsHorsLigne.monter)
 	proteger("EtiquettesMonde", EtiquettesMonde.monter)
+	proteger("Combats", Combats.monter)
 
 	Notifications.afficher()
 	Chargement.afficher()
@@ -63,6 +66,7 @@ function Interface.detruire()
 		desabonner()
 		desabonner = nil
 	end
+	proteger("Combats", Combats.detruire)
 	EtiquettesMonde.detruire()
 	GainsHorsLigne.detruire()
 	Hud.detruire()
