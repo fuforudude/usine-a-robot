@@ -204,6 +204,16 @@ function DeroulCombat.etatVie(fraction: number): EtatVie
 end
 
 --- Combattants encore debout dans chaque camp après les coups déjà joués : { joueur = n, ennemi = n }.
+--- Argent que le compteur montre pendant un combat : le serveur a déjà crédité les gains au lancement, l'écran ne les
+--- annonce qu'à la fin. On retire donc `retenu` de l'argent reçu, sans jamais descendre sous 0 ni dépasser l'argent réel.
+function DeroulCombat.argentAffiche(argent: number, retenu: number): number
+	local reel = math.max(argent, 0)
+	if not (retenu > 0) then -- vrai aussi pour NaN
+		return reel
+	end
+	return math.max(reel - retenu, 0)
+end
+
 function DeroulCombat.restants(lecture: Lecture): { joueur: number, ennemi: number }
 	local morts: { [string]: boolean } = {}
 	for rang = 1, lecture.suivant - 1 do

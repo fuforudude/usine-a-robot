@@ -15,6 +15,7 @@ local Remotes = require(ReplicatedStorage.Partage.Remotes)
 local LectureCombat = require(script.Parent.Parent.LectureCombat)
 local Ameliorations = require(script.Parent.Ameliorations)
 local ChoixCombat = require(script.Parent.ChoixCombat)
+local Etat = require(script.Parent.Etat)
 local FinCombat = require(script.Parent.FinCombat)
 
 local Combats = {}
@@ -52,7 +53,10 @@ local function surCombat(brut: unknown)
 	ChoixCombat.cacher()
 	Ameliorations.cacher()
 	FinCombat.cacher()
+	-- Le serveur a crédité les gains au lancement : le compteur de l'argent ne les montre qu'à l'écran de fin.
+	Etat.retenir(deroule.gains.argent)
 	LectureCombat.jouer(deroule, function()
+		Etat.liberer()
 		FinCombat.afficher(deroule)
 	end)
 end
@@ -157,6 +161,7 @@ function Combats.detruire()
 		oublierEntree(instance)
 	end
 	LectureCombat.nettoyer()
+	Etat.liberer()
 	FinCombat.detruire()
 	Ameliorations.detruire()
 	ChoixCombat.detruire()

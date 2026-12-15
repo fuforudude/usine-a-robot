@@ -276,4 +276,29 @@ return function()
 			expect(DeroulCombat.etatVie(0)).to.equal("basse")
 		end)
 	end)
+
+	describe("argentAffiche (gains annoncés à la fin)", function()
+		it("retire du compteur les gains déjà crédités par le serveur", function()
+			expect(DeroulCombat.argentAffiche(1500, 500)).to.equal(1000)
+			expect(DeroulCombat.argentAffiche(1500, 0)).to.equal(1500)
+		end)
+
+		it("ne descend jamais sous 0, même si les gains dépassent l'argent reçu", function()
+			expect(DeroulCombat.argentAffiche(300, 500)).to.equal(0)
+			expect(DeroulCombat.argentAffiche(-20, 0)).to.equal(0)
+		end)
+
+		it("ignore une retenue négative ou invalide : jamais plus que l'argent réel", function()
+			expect(DeroulCombat.argentAffiche(800, -50)).to.equal(800)
+			expect(DeroulCombat.argentAffiche(800, 0 / 0)).to.equal(800)
+		end)
+
+		it("rend tout l'argent à la fin : la valeur du serveur", function()
+			local reel = deroule(1) -- le niveau 1 : première victoire, de l'argent à gagner
+			local avant = 1000
+			local apres = avant + reel.gains.argent -- crédité au lancement
+			expect(DeroulCombat.argentAffiche(apres, reel.gains.argent)).to.equal(avant)
+			expect(DeroulCombat.argentAffiche(apres, 0)).to.equal(apres)
+		end)
+	end)
 end

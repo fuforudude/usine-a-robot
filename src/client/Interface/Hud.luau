@@ -20,7 +20,7 @@ local valeurRevenu: TextLabel? = nil
 local valeurEtages: TextLabel? = nil
 local echelleArgent: UIScale? = nil -- « pop » du compteur d'argent
 local echelleEtages: UIScale? = nil
-local derniereArgent: number? = nil
+local derniereReelle: number? = nil
 local derniersEtages: number? = nil
 local desabonner: (() -> ())? = nil
 local connexions: { RBXScriptConnection } = {}
@@ -110,12 +110,14 @@ local function mettreAJour(etat: Etat.EtatJoueur)
 		return
 	end
 	-- Argent arrondi vers le bas (contrat EtatJoueur), revenu avec une décimale car il vaut souvent 6,25 ou 1,5.
-	local argent = math.floor(etat.argent)
+	local argent = math.floor(Etat.argentAffiche(etat))
+	local reel = math.floor(etat.argent)
 	local etages = math.floor(etat.etages)
-	local avant = derniereArgent
+	local avant = derniereReelle
 	-- Un gain met simplement le compteur à jour (les ventes arrivent plusieurs fois par seconde : aucun « +N »). Une perte
-	-- (achat) fait grossir le compteur et le fait rougir tout de suite.
-	if avant and echelleArgent and argent < avant then
+	-- (achat) fait grossir le compteur et le fait rougir tout de suite. On juge sur l'argent réel : le compteur qui se
+	-- cale sur les gains d'un combat (retenus, puis annoncés) n'est jamais une perte.
+	if avant and echelleArgent and reel < avant then
 		Style.pop(echelleArgent, 0.08)
 		valeurArgent.TextColor3 = Style.COULEURS.danger
 		TweenService:Create(valeurArgent, TweenInfo.new(0.28), { TextColor3 = Style.COULEURS.argent }):Play()
@@ -123,7 +125,7 @@ local function mettreAJour(etat: Etat.EtatJoueur)
 	if echelleEtages and derniersEtages and etages ~= derniersEtages then
 		Style.pop(echelleEtages, 0.15)
 	end
-	derniereArgent, derniersEtages = argent, etages
+	derniereReelle, derniersEtages = reel, etages
 	valeurArgent.Text = Nombres.abreger(argent, nil, true)
 	valeurRevenu.Text = string.format(Textes.parSeconde, Nombres.abreger(etat.revenu, 1, true))
 	valeurEtages.Text = tostring(etages)
@@ -267,7 +269,7 @@ function Hud.detruire()
 	ecran, valeurArgent, valeurRevenu, valeurEtages = nil, nil, nil, nil
 	echelleArgent, echelleEtages = nil, nil
 	table.clear(legendes)
-	derniereArgent, derniersEtages = nil, nil
+	derniereReelle, derniersEtages = nil, nil
 end
 
 return Hud
