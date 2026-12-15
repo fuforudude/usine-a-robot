@@ -191,7 +191,7 @@ local CLASSES = {
 	SpotLight = true,
 	ProximityPrompt = true,
 	SurfaceAppearance = true, -- teinte de l'Arbre (Decor.luau)
-	Attachment = true, -- bouts des flèches du tapis
+	Bone = true, -- bouts des flèches du tapis (os imbriqués, voir Beam dans communs)
 	Beam = true, -- flèches qui défilent sur le tapis, sans script
 }
 
@@ -278,6 +278,14 @@ local function communs(racine)
 	for _, instance in racine:GetDescendants() do
 		local ou = instance:GetFullName()
 		verifier(CLASSES[instance.ClassName], `{ou} : classe {instance.ClassName} non prévue`)
+		if instance:IsA("Beam") then
+			-- Ses deux bouts, relus du .rbxm, et ancêtres du Beam : rojo serve crée alors le Beam avec ou après eux (un bout
+			-- frère, créé après lui, resterait à nil dans Studio).
+			for _, cle in { "Attachment0", "Attachment1" } do
+				local b = instance[cle]
+				verifier(b ~= nil and instance:IsDescendantOf(b), `{ou} : {cle} absent ou pas ancêtre du Beam`)
+			end
+		end
 		if estPiece(instance) then
 			pieces += 1
 			local bouton = instance:HasTag(TAGS.bouton)

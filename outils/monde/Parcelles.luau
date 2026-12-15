@@ -555,7 +555,9 @@ return function(R, Disposition, Reglages)
 	-- AssemblyLinearVelocity ne l'est pas) l'emporte à Reglages.TAPIS.vitesse. Une bande par tronçon entre les angles, et
 	-- une carrée à chaque angle qui pousse en diagonale (entrée + sortie) : le joueur tourne en se recentrant. Rebords,
 	-- rouleaux et pieds sont traversables : rien ne bloque le joueur ; il monte sur le tapis par le châssis.
-	local FLECHES = "rbxassetid://4410163833" -- image du décalque « Conveyor Arrow » 4410163880 (Creator Store)
+	-- Image du décalque « Conveyor Arrow » 4934594785 (Creator Store, LePerplex) : chevrons sur fond transparent qui
+	-- pointent vers Attachment1 (le long du Beam).
+	local FLECHES = "rbxassetid://4934594776"
 	local function tapis(parent, repere, accent)
 		local points, largeur, dessus = planTapis.points, planTapis.largeur, planTapis.dessus
 		local vitesse = Reglages.TAPIS.vitesse
@@ -604,19 +606,28 @@ return function(R, Disposition, Reglages)
 			bande.Velocity = bande.CFrame.LookVector * vitesse
 
 			-- Flèches : Beam à plat sur la bande, texture qui défile de Attachment0 (amont) vers Attachment1 à la vitesse du
-			-- tapis (TextureSpeed : répétitions par seconde). Attachements : X dans le sens de marche, Y vers le haut.
-			local function attache(nom, s)
-				local attachement = R.Instance.new("Attachment")
-				attachement.Name = nom
-				attachement.CFrame = R.CFrame.new(0, BANDE / 2 + 0.03, (s0 + s1) / 2 - s)
+			-- tapis (TextureSpeed : répétitions par seconde). Bouts : X dans le sens de marche, Y en travers de la bande
+			-- (le ruban s'étale selon Y : Y vers le haut le mettrait debout).
+			-- Bouts en os imbriqués Bande > Amont > Aval > Fleches, et pas en attachements frères : Rojo 7.4 (rojo serve)
+			-- ajoute séparément chaque sous-arbre nouveau d'une pièce existante, dans un ordre quelconque, et laisse à nil
+			-- une référence vers un frère pas encore créé. Imbriqués, le Beam est toujours créé avec ou après ses bouts.
+			local function extremite(nom, s, parent)
+				local noeud = R.Instance.new("Bone")
+				noeud.Name = nom
+				local cadreBout = R.CFrame.new(0, BANDE / 2 + 0.03, (s0 + s1) / 2 - s)
 					* R.CFrame.Angles(0, math.pi / 2, 0)
-				attachement.Parent = bande
-				return attachement
+					* R.CFrame.Angles(math.pi / 2, 0, 0)
+				-- CFrame d'un os : relatif à l'os parent s'il y en a un, sinon à la pièce.
+				noeud.CFrame = if parent:IsA("Bone") then parent.CFrame:Inverse() * cadreBout else cadreBout
+				noeud.Parent = parent
+				return noeud
 			end
+			local amont = extremite("Amont", s0 + 0.5, bande)
+			local aval = extremite("Aval", s1 - 0.5, amont)
 			local fleches = R.Instance.new("Beam")
 			fleches.Name = "Fleches"
-			fleches.Attachment0 = attache("Amont", s0 + 0.5)
-			fleches.Attachment1 = attache("Aval", s1 - 0.5)
+			fleches.Attachment0 = amont
+			fleches.Attachment1 = aval
 			fleches.Texture = FLECHES
 			fleches.TextureMode = R.Enum.TextureMode.Wrap
 			fleches.TextureLength = 2.5
@@ -627,7 +638,7 @@ return function(R, Disposition, Reglages)
 			fleches.Color = R.ColorSequence.new(JAUNE)
 			fleches.Transparency = R.NumberSequence.new(0.2)
 			fleches.LightInfluence = 1
-			fleches.Parent = bande
+			fleches.Parent = aval
 
 			-- Angle couvert par ce châssis (tronçons impairs) au début ou à la fin : bande carrée qui pousse en diagonale.
 			-- interieur[s] : côté (-1 gauche, 1 droite) par où arrive ou repart la bande à ce bout, 0 sans angle.
