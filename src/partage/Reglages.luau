@@ -201,28 +201,48 @@ local NIVEAUX: { NiveauCombat } = {
 		10
 	),
 	niveau({ ennemi("presse_engrenages", 1), ennemi("presse_boulons", 1), ennemi("atelier_cables", 1) }, 120, 15, 15),
-	niveau({ ennemi("atelier_moteurs", 1), ennemi("atelier_cables", 1), ennemi("atelier_moteurs", 1) }, 150, 20, 20),
 	niveau(
-		{ ennemi("atelier_batteries", 1), ennemi("atelier_capteurs", 1), ennemi("atelier_batteries", 1) },
+		{ ennemi("atelier_moteurs", 1.25), ennemi("atelier_cables", 1.25), ennemi("atelier_moteurs", 1.25) },
+		150,
+		20,
+		20
+	),
+	niveau(
+		{ ennemi("atelier_batteries", 1.25), ennemi("atelier_capteurs", 1.25), ennemi("atelier_batteries", 1.25) },
 		150,
 		25,
 		25
 	),
-	niveau({ boss("atelier_capteurs", 1) }, 240, 50, 50),
-	niveau({ ennemi("atelier_chassis", 1), ennemi("atelier_bras", 1), ennemi("atelier_chassis", 1) }, 180, 30, 35),
-	niveau({ ennemi("atelier_cerveaux", 1), ennemi("atelier_chassis", 1), ennemi("atelier_cerveaux", 1) }, 180, 35, 40),
-	niveau({ ennemi("chaine_robots", 1), ennemi("atelier_cerveaux", 1), ennemi("chaine_robots", 1) }, 210, 40, 45),
-	niveau({ ennemi("atelier_drones", 1), ennemi("atelier_androides", 1), ennemi("atelier_drones", 1) }, 210, 45, 50),
+	niveau({ boss("atelier_capteurs", 1.25) }, 240, 50, 50),
 	niveau(
-		{ boss("atelier_mechas", 0.8), ennemi("atelier_titans", 0.8), ennemi("atelier_titans", 0.8) },
-		300,
-		100,
-		100
+		{ ennemi("atelier_chassis", 1.25), ennemi("atelier_bras", 1.25), ennemi("atelier_chassis", 1.25) },
+		180,
+		30,
+		35
 	),
+	niveau(
+		{ ennemi("atelier_cerveaux", 1.25), ennemi("atelier_chassis", 1.25), ennemi("atelier_cerveaux", 1.25) },
+		180,
+		35,
+		40
+	),
+	niveau(
+		{ ennemi("chaine_robots", 1.25), ennemi("atelier_cerveaux", 1.25), ennemi("chaine_robots", 1.25) },
+		210,
+		40,
+		45
+	),
+	niveau(
+		{ ennemi("atelier_drones", 1.25), ennemi("atelier_androides", 1.25), ennemi("atelier_drones", 1.25) },
+		210,
+		45,
+		50
+	),
+	niveau({ boss("atelier_mechas", 1), ennemi("atelier_titans", 1), ennemi("atelier_titans", 1) }, 300, 100, 100),
 }
 
 Reglages.COMBAT = {
-	equipe = 3, -- robots par équipe, de types tous différents
+	equipe = 3, -- robots par équipe ; un même type peut revenir plusieurs fois
 	dureeMax = 60, -- s : au-delà, défaite
 	partRejouer = 0.25, -- part des pièces d'un niveau déjà gagné (arrondie vers le bas, 1 au moins)
 	delaiDemande = 1, -- s au moins entre deux demandes d'un même joueur (lancer, améliorer) ; les autres sont ignorées

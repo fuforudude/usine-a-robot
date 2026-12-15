@@ -27,8 +27,8 @@
 --
 -- CLIENT VERS SERVEUR. Toute demande d'un joueur pas encore chargé, malformée ou trop rapprochée (moins de
 -- Reglages.COMBAT.delaiDemande s depuis la précédente du même genre) est ignorée sans réponse.
--- - LancerCombat(equipe: { string }, niveau: number). equipe : exactement Reglages.COMBAT.equipe types de robots
---     différents, tous débloqués (machine achetée) ; niveau : entier de 1 à ReglesCombat.niveauJouable. Refusé aussi
+-- - LancerCombat(equipe: { string }, niveau: number). equipe : exactement Reglages.COMBAT.equipe types de robots,
+--     tous débloqués (machine achetée), un même type pouvant revenir ; niveau : entier de 1 à ReglesCombat.niveauJouable. Refusé aussi
 --     pendant un combat (jusqu'au retour sur la parcelle) et sans parcelle. Succès : Combat puis EtatJoueur. Refus
 --     d'une demande bien formée : un Message « erreur ».
 -- - AmeliorerRobot(type: string). type : un type de robot débloqué ; coût ReglesCombat.coutAmelioration(niveau

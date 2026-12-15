@@ -635,6 +635,22 @@ return function()
 			expect(profil(b, joueur).combat.niveauMax).to.equal(0)
 		end)
 
+		essai("accepte une équipe de trois fois la seule machine d'un nouveau joueur", function(b)
+			local joueur = arrive(b)
+			b.apparaitre(joueur, Vector3.new(0, 3, 0))
+			b.envoyer(joueur, "LancerCombat", { "presse_boulons", "presse_boulons", "presse_boulons" }, 1)
+			expect(#b.recus("Combat", joueur)).to.equal(1)
+			expect(profil(b, joueur).combat.niveauMax).to.equal(1)
+		end)
+
+		essai("refuse trois fois un robot jamais acheté (triche)", function(b)
+			local joueur = combattant(b)
+			b.envoyer(joueur, "LancerCombat", { "forge_colosses", "forge_colosses", "forge_colosses" }, 1)
+			expect(#b.recus("Combat", joueur)).to.equal(0)
+			expect(#b.recus("Message", joueur)).to.equal(1)
+			expect(profil(b, joueur).combat.niveauMax).to.equal(0)
+		end)
+
 		essai("ignore sans erreur les demandes absurdes", function(b)
 			local joueur = combattant(b)
 			local enorme = {}
@@ -651,7 +667,6 @@ return function()
 					{ EQUIPE, -1 },
 					{ EQUIPE, 1.5 },
 					{ EQUIPE, 99 },
-					{ { "presse_boulons", "presse_boulons", "presse_boulons" }, 1 },
 					{ { "presse_boulons", "presse_engrenages" }, 1 },
 					{ { "presse_boulons", "presse_engrenages", "atelier_cables", "x" }, 1 },
 					{ { a = "presse_boulons", b = "presse_engrenages", c = "atelier_cables" }, 1 },
