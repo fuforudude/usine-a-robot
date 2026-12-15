@@ -109,9 +109,9 @@ return function(R, Disposition)
 		{ "Baril", 35.5, -38.6 },
 		{ "Baril", 37.9, -37.8 },
 		{ "Cone", 31.5, -47.5 },
-		{ "Caisses", -28, 44 },
-		{ "Baril", -24.5, 47 },
-		{ "Baril", -22.2, 46 },
+		{ "Caisses", -5.5, 46.5 }, -- au fond, à droite de l'escalier de l'étage (coin gauche)
+		{ "Baril", -0.8, 48 },
+		{ "Baril", 2.6, 48 },
 		{ "Cone", -7.6, -48.3 }, -- devant le portail (z de -52 à -50), sans le toucher
 		{ "Cone", -14.6, -45.2 },
 	}
@@ -123,14 +123,19 @@ return function(R, Disposition)
 		end
 	end
 
-	-- Aux deux bouts de la place : un chargement en attente.
+	-- Aux deux bouts de la place : un chargement en attente. À l'est, l'arène occupe le bout de la place (Carte.luau) : il
+	-- attend sur l'herbe, sur le côté de l'arène, hors des parcelles.
+	local CHARGEMENTS = {
+		[-1] = { { -144, -6 }, { -140.5, -3 }, { -142.5, -9.5 }, { -138, 7 }, { -138, 11 } },
+		[1] = { { 157, -24 }, { 153.5, -21 }, { 155.5, -27.5 }, { 151, -18.5 }, { 149, -21.5 } },
+	}
 	for _, sens in { -1, 1 } do
-		local x = sens * (PLACE.x / 2 - 8)
-		poser(props, "Caisses", auSol(x, -6), true)
-		poser(props, "Baril", auSol(x - sens * 3.5, -3), true)
-		poser(props, "Baril", auSol(x - sens * 1.5, -9.5), true)
-		poser(props, "Cone", auSol(x - sens * 6, 7), true)
-		poser(props, "Cone", auSol(x - sens * 6, 11), true)
+		local c = CHARGEMENTS[sens]
+		poser(props, "Caisses", auSol(c[1][1], c[1][2]), true)
+		poser(props, "Baril", auSol(c[2][1], c[2][2]), true)
+		poser(props, "Baril", auSol(c[3][1], c[3][2]), true)
+		poser(props, "Cone", auSol(c[4][1], c[4][2]), true)
+		poser(props, "Cone", auSol(c[5][1], c[5][2]), true)
 	end
 
 	return decor

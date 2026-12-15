@@ -23,7 +23,7 @@ return function(R, Disposition, Reglages)
 
 	-- Couleur de chaque parcelle (enseigne, rails du tapis, vente, portail, murs).
 	local ACCENTS = { ROUGE, BLEU, VERT, ORANGE, VIOLET, CYAN }
-	local COULEUR_BOUTON = { generateur = VERT, ameliorateur = JAUNE, decor = CYAN }
+	local COULEUR_BOUTON = { generateur = VERT, ameliorateur = JAUNE, decor = CYAN, etage = VIOLET }
 
 	-- Une pièce du repère donné. options : axe ("X", "Y", "Z" : cylindre, taille donnée telle qu'on la voit), boule, biseau,
 	-- angles (degrés), materiau, transparence, reflet, traversable.
@@ -78,6 +78,10 @@ return function(R, Disposition, Reglages)
 	local NEON = { materiau = MATERIAU.Neon, traversable = true }
 	local PEINTURE = { materiau = MATERIAU.SmoothPlastic, traversable = true } -- bandes peintes, sans relief
 
+	-- Le tapis que construit tapis() : celui du bas, ou celui d'un étage le temps de tapisEtage (repère relevé au plancher,
+	-- dessus relatif à lui). Passé ainsi et non en paramètre pour ne pas toucher aux lignes du tapis voisines des flèches.
+	local planTapis = Disposition.TAPIS
+
 	-- Bloc aux arêtes verticales arrondies (cartoon) : deux blocs croisés et quatre colonnes rondes, même encombrement.
 	local function blocArrondi(poser, nom, taille, centre, couleur, rayon)
 		local x, y, z = taille[1], taille[2], taille[3]
@@ -116,6 +120,12 @@ return function(R, Disposition, Reglages)
 		atelier_chassis = ACIER,
 		atelier_cerveaux = ROSE,
 		chaine_robots = OR,
+		-- Étage 1 : teintes plus profondes, métal plus noble (un cran au-dessus du bas).
+		atelier_drones = rgb(60, 180, 160),
+		atelier_androides = rgb(205, 210, 220),
+		atelier_mechas = rgb(200, 60, 40),
+		atelier_titans = rgb(40, 70, 140),
+		forge_colosses = rgb(48, 44, 52),
 	}
 
 	local machines = {}
@@ -192,6 +202,51 @@ return function(R, Disposition, Reglages)
 		end
 	end
 
+	-- Étage 1 : un drone posé sur son mât, un buste d'androïde, une tourelle à deux canons, un poing géant, un four.
+	function machines.atelier_drones(poser)
+		poser("Mat", { 0.6, 1.6, 0.6 }, { 0, 6.6, 0.6 }, SOMBRE, { axe = "Y" })
+		poser("Drone", { 3.4, 0.8, 3.4 }, { 0, 7.8, 0.6 }, JAUNE)
+		poser("Oeil", { 1.4, 0.4, 0.2 }, { 0, 7.8, -1.2 }, CYAN, NEON)
+		for _, sx in { -1, 1 } do
+			for _, sz in { -1, 1 } do
+				local rotor = { axe = "Y", traversable = true }
+				poser("Rotor", { 1.8, 0.2, 1.8 }, { 1.9 * sx, 8.4, 0.6 + 1.9 * sz }, SOMBRE, rotor)
+			end
+		end
+	end
+
+	function machines.atelier_androides(poser)
+		poser("Cou", { 1.2, 1, 1.2 }, { 0, 6.1, 0.6 }, SOMBRE, { axe = "Y" })
+		poser("Tete", { 2.8, 3, 2.6 }, { 0, 8.1, 0.6 }, rgb(205, 210, 220))
+		poser("Visiere", { 2.2, 0.7, 0.2 }, { 0, 8.4, -0.75 }, VIOLET, NEON)
+		for _, x in { -1.55, 1.55 } do
+			poser("Oreille", { 0.4, 1.4, 1.4 }, { x, 8.1, 0.6 }, VIOLET, { axe = "X" })
+		end
+	end
+
+	function machines.atelier_mechas(poser)
+		poser("Tourelle", { 3.6, 1.4, 3.6 }, { 0, 6.3, 0.6 }, SOMBRE, { axe = "Y" })
+		poser("Blindage", { 4, 1.8, 2.8 }, { 0, 7.9, 1.2 }, rgb(200, 60, 40))
+		for _, x in { -0.9, 0.9 } do
+			poser("Canon", { 0.8, 0.8, 4 }, { x, 7.6, -0.6 }, SOMBRE, { axe = "Z" })
+		end
+	end
+
+	function machines.atelier_titans(poser)
+		poser("Poignet", { 2.4, 1.6, 2.4 }, { 0, 6.4, 0.6 }, SOMBRE, { axe = "Y" })
+		poser("Poing", { 3.6, 2.6, 3 }, { 0, 8.4, 0.6 }, OR)
+		poser("Pouce", { 1, 1.6, 1.2 }, { -2.3, 8.2, 0.2 }, OR)
+		for i = 0, 2 do
+			poser("Phalange", { 0.25, 0.6, 3.1 }, { -1.2 + 1.2 * i, 8.5, 0.6 }, SOMBRE, { traversable = true })
+		end
+	end
+
+	function machines.forge_colosses(poser)
+		poser("Four", { 5, 3.4, 4.4 }, { 0, 7.5, 0.6 }, BRIQUE, { materiau = MATERIAU.Brick })
+		poser("Gueule", { 2.6, 1.6, 0.2 }, { 0, 7.2, -1.65 }, ORANGE, NEON)
+		poser("Chapeau", { 5.6, 0.6, 5 }, { 0, 9.5, 0.6 }, SOMBRE)
+	end
+
 	local function generateur(id, poser)
 		-- Deux dalles posées au sol, dessus à 0,4 (liseré jaune, un peu plus large) et 0,6 (tôle sombre) : jamais deux
 		-- dessus à la même hauteur (controler.luau : couchesDistinctes).
@@ -218,6 +273,11 @@ return function(R, Disposition, Reglages)
 		blindage = rgb(92, 110, 84),
 		emballage = JAUNE,
 		certification = VERT,
+		circuits_dores = OR,
+		bouclier_plasma = rgb(60, 160, 230),
+		turbo = rgb(235, 100, 40),
+		hologramme = rgb(120, 220, 230),
+		noyau_quantique = rgb(120, 70, 200),
 	}
 
 	local portiques = {}
@@ -296,6 +356,51 @@ return function(R, Disposition, Reglages)
 		for _, sens in { -1, 1 } do
 			poser("Ruban", { 2.4, 0.7, 1.8 }, { 2 * sens, 8.25, 0 }, ROUGE)
 			poser("Feu", { 1.2, 1, 1.2 }, { 4 * sens, 8.4, 0 }, VERT, { axe = "Y", materiau = MATERIAU.Neon })
+		end
+	end
+
+	-- Étage 1 : une puce et ses pistes d'or, deux émetteurs et leur arc de plasma, une turbine, un projecteur et son
+	-- hologramme, un noyau dans son gyroscope.
+	function portiques.circuits_dores(poser)
+		poser("Puce", { 3.4, 0.8, 2.6 }, { 0, 8.3, 0 }, SOMBRE)
+		for _, z in { -0.8, 0, 0.8 } do
+			poser("Piste", { 5.2, 0.15, 0.2 }, { 0, 8.78, z }, OR, NEON)
+		end
+	end
+
+	function portiques.bouclier_plasma(poser)
+		poser("Arc", { 4.4, 0.2, 1.2 }, { 0, 7.1, 0 }, CYAN, NEON)
+		for _, x in { -2.9, 2.9 } do
+			poser(
+				"Emetteur",
+				{ 1, 1, 1 },
+				{ x, 4, 0 },
+				CYAN,
+				{ boule = true, materiau = MATERIAU.Neon, traversable = true }
+			)
+		end
+		poser("Generateur", { 3, 1.1, 2.4 }, { 0, 8.45, 0 }, SOMBRE, { materiau = MATERIAU.DiamondPlate })
+	end
+
+	function portiques.turbo(poser)
+		poser("Turbine", { 1.8, 1.8, 3 }, { 0, 8, 0.2 }, SOMBRE, { axe = "Z" })
+		poser("Bague", { 1.95, 1.95, 0.4 }, { 0, 8, -1 }, ORANGE, { axe = "Z", materiau = MATERIAU.Neon })
+		poser("Ogive", { 1, 1, 1 }, { 0, 8, -1.4 }, ACIER, { boule = true })
+	end
+
+	function portiques.hologramme(poser)
+		poser("Projecteur", { 2, 0.5, 2 }, { 0, 8.15, 0 }, SOMBRE, { axe = "Y" })
+		poser("Holo", { 2.2, 0.6, 2.2 }, { 0, 8.7, 0 }, CYAN, { materiau = MATERIAU.ForceField, traversable = true })
+		for _, x in { -3.1, 3.1 } do
+			poser("Laser", { 0.3, 5.6, 0.3 }, { x, 4, 0 }, CYAN, NEON)
+		end
+	end
+
+	function portiques.noyau_quantique(poser)
+		poser("Noyau", { 1.4, 1.4, 1.4 }, { 0, 8.2, 0 }, VIOLET, { boule = true, materiau = MATERIAU.Neon })
+		for _, angle in { 45, -45 } do
+			local anneau = { axe = "X", angles = { 0, angle, 0 }, traversable = true }
+			poser("Anneau", { 0.15, 1.6, 1.6 }, { 0, 8.2, 0 }, OR, anneau)
 		end
 	end
 
@@ -452,7 +557,7 @@ return function(R, Disposition, Reglages)
 	-- rouleaux et pieds sont traversables : rien ne bloque le joueur ; il monte sur le tapis par le châssis.
 	local FLECHES = "rbxassetid://4410163833" -- image du décalque « Conveyor Arrow » 4410163880 (Creator Store)
 	local function tapis(parent, repere, accent)
-		local points, largeur, dessus = Disposition.TAPIS.points, Disposition.TAPIS.largeur, Disposition.TAPIS.dessus
+		local points, largeur, dessus = planTapis.points, planTapis.largeur, planTapis.dessus
 		local vitesse = Reglages.TAPIS.vitesse
 		local BANDE, REBORD, PIED, ROULEAU = 0.2, 0.25, 0.5, 0.42 -- épaisseurs, largeur des rebords, diamètre des rouleaux
 		local chassis, utile = dessus - BANDE, largeur - 2 * REBORD -- dessus du châssis, largeur de la bande
@@ -658,8 +763,9 @@ return function(R, Disposition, Reglages)
 			end
 		end
 
-		-- Quatre lampadaires dans les coins, couleur de la parcelle : de vraies lumières pour les soirs et l'intérieur.
-		for _, coin in { { -40.5, -48.5 }, { 38.5, -48.5 }, { -40.5, 48.5 }, { 38.5, 48.5 } } do
+		-- Quatre lampadaires dans les coins, couleur de la parcelle : de vraies lumières pour les soirs et l'intérieur. Celui du
+		-- fond à gauche est avancé : l'escalier de l'étage occupe le coin (Disposition.ETAGES[1].escalier).
+		for _, coin in { { -40.5, -48.5 }, { 38.5, -48.5 }, { -40.5, 38 }, { 38.5, 48.5 } } do
 			local x, z = coin[1], coin[2]
 			poser("Socle", { 1.6, 1, 1.6 }, { x, 0.5, z }, SOMBRE, { axe = "Y" })
 			poser("Mat", { 0.6, 11, 0.6 }, { x, 6, z }, SOMBRE)
@@ -703,12 +809,12 @@ return function(R, Disposition, Reglages)
 			traversable = true,
 		})
 
-		-- Établi au fond à gauche, palettes chargées près de l'entrée.
-		poser("Plateau", { 6, 0.4, 2.4 }, { -34, 3, 46 }, CARTON, { materiau = MATERIAU.WoodPlanks })
-		for _, x in { -36.6, -31.4 } do
-			poser("Pied", { 0.4, 2.8, 2.2 }, { x, 1.4, 46 }, SOMBRE)
+		-- Établi au fond, entre le bouton du mur et la vente (le coin gauche est à l'escalier), palettes près de l'entrée.
+		poser("Plateau", { 6, 0.4, 2.4 }, { 10, 3, 47.5 }, CARTON, { materiau = MATERIAU.WoodPlanks })
+		for _, x in { 7.4, 12.6 } do
+			poser("Pied", { 0.4, 2.8, 2.2 }, { x, 1.4, 47.5 }, SOMBRE)
 		end
-		poser("Caisse", { 1.4, 0.8, 0.7 }, { -35, 3.6, 46 }, ROUGE, { angles = { 0, 12, 0 } })
+		poser("Caisse", { 1.4, 0.8, 0.7 }, { 9, 3.6, 47.5 }, ROUGE, { angles = { 0, 12, 0 } })
 		for _, palette in { { 34, -44, 8 }, { -11, -47, -15 } } do
 			local x, z, angle = palette[1], palette[2], palette[3]
 			poser(
@@ -723,6 +829,249 @@ return function(R, Disposition, Reglages)
 				angles = { 0, angle * 1.6, 0 },
 			})
 		end
+	end
+
+	-- Étages (Disposition.ETAGES[n], spec 2026-12-15-etages) -----------------------------------------------------------------
+	-- Un étage : plancher percé de sa trémie, poutres de rive et piliers qui le portent au-dessus du bas, réglettes sous le
+	-- plancher (il cache le ciel au rez-de-chaussée : elles rendent la lumière perdue), escalier contre le mur du fond,
+	-- garde-corps, sol peint, tapis et vente de l'étage. Ses boutons et bâtiments vont dans Boutons et Batiments de la
+	-- parcelle, comme ceux du bas. Le tout est masqué par Gameplay tant que l'étage n'est pas acheté.
+	-- Piliers et réglettes : là où le bas ne réserve rien (controler.luau le vérifie) ; piliers le long des murs, sous les
+	-- poutres de rive ; réglettes au-dessus des allées du bas, hors de la statue (seul bâtiment du bas qui monte à 18).
+	local PILIERS = {
+		{ -41, -30 },
+		{ -41, 0 },
+		{ -41, 28 },
+		{ 30.2, -19 },
+		{ 30.2, 12 },
+		{ 30.2, 29 },
+		{ -32, -47.2 },
+		{ 20, -47.2 },
+		{ 5.5, 48.8 },
+		{ 28, 48.8 },
+	}
+	local REGLETTES = { { -30, -26 }, { -30, 14 }, { -3, -26 }, { -3, 14 }, { 22, -26 }, { 22, 14 } }
+
+	-- Garde-corps le long d'une ligne brisée posée sur le sol y : poteaux tous les 12 studs au plus, lisse et main courante
+	-- (les poteaux finissent dessous : pas deux dessus à la même hauteur).
+	local function gardeCorps(poser, points, y)
+		for i = 1, #points - 1 do
+			local a, b = points[i], points[i + 1]
+			local dx, dz = b[1] - a[1], b[2] - a[2]
+			local l = math.sqrt(dx * dx + dz * dz)
+			local n = math.ceil(l / 12)
+			for k = if i == 1 then 0 else 1, n do
+				poser("Poteau", { 0.4, 3.2, 0.4 }, { a[1] + dx * k / n, y + 1.6, a[2] + dz * k / n }, SOMBRE)
+			end
+			local function lisse(nom, haut, epaisseur, couleur)
+				local taille = if math.abs(dx) > math.abs(dz)
+					then { l + epaisseur, epaisseur, epaisseur }
+					else { epaisseur, epaisseur, l + epaisseur }
+				poser(nom, taille, { (a[1] + b[1]) / 2, y + haut, (a[2] + b[2]) / 2 }, couleur)
+			end
+			lisse("Lisse", 1.7, 0.25, SOMBRE)
+			lisse("MainCourante", 3.35, 0.3, JAUNE)
+		end
+	end
+
+	-- Escalier dans son repère (avant -Z : il monte vers l'avant ; largeur selon X) : une marche d'un stud de haut par
+	-- stud de montée, deux limons, et la main courante côté vide (-X) rendue dans gardeCorps.
+	local function escalier(poser, poserGardeCorps, taille, h)
+		local longueur, largeur = math.max(taille.x, taille.z), math.min(taille.x, taille.z) -- taille déjà tournée
+		local marches = math.ceil(h)
+		local giron, montee = longueur / marches, h / marches
+		for k = 1, marches do
+			local z = longueur / 2 - (k - 0.5) * giron
+			poser("Marche", { largeur - 0.8, 0.5, giron }, { 0, k * montee - 0.25, z }, ACIER, {
+				materiau = MATERIAU.DiamondPlate,
+			})
+		end
+		-- Limons : sur la ligne des nez de marche, raccourcis pour tenir dans l'encombrement de l'escalier.
+		local pente = math.atan2(h, longueur)
+		local l = (h - 1.2 * math.cos(pente)) / math.sin(pente)
+		for _, cote in { -1, 1 } do
+			poser(
+				"Limon",
+				{ 0.4, 1.2, l },
+				{ cote * (largeur / 2 - 0.2), h / 2, 0 },
+				SOMBRE,
+				{ angles = { math.deg(pente), 0, 0 } }
+			)
+		end
+		-- Main courante à 3 studs au-dessus des nez de marche, sur quatre poteaux.
+		local x = -(largeur / 2 - 0.2)
+		local lMain = longueur * 0.9 / math.cos(pente)
+		poserGardeCorps(
+			"MainCourante",
+			{ 0.3, 0.3, lMain },
+			{ x, h / 2 + 3, 0 },
+			JAUNE,
+			{ angles = { math.deg(pente), 0, 0 } }
+		)
+		for _, part in { -0.3, -0.1, 0.1, 0.3 } do
+			local z = part * longueur
+			local nez = h / 2 - z * h / longueur
+			poserGardeCorps("Poteau", { 0.25, 3, 0.25 }, { x, nez + 1.5, z }, SOMBRE)
+		end
+	end
+
+	-- Couches du sol peint d'un étage, comme decorParcelle : plaques pleines du plancher (h) à leur dessus, dessus à PAS
+	-- d'écart au moins d'une couche à l'autre (controler.luau : couchesDistinctes).
+	local function solEtage(poser, plan, accent)
+		local h, PAS = plan.hauteur, 0.06
+		local COUCHES = { joint = 1, carrelage = 2, marquage = 3, travail = 4 }
+		local function couche(nom, rang, x1, x2, z1, z2, couleur, materiau)
+			local haut = COUCHES[rang] * PAS
+			poser(nom, { x2 - x1, haut, z2 - z1 }, { (x1 + x2) / 2, h + haut / 2, (z1 + z2) / 2 }, couleur, {
+				materiau = materiau or MATERIAU.SmoothPlastic,
+				traversable = true,
+			})
+		end
+		local p, t = plan.plancher.position, plan.plancher.taille
+		local fx1, fx2, fz1, fz2 = p.x - t.x / 2, p.x + t.x / 2, p.z - t.z / 2, p.z + t.z / 2
+		local q, u = plan.tremie.position, plan.tremie.taille
+		local tx1, tx2, tz1, tz2 = q.x - u.x / 2, q.x + u.x / 2, q.z - u.z / 2, q.z + u.z / 2
+		-- Joints tous les 8 studs, arrêtés au bord de la trémie (aucune plaque au-dessus du vide).
+		local joint, e = rgb(150, 156, 166), 0.075
+		for x = fx1 + 8, fx2 - 1, 8 do
+			local z2 = if x + e > tx1 and x - e < tx2 then tz1 else fz2
+			couche("Joint", "joint", x - e, x + e, fz1, z2, joint)
+		end
+		for z = fz1 + 8, fz2 - 1, 8 do
+			local x1 = if z + e > tz1 and z - e < tz2 then tx2 else fx1
+			couche("Joint", "joint", x1, fx2, z - e, z + e, joint)
+		end
+		-- Carrelage pastel dans le U du tapis, plaque de tôle sous chaque machine, bande de travail devant les portes de la
+		-- base, palier jaune en haut de l'escalier.
+		local pastel = R.Color3.new(
+			accent.R + (1 - accent.R) * 0.65,
+			accent.G + (1 - accent.G) * 0.65,
+			accent.B + (1 - accent.B) * 0.65
+		)
+		local points, demi = plan.tapis.points, plan.tapis.largeur / 2
+		local ux1, ux2 = points[1].x + demi, points[4].x - demi
+		local uz1, uz2 = points[2].z + demi, points[1].z
+		couche("Carrelage", "carrelage", ux1, ux2, uz1, uz2, pastel, MATERIAU.CeramicTiles)
+		for _, achat in Reglages.catalogue(plan.numero) do
+			local place = plan.batiments[achat.id]
+			if achat.effet.genre == "generateur" then
+				local c, s = place.position, place.taille
+				local x1, x2, z1, z2 =
+					c.x - s.x / 2 + 0.2, c.x + s.x / 2 - 0.2, c.z - s.z / 2 + 0.2, c.z + s.z / 2 - 0.2
+				couche("Emplacement", "marquage", x1, x2, z1, z2, rgb(96, 104, 118), MATERIAU.DiamondPlate)
+			end
+		end
+		local base = points[2].z - demi
+		couche("ZoneTravail", "travail", ux1, ux2, base - 3.1, base - 1.9, JAUNE)
+		couche("Palier", "travail", tx2, tx2 + 6, tz1, tz2, JAUNE, MATERIAU.DiamondPlate)
+	end
+
+	local function construireEtage(dossier, numero, poseur, repere, accent, parcelle)
+		local plan = table.clone(Disposition.ETAGES[numero])
+		plan.numero = numero
+		local h = plan.hauteur
+		local modele = nouveau("Model", NOMS.prefixeEtage .. numero, dossier)
+		modele:AddTag(TAGS.etage)
+		modele:SetAttribute(ATTRIBUTS.etage, numero)
+		modele:SetAttribute(ATTRIBUTS.parcelle, parcelle)
+		local origine = { position = { x = 0, y = 0, z = 0 }, lacet = 0 }
+		local function dans(nom)
+			local d = nouveau("Folder", nom, modele)
+			return poseur(d, origine), d
+		end
+
+		-- Plancher : la dalle moins la trémie, en quatre plaques au plus (sud, nord, ouest et est de la trémie).
+		local poserPlancher = dans("Plancher")
+		local p, t = plan.plancher.position, plan.plancher.taille
+		local fx1, fx2, fz1, fz2 = p.x - t.x / 2, p.x + t.x / 2, p.z - t.z / 2, p.z + t.z / 2
+		local q, u = plan.tremie.position, plan.tremie.taille
+		local tx1, tx2, tz1, tz2 = q.x - u.x / 2, q.x + u.x / 2, q.z - u.z / 2, q.z + u.z / 2
+		local dalle = { materiau = MATERIAU.Concrete }
+		for _, r in { { fx1, fx2, fz1, tz1 }, { fx1, fx2, tz2, fz2 }, { fx1, tx1, tz1, tz2 }, { tx2, fx2, tz1, tz2 } } do
+			if r[2] - r[1] > 0.01 and r[4] - r[3] > 0.01 then
+				local taille = { r[2] - r[1], t.y, r[4] - r[3] }
+				local centre = { (r[1] + r[2]) / 2, p.y + t.y / 2, (r[3] + r[4]) / 2 }
+				poserPlancher("Dalle", taille, centre, rgb(205, 209, 214), dalle)
+			end
+		end
+
+		-- Structure : poutres de rive sous les bords (couleur de la parcelle), piliers d'acier sur platine jaune.
+		local poserStructure = dans("Structure")
+		local yPoutre = p.y - 0.5
+		poserStructure("Poutre", { t.x, 1, 1 }, { p.x, yPoutre, fz1 + 0.5 }, accent)
+		poserStructure("Poutre", { t.x, 1, 1 }, { p.x, yPoutre, fz2 - 0.5 }, accent)
+		-- Côté gauche, la poutre s'arrête à la trémie (contre ce bord, l'escalier porte le plancher).
+		poserStructure("Poutre", { 1, 1, tz1 - fz1 - 1 }, { fx1 + 0.5, yPoutre, (fz1 + 1 + tz1) / 2 }, accent)
+		poserStructure("Poutre", { 1, 1, t.z - 2 }, { fx2 - 0.5, yPoutre, p.z }, accent)
+		for _, c in PILIERS do
+			poserStructure(
+				"Platine",
+				{ 1.8, 0.45, 1.8 },
+				{ c[1], 0.225, c[2] },
+				JAUNE,
+				{ materiau = MATERIAU.DiamondPlate }
+			)
+			poserStructure("Pilier", { 1.4, p.y - 1.45, 1.4 }, { c[1], (p.y - 1 + 0.45) / 2, c[2] }, SOMBRE)
+		end
+
+		-- Réglettes sous le plancher : boîtier sombre et tube lumineux, une lumière chacune, sans ombre.
+		local poserEclairage = dans("Eclairage")
+		for _, c in REGLETTES do
+			poserEclairage("Boitier", { 6, 0.4, 1.2 }, { c[1], p.y - 0.2, c[2] }, SOMBRE)
+			local tube = poserEclairage("Tube", { 5.4, 0.3, 0.7 }, { c[1], p.y - 0.55, c[2] }, rgb(255, 226, 170), {
+				materiau = MATERIAU.Neon,
+				traversable = true,
+				transparence = 0.2,
+			})
+			local lumiere = R.Instance.new("PointLight")
+			lumiere.Color = rgb(255, 236, 205)
+			lumiere.Range = 26
+			lumiere.Brightness = 1.4
+			lumiere.Shadows = false
+			lumiere.Parent = tube
+		end
+
+		-- Escalier et garde-corps : le long des bords (0,3 en retrait), autour de la trémie, ouvert à l'arrivée de l'escalier.
+		local poserGardeCorps, dossierGardeCorps = dans("GardeCorps")
+		local repereEscalier = repere * repereDe(plan.escalier)
+		local modeleEscalier = nouveau("Model", "Escalier", modele)
+		local function dansEscalier(parent)
+			return function(nom, taille, centre, couleur, options)
+				return piece(parent, repereEscalier, nom, taille, centre, couleur, options)
+			end
+		end
+		escalier(dansEscalier(modeleEscalier), dansEscalier(dossierGardeCorps), plan.escalier.taille, h)
+		local r = 0.3
+		gardeCorps(poserGardeCorps, {
+			{ tx2, tz1 - r },
+			{ fx1 + r, tz1 - r },
+			{ fx1 + r, fz1 + r },
+			{ fx2 - r, fz1 + r },
+			{ fx2 - r, fz2 - r },
+			{ fx1 + r, fz2 - r },
+		}, h)
+
+		solEtage(dans("Sol"), plan, accent)
+
+		-- Quelques palettes chargées aux coins avant de l'étage, en attendant son décor.
+		local poserAccessoires = dans("Accessoires")
+		for _, palette in { { fx1 + 6, fz1 + 5, 10 }, { fx2 - 5, fz1 + 5, -20 } } do
+			local x, z, angle = palette[1], palette[2], palette[3]
+			poserAccessoires("Palette", { 4, 0.5, 4 }, { x, h + 0.25, z }, CARTON, {
+				materiau = MATERIAU.WoodPlanks,
+				angles = { 0, angle, 0 },
+			})
+			poserAccessoires("Carton", { 3, 2, 3 }, { x, h + 1.5, z }, rgb(205, 160, 105), {
+				materiau = MATERIAU.Cardboard,
+				angles = { 0, angle * 1.6, 0 },
+			})
+		end
+
+		-- Tapis de l'étage : la même construction que celui du bas, dans un repère relevé à la hauteur du plancher.
+		planTapis = { points = plan.tapis.points, largeur = plan.tapis.largeur, dessus = plan.tapis.dessus - h }
+		tapis(nouveau("Model", NOMS.tapis, modele), repere * R.CFrame.new(0, h, 0), accent)
+		planTapis = Disposition.TAPIS
+		vente(poseur(nouveau("Model", NOMS.vente, modele), plan.vente), accent)
 	end
 
 	local FAMILLES = {
@@ -767,27 +1116,40 @@ return function(R, Disposition, Reglages)
 
 		local boutons = nouveau("Folder", NOMS.boutons, parcelle)
 		local batiments = nouveau("Folder", NOMS.batiments, parcelle)
-		for _, achat in Reglages.ACHATS do
-			local id, genre = achat.id, achat.effet.genre
-
-			-- L'achat offert n'a pas de bouton dans Disposition.
-			local b = Disposition.BOUTONS[id]
-			if b then
-				local taille = { b.taille.x, b.taille.y, b.taille.z }
-				local bouton = poseur(boutons, b)(id, taille, { 0, b.taille.y / 2, 0 }, COULEUR_BOUTON[genre], NEON)
-				bouton.CanTouch = true
-				bouton.CanQuery = true
-				bouton:AddTag(TAGS.bouton)
-				bouton:SetAttribute(ATTRIBUTS.achatId, id)
-				bouton:SetAttribute(ATTRIBUTS.parcelle, numero)
+		local function bouton(id, b, couleur)
+			local taille = { b.taille.x, b.taille.y, b.taille.z }
+			local part = poseur(boutons, b)(id, taille, { 0, b.taille.y / 2, 0 }, couleur, NEON)
+			part.CanTouch = true
+			part.CanQuery = true
+			part:AddTag(TAGS.bouton)
+			part:SetAttribute(ATTRIBUTS.achatId, id)
+			part:SetAttribute(ATTRIBUTS.parcelle, numero)
+		end
+		-- Le bas (0) puis chaque étage : ses boutons et bâtiments vont dans les mêmes dossiers, l'étage dans Etages.
+		local etages = nouveau("Folder", NOMS.etages, parcelle)
+		for n = 0, #Disposition.ETAGES do
+			local chaine = Disposition.chaine(n)
+			if n > 0 then
+				local id = Reglages.ETAGES[n].id
+				bouton(id, chaine.boutons[id], COULEUR_BOUTON.etage)
+				construireEtage(etages, n, poseur, repere, accent, numero)
 			end
+			for _, achat in Reglages.catalogue(n) do
+				local id, genre = achat.id, achat.effet.genre
 
-			local place = Disposition.BATIMENTS[id]
-			local batiment = nouveau("Model", id, batiments)
-			batiment:AddTag(TAGS.batiment)
-			batiment:SetAttribute(ATTRIBUTS.achatId, id)
-			batiment:SetAttribute(ATTRIBUTS.parcelle, numero)
-			FAMILLES[genre](id, poseur(batiment, place), accent, place.taille)
+				-- L'achat offert n'a pas de bouton dans Disposition.
+				local b = chaine.boutons[id]
+				if b then
+					bouton(id, b, COULEUR_BOUTON[genre])
+				end
+
+				local place = chaine.batiments[id]
+				local batiment = nouveau("Model", id, batiments)
+				batiment:AddTag(TAGS.batiment)
+				batiment:SetAttribute(ATTRIBUTS.achatId, id)
+				batiment:SetAttribute(ATTRIBUTS.parcelle, numero)
+				FAMILLES[genre](id, poseur(batiment, place), accent, place.taille)
+			end
 		end
 	end
 
