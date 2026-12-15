@@ -135,6 +135,12 @@ return function()
 			expect(Disposition.longueurTapis()).to.equal(168)
 		end)
 
+		it("pose les pièces sur le dessus de la bande", function()
+			for _, distance in { -5, 0, 50, 64, 100, 168, 1e6 } do
+				expect(Disposition.pointTapis(distance).y).to.equal(Disposition.TAPIS.dessus)
+			end
+		end)
+
 		it("ne sort pas de ses bouts", function()
 			expect(presque(Disposition.pointTapis(-5).z, points[1].z)).to.equal(true)
 			expect(presque(Disposition.pointTapis(1e6).z, points[#points].z)).to.equal(true)

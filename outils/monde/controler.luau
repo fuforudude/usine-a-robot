@@ -185,6 +185,8 @@ local CLASSES = {
 	MeshPart = true,
 	PointLight = true,
 	SurfaceAppearance = true, -- teinte de l'Arbre (Decor.luau)
+	Attachment = true, -- bouts des flèches du tapis
+	Beam = true, -- flèches qui défilent sur le tapis, sans script
 }
 
 -- Le décor d'une parcelle (dossier Decor, construction Decor) ne gêne rien de ce que le plan réserve : bâtiments (au-dessus
@@ -455,10 +457,26 @@ for numero, plan in Disposition.PARCELLES do
 		encombrement(vente, repere, Disposition.VENTE, `{nom}.Vente`)
 	end
 
-	-- Tapis : un tronçon par segment ; sa surface totale est celle du U, sans recouvrement.
+	-- Tapis : un tronçon (châssis) par segment ; sa surface totale est celle du U, sans recouvrement. Sa bande a son dessus
+	-- à TAPIS.dessus et emporte le joueur dans le sens du tronçon à Reglages.TAPIS.vitesse (Velocity) ; chaque angle a une
+	-- bande qui pousse en diagonale, vers l'intérieur du U.
 	local tapis = enfant(parcelle, NOMS.tapis, "Model", nom)
 	if tapis then
-		local points, largeur = Disposition.TAPIS.points, Disposition.TAPIS.largeur
+		local points, largeur, haut = Disposition.TAPIS.points, Disposition.TAPIS.largeur, Disposition.TAPIS.dessus
+		local vitesse, angles = Reglages.TAPIS.vitesse, 0
+		local function sensMonde(a, b) -- sens de a vers b, dans le monde
+			local d = roblox.Vector3.new(b.x - a.x, 0, b.z - a.z).Unit
+			return repere:VectorToWorldSpace(d)
+		end
+		local function porte(bande, attendue, ou)
+			local b = boitePiece(bande, repere)
+			verifier(presque(b.y2, haut), `{ou} : dessus à {b.y2} au lieu de TAPIS.dessus`)
+			verifier(bande.CanCollide and bande.Anchored, `{ou} : doit porter le joueur`)
+			verifier(
+				(bande.Velocity - attendue).Magnitude < TOLERANCE,
+				`{ou} : vitesse {bande.Velocity} au lieu de {attendue}`
+			)
+		end
 		verifier(#tapis:GetChildren() == #points - 1, `{nom}.Tapis : {#tapis:GetChildren()} tronçons`)
 		local aire = 0
 		for i = 1, #points - 1 do
@@ -478,8 +496,22 @@ for numero, plan in Disposition.PARCELLES do
 			}
 			aire += (t.x2 - t.x1) * (t.z2 - t.z1)
 			verifier(contient(attendue, t), `{nom}.Tapis : tronçon {i} hors de son tracé`)
-			verifier(presque(t.y1, 0) and presque(t.y2, a.y), `{nom}.Tapis : hauteur du tronçon {i}`)
+			verifier(t.y1 >= -TOLERANCE and t.y2 < haut, `{nom}.Tapis : hauteur du tronçon {i}`)
+			local bande = enfant(troncon, "Bande", "Part", `{nom}.Tapis.Troncon{i}`)
+			if bande then
+				porte(bande, sensMonde(a, b) * vitesse, `{nom}.Tapis.Troncon{i}.Bande`)
+			end
+			for _, angle in troncon:GetChildren() do
+				if angle.Name == "Angle" then
+					angles += 1
+					local c = repere:PointToObjectSpace(angle.CFrame.Position)
+					local k = if presque(c.X, points[i].x) and presque(c.Z, points[i].z) then i else i + 1
+					local diagonale = (sensMonde(points[k - 1], points[k]) + sensMonde(points[k], points[k + 1])).Unit
+					porte(angle, diagonale * vitesse, `{nom}.Tapis.Troncon{i}.Angle`)
+				end
+			end
 		end
+		verifier(angles == #points - 2, `{nom}.Tapis : {angles} angles au lieu de {#points - 2}`)
 		verifier(presque(aire, (Disposition.longueurTapis() + largeur) * largeur), `{nom}.Tapis : trou ou recouvrement`)
 	end
 
