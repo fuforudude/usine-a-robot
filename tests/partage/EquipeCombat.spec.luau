@@ -68,12 +68,34 @@ return function()
 			expect(e.types[2]).to.equal("")
 			e = EquipeCombat.choisir(e, "presse_boulons")
 			expect(table.concat(e.types, ",")).to.equal("presse_engrenages,presse_boulons,presse_engrenages")
-			e = EquipeCombat.toucherPlace(e, 3) -- pas active : le devient, sans se vider
-			expect(e.actif).to.equal(3)
-			expect(e.types[3]).to.equal("presse_engrenages")
+			expect(e.actif).to.equal(3) -- la place vidée est remplie, la suivante devient active
+			e = EquipeCombat.toucherPlace(e, 1) -- pas active : le devient, sans se vider
+			expect(e.actif).to.equal(1)
+			expect(e.types[1]).to.equal("presse_engrenages")
 			e = EquipeCombat.choisir(e, "presse_boulons")
-			expect(e.types[3]).to.equal("presse_boulons")
-			expect(e.actif).to.equal(3) -- pleine : reste là
+			expect(e.types[1]).to.equal("presse_boulons")
+			expect(e.actif).to.equal(2) -- pleine : la place suivante, en boucle
+		end)
+
+		it("remplit les trois places en trois clics sur le même robot", function()
+			local e = EquipeCombat.vide()
+			for _ = 1, 3 do
+				e = EquipeCombat.choisir(e, "presse_boulons")
+			end
+			expect(table.concat(e.types, ",")).to.equal("presse_boulons,presse_boulons,presse_boulons")
+			expect(EquipeCombat.compter(e, "presse_boulons")).to.equal(3)
+		end)
+
+		it("équipe pleine : chaque clic remplace la place active puis passe à la suivante, en boucle", function()
+			local e = EquipeCombat.meilleure(achats("presse_engrenages")) -- 3 x presse_engrenages, place 1 active
+			local suite = { "presse_boulons", "presse_boulons", "presse_boulons", "presse_boulons" }
+			local actifs = {}
+			for _, type in suite do
+				e = EquipeCombat.choisir(e, type)
+				table.insert(actifs, e.actif)
+			end
+			expect(table.concat(actifs, ",")).to.equal("2,3,1,2")
+			expect(table.concat(e.types, ",")).to.equal("presse_boulons,presse_boulons,presse_boulons")
 		end)
 
 		it("ne modifie jamais l'équipe reçue", function()

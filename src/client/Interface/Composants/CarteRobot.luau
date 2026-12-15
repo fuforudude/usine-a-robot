@@ -4,6 +4,7 @@
 -- Sans modèle (World ne l'a pas livré), l'image est l'initiale du robot : l'écran reste utilisable.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local MiseEnPageCombat = require(ReplicatedStorage.Partage.MiseEnPageCombat)
 local Nombres = require(ReplicatedStorage.Partage.Nombres)
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
 local BoutonComposant = require(script.Parent.Bouton)
@@ -89,8 +90,8 @@ function CarteRobot.creer(parent: Instance, nom: string, type: string, couleur: 
 	cadreImage.BackgroundColor3 = Style.COULEURS.fondSombre
 	cadreImage.BackgroundTransparency = 0.45
 	cadreImage.BorderSizePixel = 0
-	cadreImage.Position = UDim2.fromScale(0.07, 0.07)
-	cadreImage.Size = UDim2.fromScale(0.86, 0.46)
+	cadreImage.Position = UDim2.fromScale(0.07, MiseEnPageCombat.CARTE.image.y)
+	cadreImage.Size = UDim2.fromScale(0.86, MiseEnPageCombat.CARTE.image.h)
 	cadreImage.ZIndex = 3
 	local coins = Instance.new("UICorner")
 	coins.CornerRadius = UDim.new(0, 8)
@@ -103,20 +104,21 @@ function CarteRobot.creer(parent: Instance, nom: string, type: string, couleur: 
 	local titre = Style.texte(face, "NomRobot", CarteRobot.nom(type), {
 		gras = true,
 		contour = 1.5,
-		tailleMin = 9,
+		tailleMin = MiseEnPageCombat.TEXTE_MIN,
 		tailleMax = 14,
 	})
-	titre.Position = UDim2.fromScale(0.04, 0.55)
-	titre.Size = UDim2.fromScale(0.92, 0.15)
+	-- Le nom complet, sur deux lignes au besoin (jamais coupé : MiseEnPageCombat.CARTE.nom est sa place).
+	titre.Position = UDim2.fromScale((1 - MiseEnPageCombat.CARTE.texte) / 2, MiseEnPageCombat.CARTE.nom.y)
+	titre.Size = UDim2.fromScale(MiseEnPageCombat.CARTE.texte, MiseEnPageCombat.CARTE.nom.h)
 	titre.ZIndex = 4
 	local stats = Style.texte(face, "Stats", "", {
 		gras = true,
 		couleur = Style.COULEURS.texteDiscret,
-		tailleMin = 9,
+		tailleMin = MiseEnPageCombat.TEXTE_MIN,
 		tailleMax = 13,
 	})
-	stats.Position = UDim2.fromScale(0.04, 0.7)
-	stats.Size = UDim2.fromScale(0.92, 0.28)
+	stats.Position = UDim2.fromScale((1 - MiseEnPageCombat.CARTE.texte) / 2, MiseEnPageCombat.CARTE.stats.y)
+	stats.Size = UDim2.fromScale(MiseEnPageCombat.CARTE.texte, MiseEnPageCombat.CARTE.stats.h)
 	stats.ZIndex = 4
 
 	local fond = Instance.new("Frame")
@@ -132,7 +134,12 @@ function CarteRobot.creer(parent: Instance, nom: string, type: string, couleur: 
 	coinsFond.CornerRadius = UDim.new(0.5, 0)
 	coinsFond.Parent = fond
 	Style.contour(fond, 1.5)
-	local nombre = Style.texte(fond, "Nombre", "", { titre = true, contour = 1.5, tailleMin = 9, tailleMax = 16 })
+	local nombre = Style.texte(
+		fond,
+		"Nombre",
+		"",
+		{ titre = true, contour = 1.5, tailleMin = MiseEnPageCombat.TEXTE_MIN, tailleMax = 16 }
+	)
 	nombre.ZIndex = 7
 	fond.Parent = face
 	return { bouton = bouton, type = type, pastille = nombre, apercu = image }

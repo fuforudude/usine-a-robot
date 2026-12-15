@@ -99,12 +99,13 @@ function EquipeCombat.toucherPlace(equipe: Equipe, rang: number): Equipe
 	return neuve
 end
 
---- Toucher un robot : il prend la place active, puis la place active passe à la première place vide (ou reste là si
---- l'équipe est pleine : le robot suivant remplace celui-ci). Le même robot peut occuper plusieurs places.
+--- Toucher un robot : il prend la place active, puis la place active passe à la première place vide ou, l'équipe étant
+--- pleine, à la place suivante (en boucle : trois clics sur un robot remplissent ou remplacent les trois places). Le même
+--- robot peut occuper plusieurs places.
 function EquipeCombat.choisir(equipe: Equipe, type: string): Equipe
 	local neuve = copie(equipe)
 	neuve.types[neuve.actif] = type
-	neuve.actif = premiereVide(neuve) or neuve.actif
+	neuve.actif = premiereVide(neuve) or (neuve.actif % COMBAT.equipe) + 1
 	return neuve
 end
 

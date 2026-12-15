@@ -241,14 +241,9 @@ function ChoixCombat.monter()
 		table.insert(
 			connexions,
 			carte.bouton.racine.Activated:Connect(function()
+				local rangPlace = equipe.actif -- la place que ce clic remplit
 				equipe = EquipeCombat.choisir(equipe, type)
 				rafraichir()
-				local rangPlace = 1
-				for i = 1, Reglages.COMBAT.equipe do
-					if equipe.types[i] == type then
-						rangPlace = i
-					end
-				end
 				if places[rangPlace] then
 					BoutonComposant.pulser(places[rangPlace])
 				end
@@ -312,7 +307,8 @@ function ChoixCombat.monter()
 	coinsCentre.Parent = centre
 	local nomNiveau = Style.texte(centre, "Nom", "", { titre = true, contour = 2, tailleMin = 12, tailleMax = 22 })
 	nomNiveau.Size = UDim2.fromScale(1, 0.6)
-	local statut = Style.texte(centre, "Statut", "", { gras = true, tailleMin = 9, tailleMax = 14 })
+	local statut =
+		Style.texte(centre, "Statut", "", { gras = true, tailleMin = MiseEnPageCombat.TEXTE_MIN, tailleMax = 14 })
 	statut.Position = UDim2.fromScale(0, 0.58)
 	statut.Size = UDim2.fromScale(1, 0.38)
 	centre.Parent = rangeeNiveau
@@ -344,7 +340,7 @@ function ChoixCombat.monter()
 		contenu,
 		"Detail",
 		"",
-		{ couleur = Style.COULEURS.texteDiscret, tailleMin = 9, tailleMax = 14, gras = true }
+		{ couleur = Style.COULEURS.texteDiscret, tailleMin = MiseEnPageCombat.TEXTE_MIN, tailleMax = 14, gras = true }
 	)
 
 	-- Les actions : Améliorer (orange) et Lancer (vert, le plus visible).

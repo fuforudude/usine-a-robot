@@ -13,6 +13,18 @@ MiseEnPageCombat.BOUTON_MIN = 48 -- px : plus petite taille d'un bouton, dans le
 MiseEnPageCombat.PLACE_MIN = 52 -- px : plus petit côté d'une place de l'équipe
 MiseEnPageCombat.CARTE_MIN = 72 -- px : plus petite largeur de la carte d'un robot
 MiseEnPageCombat.BARRE = 8 -- px : épaisseur de la barre de défilement
+MiseEnPageCombat.FERMER = 48 -- px : côté du bouton de fermeture, dans le bandeau de chaque fenêtre
+MiseEnPageCombat.TEXTE_MIN = 10 -- px : plus petit texte lisible (nom et statistiques d'une carte), au Galaxy A06 compris
+MiseEnPageCombat.CARTE_RATIO = 1.4 -- hauteur d'une carte / sa largeur
+-- Cadres d'une carte de robot (parts de sa hauteur) : l'image, le nom sur deux lignes, trois lignes de statistiques ; et la
+-- part de sa largeur qu'occupe le texte.
+MiseEnPageCombat.CARTE = {
+	image = { y = 0.06, h = 0.4 },
+	nom = { y = 0.47, h = 0.22 },
+	stats = { y = 0.7, h = 0.28 },
+	texte = 0.92,
+}
+local LARGEUR_LETTRE = 0.6 -- largeur moyenne d'une lettre, en parts de la taille du texte (estimation prudente)
 
 export type Bloc = { min: number, max: number, poids: number } -- hauteurs en px
 export type Rect = { x: number, y: number, l: number, h: number }
@@ -33,6 +45,29 @@ end
 function MiseEnPageCombat.interieur(largeur: number, hauteur: number): (number, number)
 	local m = 2 * MiseEnPageCombat.MARGE
 	return largeur - m, hauteur - MiseEnPageCombat.EPAISSEUR - MiseEnPageCombat.bandeau(hauteur) - m
+end
+
+--- Nombre de lignes d'un texte à la taille `taille` (px) dans `largeur` px : retour à la ligne entre les mots, une lettre
+--- valant LARGEUR_LETTRE x taille. Un mot plus large que la ligne compte pour plusieurs lignes (il serait coupé).
+function MiseEnPageCombat.lignes(texte: string, largeur: number, taille: number): number
+	local capacite = math.max(1, math.floor(largeur / (LARGEUR_LETTRE * taille)))
+	local lignes, courante = 1, 0
+	for mot in string.gmatch(texte, "%S+") do
+		local n = utf8.len(mot) or #mot
+		if courante == 0 then
+			courante = n
+		elseif courante + 1 + n <= capacite then
+			courante += 1 + n
+		else
+			lignes += 1
+			courante = n
+		end
+		if courante > capacite then
+			lignes += math.ceil(courante / capacite) - 1
+			courante = capacite
+		end
+	end
+	return lignes
 end
 
 --- Hauteurs d'une pile de blocs dans `total` px, séparés par `ecart` : chacun a au moins son minimum, le reste se partage selon
@@ -81,7 +116,7 @@ export type Choix = {
 	gauche: Rect, -- la liste des robots (relative au contenu)
 	droite: Rect, -- l'équipe, le niveau et les boutons
 	colonnes: number, -- cartes par rangée
-	carte: { l: number, h: number },
+	carte: { l: number, h: number, hauteurNom: number, largeurNom: number }, -- px ; le nom tient sur deux lignes
 	slot: number, -- côté d'une place de l'équipe
 	hauteurSlots: number,
 	hauteurNiveau: number,
@@ -118,7 +153,12 @@ function MiseEnPageCombat.choix(zoneL: number, zoneH: number): Choix
 		gauche = { x = m, y = m, l = gl, h = uh },
 		droite = { x = m + gl + 2 * ecart, y = m, l = dl, h = uh },
 		colonnes = colonnes,
-		carte = { l = carteL, h = math.floor(carteL * 1.3) },
+		carte = {
+			l = carteL,
+			h = math.floor(carteL * MiseEnPageCombat.CARTE_RATIO),
+			hauteurNom = math.floor(carteL * MiseEnPageCombat.CARTE_RATIO * MiseEnPageCombat.CARTE.nom.h),
+			largeurNom = math.floor(carteL * MiseEnPageCombat.CARTE.texte),
+		},
 		slot = slot,
 		hauteurSlots = hauteurs[1],
 		hauteurNiveau = hauteurs[2],
@@ -166,33 +206,41 @@ export type Fin = {
 	panneau: { l: number, h: number },
 	bandeau: number,
 	interieur: { l: number, h: number },
+	gains: boolean, -- les trois cases de gains sont montrées (victoire)
 	hauteurMessage: number,
-	hauteurGains: number,
+	hauteurGains: number, -- 0 sans gains
 	hauteurInfo: number,
 	hauteurActions: number,
 	bouton: { l: number, h: number },
 	ok: boolean,
 }
 
---- Écran de fin : le message (victoire ou défaite), trois cases de gains, une ligne d'information, les boutons.
-function MiseEnPageCombat.fin(zoneL: number, zoneH: number): Fin
-	local l, h = MiseEnPageCombat.panneau(zoneL, zoneH, 580, 420)
+--- Écran de fin. Victoire : le message, trois cases de gains, une ligne d'information, les boutons. Défaite : pas de gains à
+--- montrer, donc pas de cases vides : fenêtre plus basse, le message (« Aucun gain : améliore tes robots ») y prend la place.
+function MiseEnPageCombat.fin(zoneL: number, zoneH: number, victoire: boolean?): Fin
+	local gagne = victoire ~= false
+	local l, h = MiseEnPageCombat.panneau(zoneL, zoneH, 580, if gagne then 420 else 300)
 	local ul, uh = MiseEnPageCombat.interieur(l, h)
-	local hauteurs, tient = MiseEnPageCombat.repartir(uh, {
-		{ min = 34, max = 70, poids = 1 },
+	local blocs: { Bloc } = {
+		{ min = 34, max = if gagne then 70 else 110, poids = 1 },
 		{ min = 56, max = 100, poids = 2 },
 		{ min = 22, max = 40, poids = 1 },
 		{ min = 52, max = 64, poids = 1 },
-	}, MiseEnPageCombat.ECART + 2)
+	}
+	if not gagne then
+		table.remove(blocs, 2)
+	end
+	local hauteurs, tient = MiseEnPageCombat.repartir(uh, blocs, MiseEnPageCombat.ECART + 2)
 	return {
 		panneau = { l = l, h = h },
 		bandeau = MiseEnPageCombat.bandeau(h),
 		interieur = { l = ul, h = uh },
+		gains = gagne,
 		hauteurMessage = hauteurs[1],
-		hauteurGains = hauteurs[2],
-		hauteurInfo = hauteurs[3],
-		hauteurActions = hauteurs[4],
-		bouton = { l = math.clamp(math.floor(ul * 0.4), 130, 220), h = hauteurs[4] },
+		hauteurGains = if gagne then hauteurs[2] else 0,
+		hauteurInfo = hauteurs[if gagne then 3 else 2],
+		hauteurActions = hauteurs[if gagne then 4 else 3],
+		bouton = { l = math.clamp(math.floor(ul * 0.4), 130, 220), h = hauteurs[if gagne then 4 else 3] },
 		ok = tient and ul >= 2 * 130 + MiseEnPageCombat.ECART,
 	}
 end

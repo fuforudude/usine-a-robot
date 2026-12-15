@@ -5,6 +5,7 @@ return function()
 
 	-- Zones de ScreenGui (fenêtre moins la barre du haut, 58 px sur téléphone) : 705 x 280 est celle du Galaxy A06 (705 x 338).
 	local ECRANS = {
+		{ 705, 338 },
 		{ 705, 280 },
 		{ 800, 302 },
 		{ 874, 344 },
@@ -129,6 +130,81 @@ return function()
 					+ f.hauteurActions
 					+ 3 * (MiseEnPageCombat.ECART + 2)
 				expect(pile <= f.interieur.h).to.equal(true)
+			end
+		end)
+
+		it(
+			"en défaite, n'a ni cases de gains ni grand vide : le message et les boutons remplissent la fenêtre",
+			function()
+				for _, e in ECRANS do
+					local victoire, defaite =
+						MiseEnPageCombat.fin(e[1], e[2], true), MiseEnPageCombat.fin(e[1], e[2], false)
+					expect(defaite.ok).to.equal(true)
+					expect(defaite.gains).to.equal(false)
+					expect(defaite.hauteurGains).to.equal(0)
+					expect(victoire.gains).to.equal(true)
+					expect(defaite.bouton.h >= B and defaite.bouton.l >= 130).to.equal(true)
+					expect(defaite.panneau.h <= victoire.panneau.h).to.equal(true)
+					local pile = defaite.hauteurMessage
+						+ defaite.hauteurInfo
+						+ defaite.hauteurActions
+						+ 2 * (MiseEnPageCombat.ECART + 2)
+					expect(pile <= defaite.interieur.h).to.equal(true)
+					-- Vide restant sous les boutons : moins de 25 % du contenu (les maximums des blocs bornent la fenêtre).
+					expect(defaite.interieur.h - pile <= 0.25 * defaite.interieur.h).to.equal(true)
+				end
+			end
+		)
+	end)
+
+	describe("noms des robots sur les cartes", function()
+		it("tiennent en entier, sur au plus deux lignes de 10 px au moins, sur tous les écrans", function()
+			local Reglages = require(ReplicatedStorage.Partage.Reglages)
+			local EquipeCombat = require(ReplicatedStorage.Partage.EquipeCombat)
+			local taille = MiseEnPageCombat.TEXTE_MIN
+			for _, e in ECRANS do
+				local c = MiseEnPageCombat.choix(e[1], e[2]).carte
+				expect(c.hauteurNom >= 2 * taille + 2).to.equal(true) -- deux lignes de 10 px
+				for _, type in EquipeCombat.ordre() do
+					local nom = Reglages.PAR_ID[type].nom
+					expect(MiseEnPageCombat.lignes(nom, c.largeurNom, taille) <= 2).to.equal(true)
+				end
+			end
+		end)
+
+		it("compte les lignes d'un texte", function()
+			expect(MiseEnPageCombat.lignes("Presse", 100, 10)).to.equal(1)
+			expect(MiseEnPageCombat.lignes("Presse à engrenages", 80, 10)).to.equal(2)
+			expect(MiseEnPageCombat.lignes("un deux trois quatre cinq six", 40, 10) > 2).to.equal(true)
+			expect(MiseEnPageCombat.lignes("Anticonstitutionnellement", 40, 10) > 1).to.equal(true) -- mot trop large : coupé
+		end)
+	end)
+
+	describe("boutons au Galaxy A06 (705 x 338, zone 705 x 280)", function()
+		it("font tous au moins 48 px dans les deux sens, fermeture comprise", function()
+			for _, e in { { 705, 338 }, { 705, 280 } } do
+				local c = MiseEnPageCombat.choix(e[1], e[2])
+				local a = MiseEnPageCombat.amelioration(e[1], e[2])
+				local boutons = {
+					{ "Fermer (choix)", MiseEnPageCombat.FERMER, MiseEnPageCombat.FERMER },
+					{ "Flèche", c.fleche, c.hauteurNiveau },
+					{ "Améliorer", c.ameliorer, c.hauteurActions },
+					{ "Lancer", c.lancer, c.hauteurActions },
+					{ "Place de l'équipe", c.slot, c.slot },
+					{ "Carte de robot", c.carte.l, c.carte.h },
+					{ "Améliorer (une ligne)", a.bouton.l, a.bouton.h },
+				}
+				for _, gagne in { true, false } do
+					local f = MiseEnPageCombat.fin(e[1], e[2], gagne)
+					table.insert(boutons, { "Fin", f.bouton.l, f.bouton.h })
+					expect(f.bandeau >= MiseEnPageCombat.FERMER + 4).to.equal(true) -- la croix tient dans le bandeau
+				end
+				expect(c.bandeau >= MiseEnPageCombat.FERMER + 4 and a.bandeau >= MiseEnPageCombat.FERMER + 4).to.equal(
+					true
+				)
+				for _, b in boutons do
+					expect(b[2] >= B and b[3] >= B).to.equal(true)
+				end
 			end
 		end)
 	end)

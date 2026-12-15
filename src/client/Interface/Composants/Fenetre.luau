@@ -66,11 +66,17 @@ function Fenetre.creer(options: Options): Fenetre
 	local face = panneau:FindFirstChild("Face") :: Frame
 	local bandeau = face:FindFirstChild("Bandeau") :: Frame
 
-	local fermer = BoutonComposant.creer(bandeau, "Fermer", "", Style.COULEURS.danger, Vector2.new(48, 48))
+	local fermer = BoutonComposant.creer(
+		bandeau,
+		"Fermer",
+		"",
+		Style.COULEURS.danger,
+		Vector2.new(MiseEnPageCombat.FERMER, MiseEnPageCombat.FERMER)
+	)
 	fermer.texte.Visible = false
 	fermer.racine.AnchorPoint = Vector2.new(1, 0.5)
 	fermer.racine.Position = UDim2.new(1, -8, 0.5, -1)
-	fermer.racine.Size = UDim2.fromOffset(48, 48)
+	fermer.racine.Size = UDim2.fromOffset(MiseEnPageCombat.FERMER, MiseEnPageCombat.FERMER)
 	fermer.racine.ZIndex = 5
 	fermer.face.ZIndex = 5
 	local croix = Icones.croix(fermer.face, "Croix")
