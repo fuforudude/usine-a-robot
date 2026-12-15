@@ -1,127 +1,118 @@
--- Placement visuel des robots : décalage des naissances, attente quand la place est prise, place sur le tapis.
+-- Placement visuel des robots : lots à pleine production, place sur le tapis.
 return function()
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local Disposition = require(ReplicatedStorage.Partage.Disposition)
 	local PlacementRobots = require(ReplicatedStorage.Partage.PlacementRobots)
+	local Regles = require(ReplicatedStorage.Partage.Regles)
 	local Reglages = require(ReplicatedStorage.Partage.Reglages)
 
 	local VITESSE = Reglages.TAPIS.vitesse
 	local ESPACE = PlacementRobots.ESPACE
 
-	local function generateurs()
-		local ordre, distances = {}, {}
+	local function generateurs(): { string }
+		local ids = {}
 		for _, achat in Reglages.ACHATS do
 			if achat.effet.genre == "generateur" then
-				table.insert(ordre, achat.id)
-				distances[achat.id] = Disposition.BATIMENTS[achat.id].distanceTapis
+				table.insert(ids, achat.id)
 			end
 		end
-		return ordre, distances
+		return ids
 	end
 
-	describe("decalages", function()
-		it(
-			"ne bouge pas un générateur seul à sa distance et décale le second d'un générateur face à face",
-			function()
-				local d = PlacementRobots.decalages({ "a", "b", "c" }, { a = 54, b = 42, c = 54 }, 3)
-				expect(d.a).to.equal(0)
-				expect(d.b).to.equal(0)
-				expect(d.c).to.equal(3)
-			end
-		)
-
-		it("décale le troisième deux fois plus loin", function()
-			local d = PlacementRobots.decalages({ "a", "b", "c" }, { a = 6, b = 6, c = 6 }, 3)
-			expect(d.a).to.equal(0)
-			expect(d.b).to.equal(3)
-			expect(d.c).to.equal(6)
+	describe("lot", function()
+		it("laisse un robot paraître seul quand personne n'est à moins d'un espace", function()
+			expect(PlacementRobots.lot(54, 100, {}, VITESSE)).to.equal(nil)
+			expect(PlacementRobots.lot(54, 100, { { distance = 6, depart = 99.9 } }, VITESSE)).to.equal(nil)
+			expect(PlacementRobots.lot(54, 100, { { distance = 54 + ESPACE, depart = 100 } }, VITESSE)).to.equal(nil)
+			expect(PlacementRobots.lot(54, 100, { { distance = 54 - ESPACE, depart = 100 } }, VITESSE)).to.equal(nil)
 		end)
 
-		it(
-			"sépare les 10 générateurs réels d'au moins un espace de robot, sans en pousser un dans une porte",
-			function()
-				local ordre, distances = generateurs()
-				local d = PlacementRobots.decalages(ordre, distances, ESPACE)
-				local finales: { number } = {}
-				local decales = 0
-				for _, id in ordre do
-					table.insert(finales, distances[id] + d[id])
-					if d[id] > 0 then
-						decales += 1
+		it("met un robot dans le lot du robot affiché à moins d'un espace, devant ou derrière", function()
+			expect(PlacementRobots.lot(54, 100, { { distance = 55, depart = 100 } }, VITESSE)).to.equal(1)
+			expect(PlacementRobots.lot(54, 100, { { distance = 52.5, depart = 100 } }, VITESSE)).to.equal(1)
+			expect(PlacementRobots.lot(54, 100, { { distance = 54, depart = 100 } }, VITESSE)).to.equal(1)
+		end)
+
+		it("compte un robot affiché à sa place au moment de la naissance (il avance depuis sa date)", function()
+			local passe = { distance = 30, depart = 99 } -- à 40 studs à t = 100
+			expect(PlacementRobots.lot(41, 100, { passe }, VITESSE)).to.equal(1)
+			expect(PlacementRobots.lot(30, 100, { passe }, VITESSE)).to.equal(nil)
+			local futur = { distance = 30, depart = 100.2 } -- pas encore parti : reste à 30
+			expect(PlacementRobots.lot(31, 100, { futur }, VITESSE)).to.equal(1)
+		end)
+
+		it("choisit le plus proche quand plusieurs robots sont à moins d'un espace", function()
+			local affiches = { { distance = 52, depart = 100 }, { distance = 55.5, depart = 100 } }
+			expect(PlacementRobots.lot(54.2, 100, affiches, VITESSE)).to.equal(2)
+			expect(PlacementRobots.lot(53, 100, affiches, VITESSE)).to.equal(1)
+		end)
+
+		it("ne laisse jamais deux robots affichés à moins d'un espace, à toute cadence", function()
+			-- Les 10 générateurs réels produisent, plus vite que le tapis ne peut les loger : 3 robots par seconde et par
+			-- générateur, 30 secondes. Les robots affichés roulent à la même vitesse : leurs écarts ne changent jamais.
+			local ids = generateurs()
+			local naissances = {}
+			for _, id in ids do
+				for k = 0, 89 do
+					table.insert(naissances, { id = id, depart = 100 + k / 3 + #naissances * 1e-4 })
+				end
+			end
+			table.sort(naissances, function(a, b)
+				return a.depart < b.depart
+			end)
+			local affiches = {}
+			local lots = 0
+			for _, n in naissances do
+				local distance = Disposition.departTapis(n.id)
+				if PlacementRobots.lot(distance, n.depart, affiches, VITESSE) then
+					lots += 1
+				else
+					table.insert(affiches, { distance = distance, depart = n.depart })
+				end
+			end
+			expect(lots > 0).to.equal(true)
+			expect(#affiches < #naissances).to.equal(true)
+			for i = 1, #affiches do
+				for j = i + 1, #affiches do
+					local dateMax = math.max(affiches[i].depart, affiches[j].depart)
+					local ecart = math.abs(
+						PlacementRobots.place(affiches[i], dateMax, VITESSE)
+							- PlacementRobots.place(affiches[j], dateMax, VITESSE)
+					)
+					if ecart < ESPACE - 1e-6 then
+						error(`robots {i} et {j} à {ecart} studs`)
 					end
 				end
-				expect(#finales).to.equal(10)
-				expect(decales).to.equal(5) -- cinq paires face à face (54, 42, 30, 18, 6)
-				table.sort(finales)
-				for i = 2, #finales do
-					expect(finales[i] - finales[i - 1] >= ESPACE - 1e-6).to.equal(true)
-				end
-				-- Le dernier point de naissance reste avant la première porte (aucune marque sautée).
-				expect(finales[#finales] < 64).to.equal(true)
 			end
-		)
+		end)
+
+		it("garde séparés les deux robots de générateurs face à face nés au même instant", function()
+			local affiches = {}
+			for _, id in generateurs() do
+				local distance = Disposition.departTapis(id)
+				expect(PlacementRobots.lot(distance, 100, affiches, VITESSE)).to.equal(nil)
+				table.insert(affiches, { distance = distance, depart = 100 })
+			end
+			expect(#affiches).to.equal(10)
+		end)
 	end)
 
-	describe("attente", function()
-		it("est nulle quand personne n'est près", function()
-			expect(PlacementRobots.attente(54, 100, {}, VITESSE)).to.equal(0)
-			expect(PlacementRobots.attente(54, 100, { { distance = 6, depart = 99.9 } }, VITESSE)).to.equal(0) -- 50 studs plus loin
-			expect(PlacementRobots.attente(54, 100, { { distance = 54 + ESPACE, depart = 100 } }, VITESSE)).to.equal(0) -- à un espace
+	describe("restants", function()
+		it("compte les robots du lot pas encore vendus", function()
+			local arrivees = { 110, 110.2, 110.5 }
+			expect(PlacementRobots.restants(arrivees, 100)).to.equal(3)
+			expect(PlacementRobots.restants(arrivees, 110.1)).to.equal(2)
+			expect(PlacementRobots.restants(arrivees, 110.5)).to.equal(0) -- vendu à sa date exacte
+			expect(PlacementRobots.restants({}, 100)).to.equal(0)
 		end)
 
-		it(
-			"fait attendre un robot qui naîtrait sur un autre né au même instant, jusqu'à un espace d'écart",
-			function()
-				local autre = { distance = 30, depart = 100 }
-				local attente = PlacementRobots.attente(30, 100, { autre }, VITESSE)
-				expect(attente > 0).to.equal(true)
-				expect(math.abs(attente - ESPACE / VITESSE) < 1e-9).to.equal(true)
-				-- Après l'attente, l'autre a avancé de l'espace : plus de conflit.
-				expect(PlacementRobots.attente(30, 100 + attente, { autre }, VITESSE)).to.equal(0)
-			end
-		)
-
-		it(
-			"fait attendre un robot qui naîtrait devant ou derrière un autre en passage, jamais au-delà du maximum",
-			function()
-				local derriere = { distance = 29 - VITESSE, depart = 99 } -- à 29 studs à t = 100
-				local attente = PlacementRobots.attente(30, 100, { derriere }, VITESSE)
-				-- Il doit passer, puis avoir un espace d'avance : (30 + 3 - 29) / 10 = 0,4 s
-				expect(math.abs(attente - 0.4) < 1e-9).to.equal(true)
-				local devant = { distance = 31 - VITESSE, depart = 99 } -- à 31 studs à t = 100
-				expect(math.abs(PlacementRobots.attente(30, 100, { devant }, VITESSE) - 0.2) < 1e-9).to.equal(true)
-				-- Trois robots en file serrée : l'attente est plafonnée.
-				local file = {}
-				for rang = 0, 4 do
-					table.insert(file, { distance = 30, depart = 100 - rang * 0.1 })
-				end
-				expect(PlacementRobots.attente(30, 100, file, VITESSE) <= PlacementRobots.ATTENTE_MAX).to.equal(true)
-			end
-		)
-
-		it("compte un voisin pas encore parti à sa distance de naissance", function()
-			local futur = { distance = 30, depart = 100.2 } -- attend lui-même jusqu'à 100,2
-			local attente = PlacementRobots.attente(30, 100, { futur }, VITESSE)
-			-- Il reste à 30 jusqu'à 100,2 puis avance : espace libre à 100,2 + 0,3.
-			expect(math.abs(attente - 0.5) < 1e-9).to.equal(true)
+		it("suit la date de vente du serveur pour chaque robot du lot", function()
+			-- Un robot né à t = 100 en `id` est vendu à t + dureeTrajet : même instant que dans PlacementRobots.restants.
+			local id = "presse_boulons"
+			local arrivee = 100 + Regles.dureeTrajet(id)
+			expect(PlacementRobots.restants({ arrivee }, arrivee - 0.01)).to.equal(1)
+			expect(PlacementRobots.restants({ arrivee }, arrivee)).to.equal(0)
 		end)
-
-		it(
-			"ne laisse jamais deux robots à moins d'un espace après l'attente, tant que le maximum n'est pas atteint",
-			function()
-				local voisins = {}
-				for rang = 1, 6 do
-					table.insert(voisins, { distance = 30 + (rang % 3) * 1.2, depart = 100 + rang * 0.05 })
-				end
-				local attente = PlacementRobots.attente(30, 100, voisins, VITESSE)
-				if attente < PlacementRobots.ATTENTE_MAX then
-					for _, voisin in voisins do
-						local place = voisin.distance + VITESSE * math.max(0, 100 + attente - voisin.depart)
-						expect(math.abs(place - 30) >= ESPACE - 1e-6).to.equal(true)
-					end
-				end
-			end
-		)
 	end)
 
 	describe("tracé du tapis", function()
@@ -137,8 +128,7 @@ return function()
 			"donne la même place que Disposition.pointTapis puis versMonde, sur chaque parcelle, aux angles et aux bouts",
 			function()
 				local longueur = Disposition.longueurTapis()
-				local distances =
-					{ -5, 0, 1, 6, 30, 54, 63.9, 64, 64.1, 70, 104, 104.1, 120, longueur - 0.1, longueur, longueur + 7 }
+				local distances = { -5, 0, 1, 6, 30, 54, 63.9, 64, 64.1, 70, 104, 104.1, 120, longueur - 0.1, longueur }
 				for numero, parcelle in Disposition.PARCELLES do
 					local repere = PlacementRobots.repere(parcelle.position, parcelle.lacet)
 					for _, distance in distances do
@@ -166,12 +156,24 @@ return function()
 			end
 		end)
 
-		it("garde le sens du dernier tronçon au bout du tapis", function()
-			local repere = PlacementRobots.repere(Disposition.PARCELLES[1].position, Disposition.PARCELLES[1].lacet)
-			local _, _, avantX, avantZ = PlacementRobots.sur(piste, repere, Disposition.longueurTapis() - 1)
-			local _, _, boutX, boutZ = PlacementRobots.sur(piste, repere, Disposition.longueurTapis() + 5)
-			expect(math.abs(avantX - boutX) < 1e-9).to.equal(true)
-			expect(math.abs(avantZ - boutZ) < 1e-9).to.equal(true)
+		it("continue tout droit au-delà du bout, jusqu'à la bouche de la vente", function()
+			for numero, parcelle in Disposition.PARCELLES do
+				local repere = PlacementRobots.repere(parcelle.position, parcelle.lacet)
+				local longueur = Disposition.longueurTapis()
+				local bout = Disposition.versMonde(numero, Disposition.pointTapis(longueur))
+				local _, _, wx, wz = PlacementRobots.sur(piste, repere, longueur - 1)
+				local x, z, bx, bz = PlacementRobots.sur(piste, repere, Disposition.distanceVente())
+				expect(math.abs(wx - bx) < 1e-9 and math.abs(wz - bz) < 1e-9).to.equal(true)
+				local avance = Disposition.distanceVente() - longueur
+				expect(avance > 0).to.equal(true)
+				expect(math.abs(x - (bout.x + wx * avance)) < 1e-9).to.equal(true)
+				expect(math.abs(z - (bout.z + wz * avance)) < 1e-9).to.equal(true)
+				-- et arrive devant la vente : au même x qu'elle, dans son axe, côté tapis
+				local vente = Disposition.versMonde(numero, Disposition.VENTE.position)
+				expect(math.abs(x - vente.x) < 1e-9).to.equal(true)
+				local versVente = (vente.z - z) * wz
+				expect(versVente > 0 and versVente < 3).to.equal(true)
+			end
 		end)
 	end)
 end

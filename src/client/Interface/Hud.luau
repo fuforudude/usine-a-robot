@@ -21,12 +21,8 @@ local valeurRevenu: TextLabel? = nil
 local valeurRenaissances: TextLabel? = nil
 local echelleArgent: UIScale? = nil -- « pop » du compteur d'argent
 local echelleRenaissances: UIScale? = nil
-local alveoleArgent: Frame? = nil -- porte les « +10 » flottants (zone libre sous le texte)
 local derniereArgent: number? = nil
 local dernieresRenaissances: number? = nil
-local gainEnAttente = 0 -- gains pas encore annoncés : cumulés en un seul « +total »
-local filAnnonce: thread? = nil -- annonce programmée
-local derniereAnnonce: number? = nil -- os.clock() de la dernière annonce
 local desabonner: (() -> ())? = nil
 local connexions: { RBXScriptConnection } = {}
 local connexionCamera: RBXScriptConnection? = nil -- taille de la caméra courante
@@ -110,37 +106,6 @@ local function colonne(
 	return { textes = textes, legende = petit, valeur = grand, echelle = echelle }
 end
 
---- « +10 » qui descend sous le HUD et s'efface (0,28 s).
-local function flotter(zone: Frame, texte: string, couleur: Color3)
-	local flottant =
-		Style.texte(zone, "Flottant", texte, { titre = true, contour = 2, couleur = couleur, tailleMax = 24 })
-	flottant.AnchorPoint = Vector2.new(0.5, 0)
-	flottant.Position = UDim2.new(0.5, 0, 1, 8)
-	flottant.Size = UDim2.new(1, 0, 0, 24)
-	flottant.ZIndex = 5
-	local info = TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-	TweenService:Create(flottant, info, { Position = UDim2.new(0.5, 0, 1, 24), TextTransparency = 1 }):Play()
-	local trait = flottant:FindFirstChildOfClass("UIStroke")
-	if trait then
-		TweenService:Create(trait, info, { Transparency = 1 }):Play()
-	end
-	task.delay(0.3, function()
-		flottant:Destroy()
-	end)
-end
-
---- Annonce les gains cumulés depuis la dernière annonce : un seul « +total » et un pop du compteur.
-local function annoncer()
-	filAnnonce = nil
-	local total = gainEnAttente
-	gainEnAttente = 0
-	derniereAnnonce = os.clock()
-	if total > 0 and echelleArgent and alveoleArgent then
-		Style.pop(echelleArgent, 0.15)
-		flotter(alveoleArgent, string.format(Textes.gain, Nombres.abreger(total)), Style.COULEURS.argent)
-	end
-end
-
 local function mettreAJour(etat: Etat.EtatJoueur)
 	if not (valeurArgent and valeurRevenu and valeurRenaissances) then
 		return
@@ -154,22 +119,12 @@ local function mettreAJour(etat: Etat.EtatJoueur)
 		renaissances,
 		Nombres.abreger(Regles.multiplicateur(etat.renaissances), 1)
 	)
-	if avant and echelleArgent and alveoleArgent then
-		-- Gain : cumulé, annoncé au plus une fois par seconde (le compteur grossit, un « +total » descend) ; aucun gain
-		-- n'est perdu. Perte (achat) : le compteur rougit tout de suite.
-		if argent > avant then
-			gainEnAttente += argent - avant
-			if not filAnnonce then
-				filAnnonce = task.delay(
-					MiseEnPage.attenteAnnonce(derniereAnnonce, os.clock(), MiseEnPage.DELAI_ANNONCE),
-					annoncer
-				)
-			end
-		elseif argent < avant then
-			Style.pop(echelleArgent, 0.08)
-			valeurArgent.TextColor3 = Style.COULEURS.danger
-			TweenService:Create(valeurArgent, TweenInfo.new(0.28), { TextColor3 = Style.COULEURS.argent }):Play()
-		end
+	-- Un gain met simplement le compteur à jour (les ventes arrivent plusieurs fois par seconde : aucun « +N »). Une perte
+	-- (achat) fait grossir le compteur et le fait rougir tout de suite.
+	if avant and echelleArgent and argent < avant then
+		Style.pop(echelleArgent, 0.08)
+		valeurArgent.TextColor3 = Style.COULEURS.danger
+		TweenService:Create(valeurArgent, TweenInfo.new(0.28), { TextColor3 = Style.COULEURS.argent }):Play()
 	end
 	if echelleRenaissances and dernieresRenaissances and renaissances ~= dernieresRenaissances then
 		Style.pop(echelleRenaissances, 0.15)
@@ -268,7 +223,7 @@ function Hud.monter()
 		end
 	)
 	valeurArgent, valeurRevenu, valeurRenaissances = argent.valeur, revenu.valeur, renaissances.valeur
-	echelleArgent, echelleRenaissances, alveoleArgent = argent.echelle, renaissances.echelle, argent.textes
+	echelleArgent, echelleRenaissances = argent.echelle, renaissances.echelle
 
 	neuf.Parent = Style.interfaceJoueur()
 	ecran = neuf
@@ -324,13 +279,9 @@ function Hud.detruire()
 		ecran:Destroy()
 	end
 	ecran, valeurArgent, valeurRevenu, valeurRenaissances = nil, nil, nil, nil
-	echelleArgent, echelleRenaissances, alveoleArgent = nil, nil, nil
+	echelleArgent, echelleRenaissances = nil, nil
 	table.clear(legendes)
-	derniereArgent, dernieresRenaissances, derniereAnnonce, gainEnAttente = nil, nil, nil, 0
-	if filAnnonce and coroutine.status(filAnnonce) == "suspended" then
-		task.cancel(filAnnonce)
-	end
-	filAnnonce = nil
+	derniereArgent, dernieresRenaissances = nil, nil
 end
 
 return Hud

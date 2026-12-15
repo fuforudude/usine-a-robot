@@ -73,10 +73,9 @@ function Regles.valeurPiece(generateurId: string, ameliorateurs: { string }, ren
 	return valeur
 end
 
---- Secondes entre la naissance d'une pièce et sa vente.
+--- Secondes entre la naissance d'une pièce et sa vente (le robot passe la bouche jaune : Disposition.distanceVente).
 function Regles.dureeTrajet(generateurId: string): number
-	local depart = Disposition.BATIMENTS[generateurId].distanceTapis or 0
-	return (Disposition.longueurTapis() - depart) / Reglages.TAPIS.vitesse
+	return (Disposition.distanceVente() - Disposition.departTapis(generateurId)) / Reglages.TAPIS.vitesse
 end
 
 --- Revenu théorique par seconde. Un achat inconnu (ancienne sauvegarde) est ignoré.

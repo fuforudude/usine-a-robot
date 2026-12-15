@@ -6,9 +6,11 @@
 -- - EtatJoueur(etat: EtatJoueur), au propriétaire seul (FireClient). L'état complet, à chaque fois : au chargement, puis
 --   à chaque changement (les ventes regroupées selon Reglages.ETAT.delaiEnvoi). Le client remplace tout son état.
 -- - NaissancePiece(parcelle: number, trajet: string, depart: number), à tous (FireAllClients).
---     parcelle : 1 à 6 ; trajet : identifiant du générateur, la pièce part de
---     Disposition.BATIMENTS[trajet].distanceTapis et va au bout du tapis ; depart : workspace:GetServerTimeNow() à la
---     naissance. Durée : Regles.dureeTrajet(trajet). Purement visuel : la vente est calculée par le serveur.
+--     parcelle : 1 à 6 ; trajet : identifiant du générateur, la pièce part de Disposition.departTapis(trajet) et va à la
+--     bouche de la vente (Disposition.distanceVente) ; depart : workspace:GetServerTimeNow() à la naissance. Durée :
+--     Regles.dureeTrajet(trajet) : le serveur crédite à depart + durée, et le robot disparaît à cet instant. Purement
+--     visuel : la vente est calculée par le serveur ; à pleine production, plusieurs robots proches peuvent n'en faire
+--     qu'un à l'écran (badge « ×N »).
 --     Quand le bâtiment d'un générateur disparaît (départ du joueur, renaissance : signal de retrait du tag
 --     Disposition.TAGS.batiment), le client efface ses pièces encore en route.
 -- - GainHorsLigne(montant: number, duree: number), au joueur seul, une fois après son premier EtatJoueur, si montant >= 1.
