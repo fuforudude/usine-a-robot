@@ -1,5 +1,6 @@
 -- Les robots qui roulent sur les tapis (spec 2026-12-13-robots-v2, contrat World) : ReplicatedStorage.Robots, un Model par
--- générateur (identifiant de Reglages.ACHATS), cloné par le client (AnimationPieces).
+-- générateur (identifiant de Reglages.CATALOGUE : les 10 du bas, puis ceux de chaque étage), cloné par le client
+-- (AnimationPieces). RobotsCorrompus.luau en tire la version ennemie des combats.
 --
 -- Repère de chaque robot : debout, avant vers -Z (LookVector), haut vers +Y, centré sur l'origine en X et Z, dessous des
 -- pieds ou des roues à y = 0. PrimaryPart = Corps, un bloc SANS rotation : Corps.CFrame vaut CFrame.new(0, hauteur, 0),
@@ -7,10 +8,10 @@
 -- chaque autre pièce garde son décalage Corps.CFrame:ToObjectSpace(piece.CFrame). Tout tient dans 2,4 x 2,4 x 2,4 studs,
 -- marques comprises.
 --
--- Marques : dossier Marques > un dossier par améliorateur. Ses pièces ont Transparency = 1 (le client les rend visibles,
+-- Marques : dossier Marques > un dossier par améliorateur de l'étage du robot (un robot ne roule que sur son étage). Ses pièces ont Transparency = 1 (le client les rend visibles,
 -- Transparency = 0) ; une marque de couleur ou de matière porte les attributs Couleur (Color3), Matiere (nom d'un
 -- Enum.Material) et Cible (noms de pièces du robot, enfants directs du modèle, séparés par des virgules). Deux marques
--- sur la même cible : la dernière franchie l'emporte (ordre du tapis, qui est celui de Reglages.ACHATS). Les marques à
+-- sur la même cible : la dernière franchie l'emporte (ordre du tapis, qui est celui de Reglages.catalogue(étage)). Les marques à
 -- pièces sont posées d'après la boîte de Corps et de Tete, chacune à sa place (avant, dos, tête, bas du corps) : elles se
 -- cumulent sans se recouvrir.
 --
@@ -268,6 +269,77 @@ return function(R, _Disposition, Reglages)
 				piece(m, "Antenne", { 0.06, 0.28, 0.06 }, { 0.2, 2.24, 0 }, OR, { axe = "Y" })
 			end,
 		},
+		-- Étage 1 : plus grands et plus lourds de machine en machine, jusqu'au colosse qui remplit les 2,4 studs.
+		-- Drone jaune et sarcelle sur son patin, dôme de verre, quatre rotors aux coins.
+		atelier_drones = {
+			pieces = function(m)
+				piece(m, "Patin", { 0.9, 0.2, 1.1 }, { 0, 0.1, 0 }, SOMBRE, CAOUTCHOUC)
+				piece(m, "Corps", { 1.1, 0.5, 1.1 }, { 0, 0.45, 0 }, rgb(60, 180, 160))
+				piece(
+					m,
+					"Tete",
+					{ 0.7, 0.7, 0.7 },
+					{ 0, 0.85, 0.05 },
+					rgb(40, 60, 120),
+					{ boule = true, materiau = MATERIAU.Glass }
+				)
+				piece(m, "Oeil", { 0.34, 0.12, 0.05 }, { 0, 0.5, -0.575 }, JAUNE, NEON)
+				for _, sx in { -1, 1 } do
+					for _, sz in { -1, 1 } do
+						piece(m, "Rotor", { 0.75, 0.08, 0.75 }, { 0.75 * sx, 0.74, 0.75 * sz }, JAUNE, { axe = "Y" })
+					end
+				end
+			end,
+		},
+		-- Androïde argenté, élancé, visière violette.
+		atelier_androides = {
+			pieces = function(m)
+				piece(m, "Jambe", { 0.26, 0.8, 0.3 }, { -0.2, 0.4, 0 }, SOMBRE)
+				piece(m, "Jambe", { 0.26, 0.8, 0.3 }, { 0.2, 0.4, 0 }, SOMBRE)
+				piece(m, "Corps", { 0.8, 0.8, 0.55 }, { 0, 1.2, 0 }, rgb(205, 210, 220))
+				piece(m, "Tete", { 0.5, 0.55, 0.5 }, { 0, 1.9, 0 }, rgb(205, 210, 220))
+				piece(m, "Oeil", { 0.4, 0.12, 0.05 }, { 0, 1.95, -0.275 }, VIOLET, NEON)
+				piece(m, "Bras", { 0.2, 0.8, 0.25 }, { -0.52, 1.15, 0 }, VIOLET)
+				piece(m, "Bras", { 0.2, 0.8, 0.25 }, { 0.52, 1.15, 0 }, VIOLET)
+			end,
+		},
+		-- Mecha rouge brique, trapu, cockpit vitré et deux canons d'épaule.
+		atelier_mechas = {
+			pieces = function(m)
+				piece(m, "Jambe", { 0.4, 0.7, 0.5 }, { -0.32, 0.35, 0 }, SOMBRE)
+				piece(m, "Jambe", { 0.4, 0.7, 0.5 }, { 0.32, 0.35, 0 }, SOMBRE)
+				piece(m, "Corps", { 1.2, 0.9, 0.9 }, { 0, 1.15, 0 }, rgb(200, 60, 40))
+				piece(m, "Tete", { 0.55, 0.4, 0.55 }, { 0, 1.8, 0.05 }, rgb(200, 60, 40))
+				piece(m, "Oeil", { 0.45, 0.16, 0.05 }, { 0, 1.82, -0.25 }, CYAN, NEON)
+				piece(m, "Canon", { 0.25, 0.25, 1 }, { -0.72, 1.35, -0.25 }, SOMBRE, { axe = "Z" })
+				piece(m, "Canon", { 0.25, 0.25, 1 }, { 0.72, 1.35, -0.25 }, SOMBRE, { axe = "Z" })
+			end,
+		},
+		-- Titan bleu nuit aux bras d'or, œil d'or.
+		atelier_titans = {
+			pieces = function(m)
+				piece(m, "Jambe", { 0.45, 0.8, 0.55 }, { -0.35, 0.4, 0 }, SOMBRE)
+				piece(m, "Jambe", { 0.45, 0.8, 0.55 }, { 0.35, 0.4, 0 }, SOMBRE)
+				piece(m, "Corps", { 1.4, 1, 0.9 }, { 0, 1.3, 0 }, rgb(40, 70, 140))
+				piece(m, "Tete", { 0.6, 0.45, 0.6 }, { 0, 2.025, 0 }, rgb(40, 70, 140))
+				piece(m, "Oeil", { 0.45, 0.12, 0.05 }, { 0, 2.05, -0.3 }, OR, NEON)
+				piece(m, "Bras", { 0.35, 1, 0.45 }, { -0.9, 1.2, 0 }, OR)
+				piece(m, "Bras", { 0.35, 1, 0.45 }, { 0.9, 1.2, 0 }, OR)
+			end,
+		},
+		-- Colosse noir de forge, couronne d'or, œil de braise : le plus grand.
+		forge_colosses = {
+			pieces = function(m)
+				piece(m, "Jambe", { 0.5, 0.7, 0.6 }, { -0.4, 0.35, 0 }, rgb(60, 50, 50))
+				piece(m, "Jambe", { 0.5, 0.7, 0.6 }, { 0.4, 0.35, 0 }, rgb(60, 50, 50))
+				piece(m, "Corps", { 1.6, 1.1, 1 }, { 0, 1.25, 0 }, rgb(48, 44, 52))
+				piece(m, "Tete", { 0.7, 0.45, 0.6 }, { 0, 2.025, 0 }, rgb(48, 44, 52))
+				piece(m, "Oeil", { 0.5, 0.12, 0.05 }, { 0, 2.05, -0.3 }, ORANGE, NEON)
+				piece(m, "Couronne", { 0.8, 0.12, 0.7 }, { 0, 2.31, 0 }, OR, { materiau = MATERIAU.Foil })
+				piece(m, "Bras", { 0.4, 1.1, 0.5 }, { -1, 1.15, 0 }, rgb(60, 50, 50))
+				piece(m, "Bras", { 0.4, 1.1, 0.5 }, { 1, 1.15, 0 }, rgb(60, 50, 50))
+			end,
+		},
 	}
 
 	-- Les marques, posées d'après la boîte de Corps (c) et de Tete (t) : chacune a sa place.
@@ -384,6 +456,32 @@ return function(R, _Disposition, Reglages)
 				}
 			)
 		end,
+		-- Étage 1 (ses robots ne passent que par ses portes) : pistes d'or devant le bas du corps, épaulières de plasma sur
+		-- le haut du corps, réacteurs au dos, corps et tête en hologramme, yeux du noyau quantique.
+		circuits_dores = function(d, c)
+			for _, part in { 0.1, 0.3 } do
+				local y = c.y - c.h * part
+				piece(d, "Circuit", { c.l * 0.6, 0.05, 0.04 }, { 0, y, c.avant - 0.02 }, OR, NEON)
+			end
+		end,
+		bouclier_plasma = function(d, c)
+			for _, cote in { -1, 1 } do
+				local centre = { cote * c.l / 2, c.haut + 0.06, c.z }
+				piece(d, "Epauliere", { 0.28, 0.12, c.p * 0.8 }, centre, rgb(90, 220, 255), NEON)
+			end
+		end,
+		turbo = function(d, c)
+			for _, cote in { -1, 1 } do
+				local centre = { cote * c.l * 0.25, c.y, c.dos + 0.175 }
+				piece(d, "Reacteur", { 0.22, 0.22, 0.35 }, centre, ORANGE, { axe = "Z", materiau = MATERIAU.Neon })
+			end
+		end,
+		hologramme = function()
+			return { Couleur = rgb(120, 230, 255), Matiere = "ForceField", Cible = "Corps,Tete" }
+		end,
+		noyau_quantique = function()
+			return { Couleur = rgb(170, 90, 255), Matiere = "Neon", Cible = "Oeil" }
+		end,
 	}
 
 	-- Boîte d'un bloc ou d'une boule sans rotation.
@@ -405,7 +503,7 @@ return function(R, _Disposition, Reglages)
 
 	local racine = R.Instance.new("Folder")
 	racine.Name = "Robots"
-	for _, achat in Reglages.ACHATS do -- ordre du catalogue : génération déterministe
+	for _, achat in Reglages.CATALOGUE do -- ordre du catalogue (bas puis étages) : génération déterministe
 		local robot = ROBOTS[achat.id]
 		if achat.effet.genre ~= "generateur" then
 			continue
@@ -416,7 +514,8 @@ return function(R, _Disposition, Reglages)
 		local corps, tete = modele:FindFirstChild("Corps"), modele:FindFirstChild("Tete")
 		modele.PrimaryPart = corps
 		local marques = nouveau("Folder", "Marques", modele)
-		for _, amelioration in Reglages.ACHATS do
+		-- Les marques des portes de son étage : un robot ne quitte pas le tapis de son étage.
+		for _, amelioration in Reglages.catalogue(Reglages.ETAGE_DE[achat.id]) do
 			if amelioration.effet.genre ~= "ameliorateur" then
 				continue
 			end

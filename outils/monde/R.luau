@@ -2,7 +2,9 @@
 -- - R.charger(nom) : l'objet <nom> de bibliotheque/objets.json (généré ou importé dans Studio, stocké par ses
 --   identifiants d'assets), recréé par objet.luau ;
 -- - R.placer(objet, cframe) : déplace un objet (pièce ou modèle) pour que sa pièce de référence
---   (PrimaryPart, sinon la première pièce trouvée) soit à cframe, en gardant la forme de l'objet.
+--   (PrimaryPart, sinon la première pièce trouvée) soit à cframe, en gardant la forme de l'objet ;
+-- - R.construction(nom) : la fonction de construction outils/monde/<nom>.luau, pour bâtir sur une autre (RobotsCorrompus
+--   part des Robots).
 -- Partagé par generer.luau et controler.luau. L'aperçu dans Studio (agent World) fournit les mêmes fonctions, écrites
 -- de la même façon (recopier placer et objet.luau tels quels).
 local fs = require("@lune/fs")
@@ -42,6 +44,9 @@ local MANQUANT = "introuvable : l'objet n'est pas encore dans bibliotheque/objet
 
 return setmetatable({
 	placer = placer,
+	construction = function(nom: string)
+		return luau.load(fs.readFile(`outils/monde/{nom}.luau`), { debugName = nom })()
+	end,
 	MANQUANT = MANQUANT,
 	charger = function(nom: string)
 		if not objets[nom] then

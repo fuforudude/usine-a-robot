@@ -116,6 +116,16 @@ local function ligne(fichier: string, inst: any): string
 			proprietes({ "Range", "Angle", "Face" })
 		end
 	end
+	if inst:IsA("ProximityPrompt") then
+		proprietes({
+			"Enabled",
+			"ActionText",
+			"ObjectText",
+			"HoldDuration",
+			"MaxActivationDistance",
+			"RequiresLineOfSight",
+		})
+	end
 	if inst:IsA("Decal") then -- Texture en hérite
 		proprietes({ "Texture", "Face", "Color3", "Transparency" })
 		if inst:IsA("Texture") then

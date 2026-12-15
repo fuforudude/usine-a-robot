@@ -11,9 +11,11 @@ local serde = require("@lune/serde")
 
 local DOSSIER = process.args[1] or "monde"
 local TOLERANCE = 0.01
--- Pièces au plus dans le monde entier (carte, parcelles, décor de la bibliothèque). Passe de détail : environ 3 450
--- mesurées (dont ~230 MeshPart), 41 000 à 90 000 triangles et 56 à 82 appels de dessin selon la vue.
-local BUDGET = 4500
+-- Pièces au plus dans le monde entier (carte, parcelles, décor de la bibliothèque, arènes). Passe de détail : environ
+-- 3 450 mesurées (dont ~230 MeshPart), 41 000 à 90 000 triangles et 56 à 82 appels de dessin selon la vue. Étage 1 et
+-- combats (2026-12-15) : 6 796 comptées (+2 274 pour les six étages, +456 pour les six arènes, +39 pour le bâtiment de
+-- l'arène), non mesurées en jeu ; un étage n'est montré qu'une fois acheté (Gameplay le masque sinon).
+local BUDGET = 7000
 -- Peinture au sol : plaques plates dont le dessus est à y <= 0,4 (couches du sol de Parcelles.luau, jusqu'à 0,36).
 local SOL_PEINT = 0.4
 
@@ -168,14 +170,16 @@ local function zoneLibre(modele, repere, zone, ou)
 	end
 end
 
-local function charger(nom)
+local function charger(nom, classe)
+	classe = classe or "Model"
 	local racines = roblox.deserializeModel(fs.readFile(`{DOSSIER}/{nom}.rbxm`))
 	verifier(#racines == 1 and racines[1].Name == nom, `{nom}.rbxm : une seule racine « {nom} » attendue`)
-	verifier(racines[1].ClassName == "Model", `{nom} : {racines[1].ClassName} au lieu de Model`)
+	verifier(racines[1].ClassName == classe, `{nom} : {racines[1].ClassName} au lieu de {classe}`)
 	return racines[1]
 end
 
--- MeshPart : objets de la bibliothèque (Decor) ; PointLight : lumières des lampadaires.
+-- MeshPart : objets de la bibliothèque (Decor) ; PointLight : lumières des lampadaires et des réglettes sous les étages ;
+-- SpotLight : projecteurs de l'arène et des arènes ; ProximityPrompt : entrée de l'arène (EntreeArene).
 local CLASSES = {
 	Model = true,
 	Folder = true,
@@ -184,42 +188,60 @@ local CLASSES = {
 	SpawnLocation = true,
 	MeshPart = true,
 	PointLight = true,
+	SpotLight = true,
+	ProximityPrompt = true,
 	SurfaceAppearance = true, -- teinte de l'Arbre (Decor.luau)
 	Attachment = true, -- bouts des flèches du tapis
 	Beam = true, -- flèches qui défilent sur le tapis, sans script
 }
 
--- Le décor d'une parcelle (dossier Decor, construction Decor) ne gêne rien de ce que le plan réserve : bâtiments (au-dessus
--- du sol peint), boutons, tapis et trajet des pièces, vente, enseigne, apparition, passage du portail. Une pièce plate
--- (dessus à y <= SOL_PEINT : peinture au sol) peut passer dessous.
+-- Le décor d'une parcelle (dossier Decor, construction Decor) ne gêne rien de ce que le plan réserve, au rez-de-chaussée
+-- comme à chaque étage : bâtiments (au-dessus du sol peint), boutons, tapis et trajet des pièces, vente, enseigne,
+-- apparition, passage du portail, escalier et palier d'arrivée d'un étage. Une pièce plate (dessus à SOL_PEINT au plus
+-- au-dessus du sol de la zone : peinture au sol) peut passer dessous. Chaque zone : boite, nom, sol (y de son sol).
 local function zonesReservees()
 	local zones = {}
-	local function ajouter(boite, nom)
-		table.insert(zones, { boite = boite, nom = nom })
+	local function ajouter(boite, nom, sol)
+		table.insert(zones, { boite = boite, nom = nom, sol = sol or 0 })
 	end
-	for id, emplacement in Disposition.BATIMENTS do
-		local b = boiteDe(emplacement)
-		b.y1 = SOL_PEINT
-		ajouter(b, `bâtiment {id}`)
+	for n = 0, #Disposition.ETAGES do
+		local chaine, sol = Disposition.chaine(n), if n == 0 then 0 else Disposition.ETAGES[n].hauteur
+		local etage = if n == 0 then "" else ` (étage {n})`
+		for id, emplacement in chaine.batiments do
+			local b = boiteDe(emplacement)
+			b.y1 = sol + SOL_PEINT
+			ajouter(b, `bâtiment {id}`, sol)
+		end
+		for id, emplacement in chaine.boutons do
+			local b = boiteDe(emplacement)
+			b.y2 = b.y1 + 6 -- le joueur doit pouvoir marcher dessus
+			ajouter(b, `bouton {id}`, b.y1)
+		end
+		local points, demi = chaine.tapis.points, chaine.tapis.largeur / 2
+		for i = 1, #points - 1 do
+			local a, b = points[i], points[i + 1]
+			ajouter({
+				x1 = math.min(a.x, b.x) - demi,
+				x2 = math.max(a.x, b.x) + demi,
+				y1 = sol + SOL_PEINT,
+				y2 = sol + 3,
+				z1 = math.min(a.z, b.z) - demi,
+				z2 = math.max(a.z, b.z) + demi,
+			}, `tapis {i}{etage}`, sol)
+		end
+		ajouter(boiteDe(chaine.vente), `vente{etage}`, sol)
+		if n > 0 then
+			local plan = Disposition.ETAGES[n]
+			ajouter(boiteDe(plan.escalier), `escalier{etage}`, 0)
+			-- Palier : là où l'escalier débouche sur le plancher (bout avant de la trémie, vers +X ici), 5 studs libres.
+			local t = boiteDe(plan.tremie)
+			ajouter(
+				{ x1 = t.x2, x2 = t.x2 + 5, y1 = sol + SOL_PEINT, y2 = sol + 7, z1 = t.z1, z2 = t.z2 },
+				`palier{etage}`,
+				sol
+			)
+		end
 	end
-	for id, emplacement in Disposition.BOUTONS do
-		local b = boiteDe(emplacement)
-		b.y2 = 6 -- le joueur doit pouvoir marcher dessus
-		ajouter(b, `bouton {id}`)
-	end
-	local points, demi = Disposition.TAPIS.points, Disposition.TAPIS.largeur / 2
-	for i = 1, #points - 1 do
-		local a, b = points[i], points[i + 1]
-		ajouter({
-			x1 = math.min(a.x, b.x) - demi,
-			x2 = math.max(a.x, b.x) + demi,
-			y1 = SOL_PEINT,
-			y2 = 3,
-			z1 = math.min(a.z, b.z) - demi,
-			z2 = math.max(a.z, b.z) + demi,
-		}, `tapis {i}`)
-	end
-	ajouter(boiteDe(Disposition.VENTE), "vente")
 	ajouter(boiteDe(Disposition.ENSEIGNE), "enseigne")
 	local a = Disposition.APPARITION
 	ajouter({
@@ -235,17 +257,17 @@ local function zonesReservees()
 end
 local ZONES = zonesReservees()
 
-local function decorLibre(racine, repere, ou)
+-- exclues : noms de zones où ces pièces ont le droit d'être (la main courante de l'escalier, dans l'escalier).
+local function decorLibre(racine, repere, ou, exclues)
 	for _, piece in racine:GetDescendants() do
 		if not estPiece(piece) then
 			continue
 		end
 		local b = boitePiece(piece, repere)
-		if b.y2 <= SOL_PEINT + TOLERANCE then
-			continue
-		end
 		for _, zone in ZONES do
-			verifier(not seTouchent(zone.boite, b), `{ou} : {piece.Name} empiète sur {zone.nom}`)
+			if b.y2 > zone.sol + SOL_PEINT + TOLERANCE and not (exclues and exclues[zone.nom]) then
+				verifier(not seTouchent(zone.boite, b), `{ou} : {piece.Name} empiète sur {zone.nom}`)
+			end
 		end
 	end
 end
@@ -409,13 +431,181 @@ local piecesParcelles = communs(parcelles)
 couchesDistinctes(parcelles, NOMS.parcelles)
 verifier(#parcelles:GetChildren() == Reglages.PARCELLES, `{#parcelles:GetChildren()} parcelles`)
 
+-- Toutes les chaînes de production : le rez-de-chaussée (0) puis chaque étage. Leurs boutons et bâtiments sont rangés
+-- ensemble dans Boutons et Batiments de la parcelle.
+local CHAINES = {}
+for n = 0, #Disposition.ETAGES do
+	table.insert(CHAINES, { etage = n, chaine = Disposition.chaine(n) })
+end
 local nombreBoutons, nombreBatiments = 0, 0
-for _ in Disposition.BOUTONS do
-	nombreBoutons += 1
+for _, c in CHAINES do
+	for _ in c.chaine.boutons do
+		nombreBoutons += 1
+	end
+	for _ in c.chaine.batiments do
+		nombreBatiments += 1
+	end
 end
-for _ in Disposition.BATIMENTS do
-	nombreBatiments += 1
+
+-- Tapis : un tronçon (châssis) par segment, posé sur le sol (y = sol) ; sa surface totale est celle du U, sans
+-- recouvrement. Sa bande a son dessus à plan.dessus et emporte le joueur dans le sens du tronçon à Reglages.TAPIS.vitesse
+-- (Velocity) ; chaque angle a une bande qui pousse en diagonale, vers l'intérieur du U.
+local function controlerTapis(tapis, plan, repere, ou, sol)
+	local points, largeur, haut = plan.points, plan.largeur, plan.dessus
+	local vitesse, angles, longueur = Reglages.TAPIS.vitesse, 0, 0
+	local function sensMonde(a, b) -- sens de a vers b, dans le monde
+		local d = roblox.Vector3.new(b.x - a.x, 0, b.z - a.z).Unit
+		return repere:VectorToWorldSpace(d)
+	end
+	local function porte(bande, attendue, lieu)
+		local b = boitePiece(bande, repere)
+		verifier(presque(b.y2, haut), `{lieu} : dessus à {b.y2} au lieu du dessus du tapis`)
+		verifier(bande.CanCollide and bande.Anchored, `{lieu} : doit porter le joueur`)
+		verifier(
+			(bande.Velocity - attendue).Magnitude < TOLERANCE,
+			`{lieu} : vitesse {bande.Velocity} au lieu de {attendue}`
+		)
+	end
+	verifier(#tapis:GetChildren() == #points - 1, `{ou} : {#tapis:GetChildren()} tronçons`)
+	local aire = 0
+	for i = 1, #points - 1 do
+		local a, b = points[i], points[i + 1]
+		longueur += math.sqrt((b.x - a.x) ^ 2 + (b.z - a.z) ^ 2)
+		local troncon = enfant(tapis, `Troncon{i}`, "Part", ou)
+		if not troncon then
+			continue
+		end
+		local t = boitePiece(troncon, repere)
+		local demi = largeur / 2
+		local attendue = {
+			x1 = math.min(a.x, b.x) - demi,
+			x2 = math.max(a.x, b.x) + demi,
+			y1 = sol,
+			y2 = a.y,
+			z1 = math.min(a.z, b.z) - demi,
+			z2 = math.max(a.z, b.z) + demi,
+		}
+		aire += (t.x2 - t.x1) * (t.z2 - t.z1)
+		verifier(contient(attendue, t), `{ou} : tronçon {i} hors de son tracé`)
+		verifier(t.y1 >= sol - TOLERANCE and t.y2 < haut, `{ou} : hauteur du tronçon {i}`)
+		local bande = enfant(troncon, "Bande", "Part", `{ou}.Troncon{i}`)
+		if bande then
+			porte(bande, sensMonde(a, b) * vitesse, `{ou}.Troncon{i}.Bande`)
+		end
+		for _, angle in troncon:GetChildren() do
+			if angle.Name == "Angle" then
+				angles += 1
+				local c = repere:PointToObjectSpace(angle.CFrame.Position)
+				local k = if presque(c.X, points[i].x) and presque(c.Z, points[i].z) then i else i + 1
+				local diagonale = (sensMonde(points[k - 1], points[k]) + sensMonde(points[k], points[k + 1])).Unit
+				porte(angle, diagonale * vitesse, `{ou}.Troncon{i}.Angle`)
+			end
+		end
+	end
+	verifier(angles == #points - 2, `{ou} : {angles} angles au lieu de {#points - 2}`)
+	verifier(presque(aire, (longueur + largeur) * largeur), `{ou} : trou ou recouvrement`)
 end
+
+-- Un étage (Disposition.ETAGES[n]) : Model tagué, plancher qui couvre la dalle du plan moins la trémie, escalier dans son
+-- emplacement aux marches d'un stud au plus jusqu'au plancher, tapis et vente de l'étage, rien dans ce que le plan
+-- réserve (bas compris). Rend les boîtes de ses pièces qui descendent sous le plancher (piliers, escalier…), que le décor
+-- du bas ne doit pas toucher.
+local function controlerEtage(etages, n, numero, repere, nom)
+	local plan, ou = Disposition.ETAGES[n], `{nom}.{NOMS.etages}.{NOMS.prefixeEtage}{n}`
+	local etage = enfant(etages, `{NOMS.prefixeEtage}{n}`, "Model", `{nom}.{NOMS.etages}`)
+	if not etage then
+		return {}
+	end
+	etiquettes(etage, ou, { [ATTRIBUTS.etage] = n, [ATTRIBUTS.parcelle] = numero }, TAGS.etage)
+	local h, sous = plan.hauteur, {}
+	local tremie, dalle = boiteDe(plan.tremie), boiteDe(plan.plancher)
+
+	local plancher = enfant(etage, "Plancher", "Folder", ou)
+	if plancher then
+		local aire = 0
+		for _, p in plancher:GetChildren() do
+			local b = boitePiece(p, repere)
+			aire += (b.x2 - b.x1) * (b.z2 - b.z1)
+			verifier(
+				contient(dalle, b) and presque(b.y1, dalle.y1) and presque(b.y2, h),
+				`{ou}.Plancher.{p.Name} : hors de la dalle`
+			)
+			verifier(p.CanCollide, `{ou}.Plancher.{p.Name} : ne porte pas le joueur`)
+		end
+		local attendue = (dalle.x2 - dalle.x1) * (dalle.z2 - dalle.z1)
+			- (tremie.x2 - tremie.x1) * (tremie.z2 - tremie.z1)
+		verifier(presque(aire, attendue), `{ou}.Plancher : trou ou recouvrement ({aire} au lieu de {attendue})`)
+	end
+	-- Rien de posé dans la trémie, sauf l'escalier et sa main courante qui la traversent.
+	for _, dossier in etage:GetChildren() do
+		if dossier.Name ~= "Escalier" and dossier.Name ~= "GardeCorps" then
+			zoneLibre(dossier, repere, tremie, `{ou}.{dossier.Name} (trémie)`)
+		end
+	end
+
+	local escalier = enfant(etage, "Escalier", "Model", ou)
+	if escalier then
+		local zone, hauts = boiteDe(plan.escalier), {}
+		for _, p in escalier:GetDescendants() do
+			if estPiece(p) then
+				verifier(contient(zone, boitePiece(p, repere)), `{ou}.Escalier.{p.Name} : hors de son emplacement`)
+				if p.Name == "Marche" then
+					verifier(p.CanCollide, `{ou}.Escalier.Marche : ne porte pas le joueur`)
+					table.insert(hauts, boitePiece(p, repere).y2)
+				end
+			end
+		end
+		table.sort(hauts)
+		local avant = zone.y1
+		for _, y in hauts do
+			verifier(y - avant <= 1 + TOLERANCE, `{ou}.Escalier : marche de {y - avant} studs (1 au plus)`)
+			avant = y
+		end
+		verifier(presque(avant, h), `{ou}.Escalier : la dernière marche n'arrive pas au plancher`)
+	end
+
+	local tapis = enfant(etage, NOMS.tapis, "Model", ou)
+	if tapis then
+		controlerTapis(tapis, plan.tapis, repere, `{ou}.Tapis`, h)
+	end
+	local vente = enfant(etage, NOMS.vente, "Model", ou)
+	if vente then
+		encombrement(vente, repere, plan.vente, `{ou}.Vente`)
+	end
+
+	-- Le reste de l'étage (plancher, structure, éclairage, garde-corps, sol, accessoires) n'empiète sur rien, au bas comme
+	-- à l'étage ; la main courante de l'escalier y a sa place.
+	for _, dossier in etage:GetChildren() do
+		if dossier.Name ~= NOMS.tapis and dossier.Name ~= NOMS.vente and dossier.Name ~= "Escalier" then
+			local exclues = if dossier.Name == "GardeCorps" then { [`escalier (étage {n})`] = true } else nil
+			decorLibre(dossier, repere, `{ou}.{dossier.Name}`, exclues)
+		end
+	end
+	for _, p in etage:GetDescendants() do
+		if estPiece(p) then
+			local b = boitePiece(p, repere)
+			if b.y1 < dalle.y1 - TOLERANCE then
+				table.insert(sous, b)
+			end
+		end
+	end
+	return sous
+end
+
+-- Le décor d'une parcelle ne touche pas ce que les étages descendent dans le bas (piliers, escalier, réglettes).
+local function horsEtages(racine, repere, sous, ou)
+	for _, piece in racine:GetDescendants() do
+		if estPiece(piece) then
+			local b = boitePiece(piece, repere)
+			if b.y2 > SOL_PEINT + TOLERANCE then
+				for _, s in sous do
+					verifier(not seTouchent(s, b), `{ou} : {piece.Name} touche l'étage`)
+				end
+			end
+		end
+	end
+end
+local SOUS_ETAGES = {} -- par parcelle : boîtes (repère de la parcelle) de ce que les étages descendent dans le bas
 
 for numero, plan in Disposition.PARCELLES do
 	local nom = NOMS.prefixeParcelle .. numero
@@ -429,15 +619,7 @@ for numero, plan in Disposition.PARCELLES do
 		[ATTRIBUTS.proprietaireId] = 0,
 		[ATTRIBUTS.proprietaireNom] = "",
 	}, TAGS.parcelle)
-	verifier(#parcelle:GetChildren() == 7, `{nom} : {#parcelle:GetChildren()} enfants au lieu de 7`)
-
-	local decor = enfant(parcelle, "Decor", "Folder", nom)
-	if decor then
-		decorLibre(decor, repere, `{nom}.Decor`)
-		for _, d in decor:GetDescendants() do
-			verifier(#d:GetTags() == 0 and next(d:GetAttributes()) == nil, `{nom}.Decor.{d.Name} : tag ou attribut`)
-		end
-	end
+	verifier(#parcelle:GetChildren() == 8, `{nom} : {#parcelle:GetChildren()} enfants au lieu de 8`)
 
 	local dalle = enfant(parcelle, NOMS.dalle, "Part", nom)
 	if dalle then
@@ -457,75 +639,45 @@ for numero, plan in Disposition.PARCELLES do
 		encombrement(vente, repere, Disposition.VENTE, `{nom}.Vente`)
 	end
 
-	-- Tapis : un tronçon (châssis) par segment ; sa surface totale est celle du U, sans recouvrement. Sa bande a son dessus
-	-- à TAPIS.dessus et emporte le joueur dans le sens du tronçon à Reglages.TAPIS.vitesse (Velocity) ; chaque angle a une
-	-- bande qui pousse en diagonale, vers l'intérieur du U.
 	local tapis = enfant(parcelle, NOMS.tapis, "Model", nom)
 	if tapis then
-		local points, largeur, haut = Disposition.TAPIS.points, Disposition.TAPIS.largeur, Disposition.TAPIS.dessus
-		local vitesse, angles = Reglages.TAPIS.vitesse, 0
-		local function sensMonde(a, b) -- sens de a vers b, dans le monde
-			local d = roblox.Vector3.new(b.x - a.x, 0, b.z - a.z).Unit
-			return repere:VectorToWorldSpace(d)
-		end
-		local function porte(bande, attendue, ou)
-			local b = boitePiece(bande, repere)
-			verifier(presque(b.y2, haut), `{ou} : dessus à {b.y2} au lieu de TAPIS.dessus`)
-			verifier(bande.CanCollide and bande.Anchored, `{ou} : doit porter le joueur`)
-			verifier(
-				(bande.Velocity - attendue).Magnitude < TOLERANCE,
-				`{ou} : vitesse {bande.Velocity} au lieu de {attendue}`
-			)
-		end
-		verifier(#tapis:GetChildren() == #points - 1, `{nom}.Tapis : {#tapis:GetChildren()} tronçons`)
-		local aire = 0
-		for i = 1, #points - 1 do
-			local troncon = enfant(tapis, `Troncon{i}`, "Part", `{nom}.Tapis`)
-			if not troncon then
-				continue
-			end
-			local a, b, t = points[i], points[i + 1], boitePiece(troncon, repere)
-			local demi = largeur / 2
-			local attendue = {
-				x1 = math.min(a.x, b.x) - demi,
-				x2 = math.max(a.x, b.x) + demi,
-				y1 = 0,
-				y2 = a.y,
-				z1 = math.min(a.z, b.z) - demi,
-				z2 = math.max(a.z, b.z) + demi,
-			}
-			aire += (t.x2 - t.x1) * (t.z2 - t.z1)
-			verifier(contient(attendue, t), `{nom}.Tapis : tronçon {i} hors de son tracé`)
-			verifier(t.y1 >= -TOLERANCE and t.y2 < haut, `{nom}.Tapis : hauteur du tronçon {i}`)
-			local bande = enfant(troncon, "Bande", "Part", `{nom}.Tapis.Troncon{i}`)
-			if bande then
-				porte(bande, sensMonde(a, b) * vitesse, `{nom}.Tapis.Troncon{i}.Bande`)
-			end
-			for _, angle in troncon:GetChildren() do
-				if angle.Name == "Angle" then
-					angles += 1
-					local c = repere:PointToObjectSpace(angle.CFrame.Position)
-					local k = if presque(c.X, points[i].x) and presque(c.Z, points[i].z) then i else i + 1
-					local diagonale = (sensMonde(points[k - 1], points[k]) + sensMonde(points[k], points[k + 1])).Unit
-					porte(angle, diagonale * vitesse, `{nom}.Tapis.Troncon{i}.Angle`)
-				end
+		controlerTapis(tapis, Disposition.TAPIS, repere, `{nom}.Tapis`, 0)
+	end
+
+	local sous = {}
+	local etages = enfant(parcelle, NOMS.etages, "Folder", nom)
+	if etages then
+		verifier(#etages:GetChildren() == #Disposition.ETAGES, `{nom}.{NOMS.etages} : {#etages:GetChildren()} étages`)
+		for n in Disposition.ETAGES do
+			for _, b in controlerEtage(etages, n, numero, repere, nom) do
+				table.insert(sous, b)
 			end
 		end
-		verifier(angles == #points - 2, `{nom}.Tapis : {angles} angles au lieu de {#points - 2}`)
-		verifier(presque(aire, (Disposition.longueurTapis() + largeur) * largeur), `{nom}.Tapis : trou ou recouvrement`)
+	end
+	SOUS_ETAGES[numero] = sous
+
+	local decor = enfant(parcelle, "Decor", "Folder", nom)
+	if decor then
+		decorLibre(decor, repere, `{nom}.Decor`)
+		horsEtages(decor, repere, sous, `{nom}.Decor`)
+		for _, d in decor:GetDescendants() do
+			verifier(#d:GetTags() == 0 and next(d:GetAttributes()) == nil, `{nom}.Decor.{d.Name} : tag ou attribut`)
+		end
 	end
 
 	local boutons = enfant(parcelle, NOMS.boutons, "Folder", nom)
 	if boutons then
 		verifier(#boutons:GetChildren() == nombreBoutons, `{nom} : {#boutons:GetChildren()} boutons`)
-		for id, emplacement in Disposition.BOUTONS do
-			local ou = `{nom}.Boutons.{id}`
-			local bouton = enfant(boutons, id, "Part", `{nom}.Boutons`)
-			if bouton then
-				etiquettes(bouton, ou, { [ATTRIBUTS.achatId] = id, [ATTRIBUTS.parcelle] = numero }, TAGS.bouton)
-				exacte(bouton, repere, emplacement, ou)
-				verifier(not bouton.CanCollide and bouton.CanTouch, `{ou} : CanCollide ou CanTouch`)
-				verifier(#bouton:GetChildren() == 0, `{ou} : une seule Part attendue`)
+		for _, c in CHAINES do
+			for id, emplacement in c.chaine.boutons do
+				local ou = `{nom}.Boutons.{id}`
+				local bouton = enfant(boutons, id, "Part", `{nom}.Boutons`)
+				if bouton then
+					etiquettes(bouton, ou, { [ATTRIBUTS.achatId] = id, [ATTRIBUTS.parcelle] = numero }, TAGS.bouton)
+					exacte(bouton, repere, emplacement, ou)
+					verifier(not bouton.CanCollide and bouton.CanTouch, `{ou} : CanCollide ou CanTouch`)
+					verifier(#bouton:GetChildren() == 0, `{ou} : une seule Part attendue`)
+				end
 			end
 		end
 	end
@@ -533,43 +685,50 @@ for numero, plan in Disposition.PARCELLES do
 	local batiments = enfant(parcelle, NOMS.batiments, "Folder", nom)
 	if batiments then
 		verifier(#batiments:GetChildren() == nombreBatiments, `{nom} : {#batiments:GetChildren()} bâtiments`)
-		for id, emplacement in Disposition.BATIMENTS do
-			local ou = `{nom}.Batiments.{id}`
-			local batiment = enfant(batiments, id, "Model", `{nom}.Batiments`)
-			if not batiment then
-				continue
-			end
-			etiquettes(batiment, ou, { [ATTRIBUTS.achatId] = id, [ATTRIBUTS.parcelle] = numero }, TAGS.batiment)
-			local genre = Reglages.PAR_ID[id].effet.genre
-			local p, exception = emplacement.position, nil
-			if genre == "generateur" then
-				-- Le bec : au-dessus de y = 4, sans dépasser l'axe du tapis. Il doit exister et regarder le tapis.
-				local axe = Disposition.pointTapis(emplacement.distanceTapis)
-				local couloir = boiteDe(emplacement)
-				couloir.x1, couloir.x2 = math.min(couloir.x1, axe.x), math.max(couloir.x2, axe.x)
-				local becs = 0
-				function exception(b)
-					local dehors = math.min(math.abs(b.x1 - axe.x), math.abs(b.x2 - axe.x)) < 2
-					if dehors then
-						becs += 1
-						verifier(b.y1 >= 4 - TOLERANCE and contient(couloir, b), `{ou} : bec trop bas ou trop long`)
-					end
-					return dehors
+		for _, c in CHAINES do
+			for id, emplacement in c.chaine.batiments do
+				local ou = `{nom}.Batiments.{id}`
+				local batiment = enfant(batiments, id, "Model", `{nom}.Batiments`)
+				if not batiment then
+					continue
 				end
-				encombrement(batiment, repere, emplacement, ou, exception)
-				verifier(becs == 1, `{ou} : {becs} becs au-dessus du tapis`)
-			else
-				encombrement(batiment, repere, emplacement, ou)
-			end
-			if genre == "ameliorateur" then
-				local demi = Disposition.TAPIS.largeur / 2
-				local enX = emplacement.taille.x > emplacement.taille.z -- largeur du portique selon X
-				local dx = if enX then demi else emplacement.taille.x / 2
-				local dz = if enX then emplacement.taille.z / 2 else demi
-				local zone = { x1 = p.x - dx, x2 = p.x + dx, y1 = 1, y2 = 7, z1 = p.z - dz, z2 = p.z + dz }
-				zoneLibre(batiment, repere, zone, ou)
-			elseif id == "portail" then
-				zoneLibre(batiment, repere, { x1 = -6, x2 = 6, y1 = 0, y2 = 9, z1 = -52, z2 = -50 }, ou)
+				etiquettes(batiment, ou, { [ATTRIBUTS.achatId] = id, [ATTRIBUTS.parcelle] = numero }, TAGS.batiment)
+				local genre = Reglages.PAR_ID[id].effet.genre
+				local p, exception = emplacement.position, nil
+				if genre == "generateur" then
+					-- Le bec : au-dessus de y = 4 (depuis le sol du bâtiment), sans dépasser l'axe du tapis de son étage. Il
+					-- doit exister et regarder le tapis.
+					local axe = Disposition.pointTapis(emplacement.distanceTapis, c.etage)
+					local couloir = boiteDe(emplacement)
+					couloir.x1, couloir.x2 = math.min(couloir.x1, axe.x), math.max(couloir.x2, axe.x)
+					local becs = 0
+					function exception(b)
+						local dehors = math.min(math.abs(b.x1 - axe.x), math.abs(b.x2 - axe.x)) < 2
+						if dehors then
+							becs += 1
+							verifier(
+								b.y1 >= p.y + 4 - TOLERANCE and contient(couloir, b),
+								`{ou} : bec trop bas ou trop long`
+							)
+						end
+						return dehors
+					end
+					encombrement(batiment, repere, emplacement, ou, exception)
+					verifier(becs == 1, `{ou} : {becs} becs au-dessus du tapis`)
+				else
+					encombrement(batiment, repere, emplacement, ou)
+				end
+				if genre == "ameliorateur" then
+					local demi = c.chaine.tapis.largeur / 2
+					local enX = emplacement.taille.x > emplacement.taille.z -- largeur du portique selon X
+					local dx = if enX then demi else emplacement.taille.x / 2
+					local dz = if enX then emplacement.taille.z / 2 else demi
+					local zone =
+						{ x1 = p.x - dx, x2 = p.x + dx, y1 = p.y + 1, y2 = p.y + 7, z1 = p.z - dz, z2 = p.z + dz }
+					zoneLibre(batiment, repere, zone, ou)
+				elseif id == "portail" then
+					zoneLibre(batiment, repere, { x1 = -6, x2 = 6, y1 = 0, y2 = 9, z1 = -52, z2 = -50 }, ou)
+				end
 			end
 		end
 	end
@@ -584,45 +743,54 @@ if fs.isFile(`{DOSSIER}/Decor.rbxm`) then
 	couchesDistinctes(decor, "Decor")
 	for numero, plan in Disposition.PARCELLES do
 		decorLibre(decor, repereDe(plan), `Decor dans la parcelle {numero}`)
+		horsEtages(decor, repereDe(plan), SOUS_ETAGES[numero] or {}, `Decor dans la parcelle {numero}`)
 	end
 	table.insert(racines, decor)
 end
 
--- Les robots (construction Robots, ReplicatedStorage.Robots, spec 2026-12-13-robots-v2) : un Model par générateur,
--- PrimaryPart Corps sans rotation, au plus 8 pièces visibles ; un dossier de marque par améliorateur, au plus 3 pièces,
--- invisibles, attributs Couleur / Matiere / Cible valides ; ni script ni MeshPart, rien ne collisionne ni ne reçoit de
--- requête ; tout tient dans 2,4 studs de côté, dessous à y = 0. Rend le nombre de pièces visibles de tous les robots neufs.
-local function controlerRobots()
+-- Les robots (construction Robots, ReplicatedStorage.Robots, spec 2026-12-13-robots-v2) : un Model par générateur de
+-- tout l'immeuble (Reglages.CATALOGUE), PrimaryPart Corps sans rotation, au plus 8 pièces visibles ; un dossier de marque
+-- par améliorateur de son étage, au plus 3 pièces, invisibles, attributs Couleur / Matiere / Cible valides ; ni script ni
+-- MeshPart, rien ne collisionne ni ne reçoit de requête ; tout tient dans 2,4 studs de côté, dessous à y = 0.
+-- Version corrompue (RobotsCorrompus, spec 2026-12-15-combats) : les mêmes robots, sans marques, yeux rouges lumineux.
+-- Rend le nombre de pièces visibles de tous les robots neufs.
+local YEUX = { Oeil = true, Phare = true, Cerveau = true } -- ce qui rougit chez un robot corrompu
+local function controlerRobots(nomRacine, corrompus)
 	local COTE, VISIBLES, PAR_MARQUE = 2.4, 8, 3
 	local CLASSES_ROBOT = { Model = true, Folder = true, Part = true }
-	local racines = roblox.deserializeModel(fs.readFile(`{DOSSIER}/Robots.rbxm`))
+	local racines = roblox.deserializeModel(fs.readFile(`{DOSSIER}/{nomRacine}.rbxm`))
 	local racine = racines[1]
 	if
 		not verifier(
-			#racines == 1 and racine.Name == "Robots" and racine.ClassName == "Folder",
-			"Robots.rbxm : une seule racine, le dossier « Robots »"
+			#racines == 1 and racine.Name == nomRacine and racine.ClassName == "Folder",
+			`{nomRacine}.rbxm : une seule racine, le dossier « {nomRacine} »`
 		)
 	then
 		return 0
 	end
-	local generateurs, ameliorateurs = {}, {}
-	for _, achat in Reglages.ACHATS do
-		local liste = if achat.effet.genre == "generateur"
-			then generateurs
-			elseif achat.effet.genre == "ameliorateur" then ameliorateurs
-			else nil
-		if liste then
-			table.insert(liste, achat.id)
+	local generateurs = {}
+	for _, achat in Reglages.CATALOGUE do
+		if achat.effet.genre == "generateur" then
+			table.insert(generateurs, achat.id)
 		end
 	end
-	verifier(#racine:GetChildren() == #generateurs, `Robots : {#racine:GetChildren()} robots au lieu de {#generateurs}`)
+	verifier(
+		#racine:GetChildren() == #generateurs,
+		`{nomRacine} : {#racine:GetChildren()} robots au lieu de {#generateurs}`
+	)
 	local total = 0
 	for _, id in generateurs do
-		local robot = enfant(racine, id, "Model", "Robots")
+		local robot = enfant(racine, id, "Model", nomRacine)
 		if not robot then
 			continue
 		end
-		local ou = `Robots.{id}`
+		local ameliorateurs = {}
+		for _, achat in Reglages.catalogue(Reglages.ETAGE_DE[id]) do
+			if achat.effet.genre == "ameliorateur" then
+				table.insert(ameliorateurs, achat.id)
+			end
+		end
+		local ou = `{nomRacine}.{id}`
 		local corps = robot.PrimaryPart
 		if
 			verifier(
@@ -675,12 +843,25 @@ local function controlerRobots()
 				pieces += 1
 				noms[e.Name] = true
 				verifier(e.Transparency < 1, `{ou}.{e.Name} : invisible sur le robot neuf`)
+				if corrompus and YEUX[e.Name] then
+					verifier(
+						e.Material == roblox.Enum.Material.Neon and e.Color.R > 0.9 and e.Color.G < 0.3,
+						`{ou}.{e.Name} : un œil corrompu est rouge et lumineux`
+					)
+				end
 			else
-				verifier(e.Name == "Marques" and e.ClassName == "Folder", `{ou}.{e.Name} : enfant inattendu`)
+				verifier(
+					not corrompus and e.Name == "Marques" and e.ClassName == "Folder",
+					`{ou}.{e.Name} : enfant inattendu`
+				)
 			end
 		end
 		verifier(pieces <= VISIBLES, `{ou} : {pieces} pièces visibles au lieu de {VISIBLES} au plus`)
+		verifier(noms.Oeil or noms.Phare or noms.Cerveau, `{ou} : ni Oeil, ni Phare, ni Cerveau (ses yeux)`)
 		total += pieces
+		if corrompus then
+			continue
+		end
 		local marques = enfant(robot, "Marques", "Folder", ou)
 		if not marques then
 			continue
@@ -727,7 +908,124 @@ local function controlerRobots()
 	end
 	return total
 end
-local piecesRobots = controlerRobots()
+local piecesRobots = controlerRobots("Robots", false)
+local piecesCorrompus = controlerRobots(NOMS.robotsCorrompus, true)
+
+-- La carte : le bâtiment de l'arène a une seule entrée, une part sur la place, taguée EntreeArene, avec un
+-- ProximityPrompt actif (spec 2026-12-15-combats).
+local entrees = {}
+for _, d in carte:GetDescendants() do
+	if d:HasTag(TAGS.entreeArene) then
+		table.insert(entrees, d)
+	end
+end
+if verifier(#entrees == 1, `Carte : {#entrees} EntreeArene au lieu d'une`) then
+	local entree = entrees[1]
+	if verifier(entree:IsA("BasePart"), "EntreeArene : pas une part") then
+		local c, p = entree.CFrame.Position, Disposition.PLACE
+		verifier(math.abs(c.X) <= p.x / 2 and math.abs(c.Z) <= p.z / 2, "EntreeArene : hors de la place centrale")
+		local invites = 0
+		for _, e in entree:GetChildren() do
+			if e.ClassName == "ProximityPrompt" then
+				invites += 1
+				verifier(
+					e.Enabled and e.MaxActivationDistance >= 8,
+					"EntreeArene : ProximityPrompt inactif ou trop court"
+				)
+			end
+		end
+		verifier(invites == 1, `EntreeArene : {invites} ProximityPrompt au lieu d'un`)
+	end
+end
+
+-- Les arènes (construction Arenes, Workspace.Monde.Arenes, spec 2026-12-15-combats) : un Model par parcelle, origine à
+-- Disposition.ARENES[n], loin du terrain et des autres arènes ; un sol porte toute ARENE.taille (dessus à y = 0), un
+-- plancher porte le joueur à la tribune (HumanoidRootPart 3 studs au-dessus), les emplacements des robots sont libres
+-- (2,4 studs de côté, le double pour le boss du premier emplacement ennemi), une enceinte ferme le sol.
+local arenes = charger(NOMS.arenes, "Folder")
+local piecesArenes = communs(arenes)
+couchesDistinctes(arenes, NOMS.arenes)
+table.insert(racines, arenes)
+verifier(#arenes:GetChildren() == Reglages.PARCELLES, `Arenes : {#arenes:GetChildren()} arènes`)
+local ARENE, boitesArenes = Disposition.ARENE, {}
+for numero, o in Disposition.ARENES do
+	local ou = `Arenes.{NOMS.prefixeArene}{numero}`
+	local arene = enfant(arenes, `{NOMS.prefixeArene}{numero}`, "Model", "Arenes")
+	if not arene then
+		continue
+	end
+	verifier(#arene:GetTags() == 0 and next(arene:GetAttributes()) == nil, `{ou} : tag ou attribut`)
+	local repere = roblox.CFrame.new(o.x, o.y, o.z)
+	local demiX, demiZ = ARENE.taille.x / 2, ARENE.taille.z / 2
+	local sol, tribune, total = false, false, nil
+	local tr = ARENE.tribune.position
+	for _, piece in arene:GetDescendants() do
+		if not estPiece(piece) then
+			continue
+		end
+		local b = boitePiece(piece, repere)
+		if piece.CanCollide then
+			sol = sol
+				or (
+					presque(b.y2, 0)
+					and b.x1 <= -demiX + TOLERANCE
+					and b.x2 >= demiX - TOLERANCE
+					and b.z1 <= -demiZ + TOLERANCE
+					and b.z2 >= demiZ - TOLERANCE
+				)
+			tribune = tribune
+				or (
+					math.abs(b.y2 - (tr.y - 3)) < 0.2
+					and b.x1 <= tr.x
+					and b.x2 >= tr.x
+					and b.z1 <= tr.z
+					and b.z2 >= tr.z
+				)
+		end
+		if b.y2 > SOL_PEINT then
+			for k, e in ARENE.joueurs do
+				local zone =
+					{ x1 = e.x - 1.2, x2 = e.x + 1.2, y1 = e.y, y2 = e.y + 2.4, z1 = e.z - 1.2, z2 = e.z + 1.2 }
+				verifier(not seTouchent(zone, b), `{ou} : {piece.Name} sur l'emplacement du robot {k} du joueur`)
+			end
+			for k, e in ARENE.ennemis do
+				local d = if k == 1 then 2.4 else 1.2 -- le boss, à l'échelle 2, au premier emplacement
+				local zone = { x1 = e.x - d, x2 = e.x + d, y1 = e.y, y2 = e.y + 2 * d, z1 = e.z - d, z2 = e.z + d }
+				verifier(not seTouchent(zone, b), `{ou} : {piece.Name} sur l'emplacement de l'ennemi {k}`)
+			end
+		end
+		if total then
+			for _, axe in AXES do
+				total[axe[1]] = math.min(total[axe[1]], b[axe[1]])
+				total[axe[2]] = math.max(total[axe[2]], b[axe[2]])
+			end
+		else
+			total = b
+		end
+	end
+	verifier(sol, `{ou} : aucun sol ne porte toute la taille de l'arène`)
+	verifier(tribune, `{ou} : aucun plancher sous le joueur à la tribune`)
+	if total then
+		verifier(
+			total.x1 < -demiX and total.x2 > demiX and total.z1 < -demiZ and total.z2 > demiZ,
+			`{ou} : pas d'enceinte`
+		)
+		-- Dans le monde : hors du terrain (au-delà de la haie et de l'horizon proche) et loin des autres arènes.
+		local monde = {
+			x1 = total.x1 + o.x,
+			x2 = total.x2 + o.x,
+			y1 = total.y1 + o.y,
+			y2 = total.y2 + o.y,
+			z1 = total.z1 + o.z,
+			z2 = total.z2 + o.z,
+		}
+		verifier(monde.z1 > Disposition.TERRAIN.z / 2 + 100 or monde.y1 > 100, `{ou} : trop près de la carte`)
+		for k, autre in boitesArenes do
+			verifier(not seTouchent(autre, monde), `{ou} : touche l'arène {k}`)
+		end
+		table.insert(boitesArenes, monde)
+	end
+end
 
 -- Aucun tag en trop, nulle part.
 local tags = {}
@@ -743,6 +1041,8 @@ for tag, attendu in
 		[TAGS.parcelle] = Reglages.PARCELLES,
 		[TAGS.bouton] = Reglages.PARCELLES * nombreBoutons,
 		[TAGS.batiment] = Reglages.PARCELLES * nombreBatiments,
+		[TAGS.etage] = Reglages.PARCELLES * #Disposition.ETAGES,
+		[TAGS.entreeArene] = 1,
 	}
 do
 	verifier(tags[tag] == attendu, `tag {tag} : {tags[tag] or 0} au lieu de {attendu}`)
@@ -766,10 +1066,14 @@ for nom, entree in serde.decode("json", fs.readFile("outils/monde/monde.json")) 
 	end
 end
 
-local total = piecesCarte + piecesParcelles + piecesDecor
+local total = piecesCarte + piecesParcelles + piecesDecor + piecesArenes
 verifier(total <= BUDGET, "budget de pièces dépassé")
-print(`Pièces : {piecesCarte} (carte) + {piecesParcelles} (parcelles) + {piecesDecor} (décor) = {total}`)
-print(`Robots : {piecesRobots} pièces visibles pour les robots neufs (hors marques)`)
+print(
+	`Pièces : {piecesCarte} (carte) + {piecesParcelles} (parcelles) + {piecesDecor} (décor) + {piecesArenes} (arènes) = {total}`
+)
+print(
+	`Robots : {piecesRobots} pièces visibles pour les robots neufs (hors marques), {piecesCorrompus} pour les corrompus`
+)
 for _, attente in enAttente do
 	print(`En attente de la bibliothèque, non généré : {attente}`)
 end

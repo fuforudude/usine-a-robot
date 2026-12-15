@@ -22,5 +22,17 @@
     "sortie": "monde/Robots.rbxm",
     "auteur": "claude",
     "note": "Les 10 robots des générateurs et leurs 10 marques d'améliorateurs, pour ReplicatedStorage.Robots (cloné par AnimationPieces), d'après Reglages."
+  },
+  "RobotsCorrompus": {
+    "generateur": "outils/monde/RobotsCorrompus.luau",
+    "sortie": "monde/RobotsCorrompus.rbxm",
+    "auteur": "claude",
+    "note": "Version ennemie des 15 robots (teinte sombre, yeux rouges, sans marques), pour ReplicatedStorage.RobotsCorrompus, construite à partir de Robots.luau."
+  },
+  "Arenes": {
+    "generateur": "outils/monde/Arenes.luau",
+    "sortie": "monde/Arenes.rbxm",
+    "auteur": "claude",
+    "note": "Les 6 arènes de combat (une par parcelle), au-dessus du vide hors de la carte, d'après Disposition.ARENES et ARENE."
   }
 }
