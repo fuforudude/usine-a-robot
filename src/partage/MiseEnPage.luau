@@ -23,17 +23,19 @@ MiseEnPage.HUD = {
 	margeX = 0.02, -- UIPadding du contenu du cadre, en part de sa largeur
 	margeY = 0.04, -- idem, en haut et en bas, en part de sa hauteur
 	ecartColonnes = 0.015, -- espace entre deux alvéoles
-	alveoleGauche = 0.04, -- UIPadding de l'alvéole
-	alveoleDroite = 0.03,
+	alveoleGauche = 0.03, -- UIPadding de l'alvéole
+	alveoleDroite = 0.02,
 	alveoleY = 0.04,
 	icone = 0.7, -- hauteur de l'icône, en part de la hauteur utile de l'alvéole
-	ecartIcone = 0.04, -- espace entre l'icône et les textes, en part de la largeur utile de l'alvéole
-	textes = 0.62, -- largeur des textes, en part de la largeur utile de l'alvéole
+	ecartIcone = 0.02, -- espace entre l'icône et les textes, en part de la largeur utile de l'alvéole
+	textes = 0.66, -- largeur des textes, en part de la largeur utile de l'alvéole
 	legende = 0.4, -- hauteur de la légende, en part de celle des textes ; la valeur prend le reste
 	colonnes = { argent = 0.29, revenu = 0.30, renaissances = 0.37 } :: { [string]: number }, -- largeur des alvéoles
 }
 MiseEnPage.LEGENDE_MIN = 10 -- px : plus petit texte de légende admis (en dessous, un libellé court ou plus de place)
 MiseEnPage.LEGENDE_MAX = 15 -- px
+MiseEnPage.VALEUR_MIN = 10 -- px : plus petite valeur du HUD admise (des formats courts, jamais une police plus petite)
+MiseEnPage.VALEUR_MAX = 22 -- px
 local LIGNE = 1.2 -- hauteur d'une ligne de texte, en part de sa taille
 local LARGEUR_CARACTERE = 0.6 -- largeur moyenne d'un caractère gras, en part de la taille (estimation prudente)
 
@@ -55,6 +57,7 @@ export type ColonneHud = {
 	icone: number, -- px : côté de l'icône carrée
 	textes: number, -- px : largeur du bloc de textes
 	legende: number, -- px : hauteur de la légende
+	valeur: number, -- px : hauteur de la valeur
 }
 
 --- Dimensions en pixels d'une colonne du HUD, désignée par sa CLÉ de MiseEnPage.HUD.colonnes (« argent », « revenu »,
@@ -76,6 +79,7 @@ function MiseEnPage.hudColonne(largeur: number, hauteur: number, colonne: CleCol
 		icone = MiseEnPage.coteIcone(utileL, utileH, MiseEnPage.tailleIcone(h.icone, 1 - h.textes - h.ecartIcone)),
 		textes = utileL * h.textes,
 		legende = utileH * h.legende,
+		valeur = utileH * (1 - h.legende),
 	}
 end
 
@@ -268,9 +272,18 @@ function MiseEnPage.etiquette(hauteurEcran: number, champVertical: number): Etiq
 	}
 end
 
+MiseEnPage.NIVEAUX = 2 -- hauteurs d'étiquette (0 et 1) : une troisième sortirait de l'écran sur un petit téléphone
+MiseEnPage.ECHELLE_REDUITE = 0.7 -- taille d'une étiquette trop proche d'une voisine de même hauteur, en part de la normale
+
+local function distanceEntre(a: { x: number, z: number }, b: { x: number, z: number }): number
+	return math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2)
+end
+
 --- Étiquettes de boutons voisins à des hauteurs différentes, pour qu'elles ne se recouvrent pas de près. `positions` :
 --- place (x, z) de chaque bouton sur la parcelle (Disposition). Deux boutons plus proches que `seuil` studs reçoivent des
---- niveaux différents (0, 1, 2…) : coloriage glouton dans l'ordre x, z, identifiant, donc le même résultat à chaque fois.
+--- niveaux différents quand c'est possible (0 ou 1) : coloriage glouton dans l'ordre x, z, identifiant, donc le même
+--- résultat à chaque fois. Quand un bouton a des voisins proches aux deux niveaux, il prend celui dont le plus proche est le
+--- plus loin ; MiseEnPage.etiquettesReduites dit alors lesquelles se réduisent.
 function MiseEnPage.niveauxEtiquettes(
 	positions: { [string]: { x: number, z: number } },
 	seuil: number
@@ -291,21 +304,38 @@ function MiseEnPage.niveauxEtiquettes(
 	end)
 	local niveaux: { [string]: number } = {}
 	for rang, id in ids do
-		local pris: { [number]: boolean } = {}
+		local plusProche = table.create(MiseEnPage.NIVEAUX, math.huge) -- par niveau : distance du voisin le plus proche
 		for avant = 1, rang - 1 do
 			local autre = ids[avant]
-			local dx, dz = positions[id].x - positions[autre].x, positions[id].z - positions[autre].z
-			if math.sqrt(dx * dx + dz * dz) < seuil then
-				pris[niveaux[autre]] = true
+			local niveau = niveaux[autre] + 1
+			plusProche[niveau] = math.min(plusProche[niveau], distanceEntre(positions[id], positions[autre]))
+		end
+		local choisi = 1
+		for niveau = 2, MiseEnPage.NIVEAUX do
+			if plusProche[niveau] > plusProche[choisi] and plusProche[choisi] < seuil then
+				choisi = niveau
 			end
 		end
-		local niveau = 0
-		while pris[niveau] do
-			niveau += 1
-		end
-		niveaux[id] = niveau
+		niveaux[id] = choisi - 1
 	end
 	return niveaux
+end
+
+--- Boutons dont l'étiquette se réduit : ceux qui ont, à la même hauteur, une voisine plus proche que `seuil` studs.
+function MiseEnPage.etiquettesReduites(
+	positions: { [string]: { x: number, z: number } },
+	niveaux: { [string]: number },
+	seuil: number
+): { [string]: boolean }
+	local reduites: { [string]: boolean } = {}
+	for a, pa in positions do
+		for b, pb in positions do
+			if a < b and niveaux[a] == niveaux[b] and distanceEntre(pa, pb) < seuil then
+				reduites[a], reduites[b] = true, true
+			end
+		end
+	end
+	return reduites
 end
 
 MiseEnPage.SEUIL_VOISINS = 14 -- studs : en dessous, deux boutons ont des étiquettes à des hauteurs différentes

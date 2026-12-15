@@ -28,6 +28,13 @@ return function()
 			expect(Nombres.abreger(999999999)).to.equal("999 M")
 		end)
 
+		it("serre le suffixe contre le nombre quand on le demande", function()
+			expect(Nombres.abreger(12345, nil, true)).to.equal("12,3k")
+			expect(Nombres.abreger(2.5e9, 0, true)).to.equal("2,5Md")
+			expect(Nombres.abreger(999, 0, true)).to.equal("999")
+			expect(Nombres.abreger(-1500000, 0, true)).to.equal("-1,5M")
+		end)
+
 		it("ne perd pas une décimale à cause du flottant", function()
 			expect(Nombres.abreger(1150)).to.equal("1,15 k")
 			expect(Nombres.abreger(1.15e6)).to.equal("1,15 M")
