@@ -84,11 +84,11 @@ function Regles.valeurPiece(generateurId: string, ameliorateurs: { string }): nu
 	return valeur
 end
 
---- Secondes entre la naissance d'une pièce et sa vente, au bout du tapis de son étage.
+--- Secondes entre la naissance d'une pièce et sa vente : le robot passe la bouche jaune de la vente de son étage
+--- (Disposition.distanceVente). Même source pour le crédit du serveur et la disparition du robot chez le client.
 function Regles.dureeTrajet(generateurId: string): number
 	local etage = etageDe(generateurId)
-	local depart = Disposition.chaine(etage).batiments[generateurId].distanceTapis or 0
-	return (Disposition.longueurTapis(etage) - depart) / Reglages.TAPIS.vitesse
+	return (Disposition.distanceVente(etage) - Disposition.departTapis(generateurId)) / Reglages.TAPIS.vitesse
 end
 
 --- Revenu théorique par seconde, tous étages additionnés. Un achat inconnu (ancienne sauvegarde) est ignoré.

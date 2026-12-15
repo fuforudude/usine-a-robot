@@ -153,17 +153,6 @@ function MiseEnPage.echelleMaxRenaissance(tactile: boolean): number
 	return if tactile then 1 else MiseEnPage.ECHELLE_BOUTON.pop
 end
 
-MiseEnPage.DELAI_ANNONCE = 1 -- s : au plus une annonce de gains cumulés (« +total ») du compteur d'argent par seconde
-
---- Temps à attendre avant d'annoncer les gains cumulés : 0 si la dernière annonce date de plus de `delai` secondes (ou
---- n'a jamais eu lieu), sinon le temps qu'il reste. Les gains arrivés entre-temps s'ajoutent, aucun n'est perdu.
-function MiseEnPage.attenteAnnonce(derniere: number?, maintenant: number, delai: number): number
-	if not derniere then
-		return 0
-	end
-	return math.max(0, derniere + delai - maintenant)
-end
-
 local LISTE_BAS = 0.42 -- part de la hauteur réservée sous le haut droit : la liste des joueurs de Roblox (6 joueurs au plus)
 local SAUT = 230 -- px : largeur du bouton de saut (bas droite) et du joystick (bas gauche)
 

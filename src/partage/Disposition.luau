@@ -83,6 +83,8 @@ export type Batiment = {
 	lacet: number,
 	-- Distance depuis le début du tapis : où la pièce d'un générateur y tombe, ou l'axe d'un améliorateur. Décor : nil.
 	distanceTapis: number?,
+	-- Générateur face à face : la pièce naît ce nombre de studs plus loin que distanceTapis (voir departTapis). Sinon nil.
+	decalage: number?,
 }
 
 export type Tapis = {
@@ -229,6 +231,15 @@ end
 -- Une parcelle : ce qui est toujours là ------------------------------------------------------------------------------
 
 Disposition.VENTE = { position = point(20, 0, 45), taille = point(10, 8, 6), lacet = 180 } :: Emplacement
+
+-- Le point de vente : le robot disparaît, et son argent est compté, quand son avant touche la bouche jaune de la vente
+-- (pièce « Bouche » de Parcelles.luau : sa face côté tapis est à BOUCHE studs de VENTE.position.z). Une seule source :
+-- Regles.dureeTrajet (le serveur crédite à cet instant) et l'animation des robots (le client les retire à cette distance).
+-- Le dernier tronçon du tapis va en +Z et vise la bouche, au même x que VENTE. De même à chaque étage, avec sa vente.
+-- Fonctions distanceVente et departTapis : après les étages, plus bas.
+local BOUCHE = 0.2 -- studs
+local DEMI_ROBOT = 1.2 -- studs : un robot tient dans 2,4 studs (contrat World)
+
 Disposition.ENSEIGNE = { position = point(-20, 0, -50), taille = point(12, 8, 2), lacet = 0 } :: Emplacement
 
 -- Le propriétaire y apparaît, tourné vers son usine. y est la hauteur du HumanoidRootPart ; taille : zone laissée libre.
@@ -265,6 +276,7 @@ do
 		taille = point(8, 10, 8),
 		lacet = 90 * cote,
 		distanceTapis = POINTS[1].z - z,
+		decalage = if cote == 1 then nil else 3, -- face à face : un robot de 2,4 studs et un peu d'air (PlacementRobots.ESPACE)
 	}
 	if rang > 1 then
 		bouton(id, if cote == 1 then -5 else -36, z)
@@ -398,6 +410,22 @@ function Disposition.bouton(id: string): Emplacement?
 		end
 	end
 	return nil
+end
+
+--- Distance sur le tapis de cet étage (0 ou absent : rez-de-chaussée) où le robot passe la bouche de la vente de
+--- l'étage (au-delà du bout du tapis : il continue tout droit).
+function Disposition.distanceVente(etage: number?): number
+	local plan = Disposition.chaine(etage or 0)
+	local fin = plan.tapis.points[#plan.tapis.points]
+	return Disposition.longueurTapis(etage) + (plan.vente.position.z - BOUCHE - fin.z) - DEMI_ROBOT
+end
+
+--- Distance du tapis de son étage où naît la pièce d'un générateur : distanceTapis, plus le décalage des générateurs
+--- face à face (deux robots nés au même instant au même point se chevaucheraient). Sert à la durée du trajet et à
+--- l'animation.
+function Disposition.departTapis(generateurId: string): number
+	local batiment = assert(Disposition.batiment(generateurId), `bâtiment inconnu : {generateurId}`)
+	return (batiment.distanceTapis or 0) + (batiment.decalage or 0)
 end
 
 -- Les arènes de combat -----------------------------------------------------------------------------------------------
