@@ -3,6 +3,7 @@
 return function()
 	local Banc = banc -- fourni par lancer-specs
 	local Reglages = require("src/partage/Reglages.luau")
+	local Regles = require("src/partage/Regles.luau")
 
 	-- Un test sur un banc neuf, qui échoue aussi à la moindre erreur non rattrapée du serveur.
 	local function essai(nom, corps, options)
@@ -285,7 +286,9 @@ return function()
 			local joueur = arrive(b)
 			local panneaux = b.recus("GainHorsLigne", joueur)
 			expect(#panneaux).to.equal(1)
-			expect(panneaux[1][3]).to.equal(6 * 0.25 * panneaux[1][4])
+			-- Sauvegarde v1 : son revenu (renaissance comprise) est oublié, recalculé depuis les achats.
+			local revenu = Regles.revenuParSeconde(sauvegarde().achats)
+			expect(panneaux[1][3]).to.equal(revenu * Reglages.HORS_LIGNE.part * panneaux[1][4])
 			expect(profil(b, joueur).argent).to.equal(100 + panneaux[1][3])
 			expect(b.recus("EtatJoueur", joueur)[1][3].argent).to.equal(100 + panneaux[1][3])
 			b.partir(joueur)
@@ -591,12 +594,43 @@ return function()
 				expect(combat.pieces).to.equal(Reglages.COMBAT.niveaux[1].pieces)
 				expect(profil(b, joueur).argent > argent).to.equal(true)
 				expect(dernier(b, "EtatJoueur", joueur)[3].combat.niveauMax).to.equal(1)
-				expect(joueur.leaderstats["Trophées"].Value).to.equal(combat.trophees)
+				-- Gains annoncés à la fin : le tableau des scores n'avance qu'après deroule.duree, ventes comprises.
+				expect(joueur.leaderstats["Trophées"].Value).to.equal(0)
+				b.avancer(deroule.duree - 0.2)
+				expect(joueur.leaderstats["Trophées"].Value).to.equal(0)
 				expect((racine.Position - Vector3.new(-250, 209, 370)).Magnitude < 0.01).to.equal(true)
-				b.avancer(deroule.duree + Reglages.COMBAT.retour + 0.1)
+				b.avancer(0.3)
+				expect(joueur.leaderstats["Trophées"].Value).to.equal(combat.trophees)
+				b.avancer(Reglages.COMBAT.retour)
 				expect((racine.Position - Vector3.new(-108, 3.5, 40)).Magnitude < 0.01).to.equal(true)
 			end
 		)
+
+		essai("envoie Combat avant tout EtatJoueur qui contient ses gains", function(b)
+			local joueur = combattant(b)
+			local debut = #b.envois
+			b.envoyer(joueur, "LancerCombat", EQUIPE, 1)
+			local premier = nil
+			for i = debut + 1, #b.envois do
+				local envoi = b.envois[i]
+				if envoi[2] == joueur and (envoi[1] == "Combat" or envoi[1] == "EtatJoueur") then
+					premier = premier or envoi[1]
+					if envoi[1] == "EtatJoueur" and envoi[3].combat.trophees > 0 then
+						expect(premier).to.equal("Combat")
+					end
+				end
+			end
+			expect(premier).to.equal("Combat")
+		end)
+
+		essai("ne ramène pas un joueur qui a déjà quitté la tribune", function(b)
+			local joueur, racine = combattant(b)
+			b.envoyer(joueur, "LancerCombat", EQUIPE, 1)
+			local deroule = dernier(b, "Combat", joueur)[3]
+			racine.Position = Vector3.new(-250, 209, 370) + Vector3.new(0, 0, 45) -- descendu de la tribune
+			b.avancer(deroule.duree + Reglages.COMBAT.retour + 0.1)
+			expect((racine.Position - Vector3.new(-250, 209, 415)).Magnitude < 0.01).to.equal(true)
+		end)
 
 		essai("rejouer un niveau gagné ne donne que des pièces, réduites", function(b)
 			local joueur = combattant(b)

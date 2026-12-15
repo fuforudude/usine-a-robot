@@ -9,8 +9,10 @@ export type RefusLecture = "illisible" | "plus_recent"
 export type Migrations = { [number]: (any) -> any } -- [version] : passe de cette version à la suivante, sur une copie
 
 local MIGRATIONS: Migrations = {
-	-- 1 -> 2 : étages et combats. La renaissance est retirée : son champ reste tel quel et n'est plus lu.
+	-- 1 -> 2 : étages et combats. La renaissance est retirée : son champ reste tel quel et n'est plus lu. Le revenu v1
+	-- comptait son multiplicateur : il est oublié, Profils.lire le recalcule depuis les achats (gain d'absence juste).
 	[1] = function(donnees)
+		donnees.revenu = nil
 		donnees.etages = 0
 		donnees.combat = { niveauMax = 0, trophees = 0, pieces = 0, ameliorations = {} }
 		return donnees
