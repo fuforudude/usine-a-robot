@@ -45,6 +45,11 @@ return function()
 		end
 	end
 
+	local function dernier(b, nom, joueur)
+		local recus = b.recus(nom, joueur)
+		return recus[#recus]
+	end
+
 	describe("Parcelle", function()
 		essai("est attribuée à l'arrivée, avec le générateur offert", function(b)
 			local joueur = b.rejoindre(1)
@@ -248,7 +253,7 @@ return function()
 			mur_gauche = true, -- sans peinture ni atelier_moteurs, demandés depuis
 		})
 
-		essai("garde ses décors, et peut tout finir jusqu'à renaître", function(b)
+		essai("garde ses décors, et peut tout finir jusqu'au bouton de l'étage 1", function(b)
 			local joueur = arrive(b)
 			expect(joueur.renvoi).never.to.be.ok()
 			for _, id in { "portail", "mur_gauche" } do
@@ -269,8 +274,8 @@ return function()
 					expect(profil(b, joueur).achats[achat.id]).to.equal(true)
 				end
 			end
-			b.demanderRenaissance(joueur)
-			expect(profil(b, joueur).renaissances).to.equal(3)
+			b.avancer(0)
+			expect(b.boutons[1].etage_1.Parent).to.be.ok()
 		end, { base = { Joueur_1 = avant } })
 	end)
 
@@ -419,15 +424,6 @@ return function()
 				expect(profil(b, joueur).achats.presse_engrenages).never.to.be.ok()
 			end
 		end)
-
-		essai("une renaissance oublie le bouton où le joueur attendait", function(b)
-			local joueur, racine = attendre(b)
-			toutAcheter(b, joueur)
-			b.demanderRenaissance(joueur)
-			racine.Position = b.boutons[1].presse_engrenages.Position + Vector3.new(0, 3, 0)
-			b.avancer(60)
-			expect(profil(b, joueur).achats.presse_engrenages).never.to.be.ok()
-		end)
 	end)
 
 	describe("Production", function()
@@ -469,50 +465,263 @@ return function()
 		end)
 	end)
 
-	describe("Renaissance", function()
-		essai("ignore tout argument, et remet argent et achats à zéro", function(b)
+	describe("Étages", function()
+		-- Joueur chargé, tout le bas acheté, assez riche pour l'étage, debout près de son usine.
+		local function pretPourEtage(b)
 			local joueur = arrive(b)
+			local racine = b.apparaitre(joueur, Vector3.new(0, 3, 0))
 			toutAcheter(b, joueur)
-			profil(b, joueur).argent = 500
-			b.demanderRenaissance(joueur, 1e9, "triche", { renaissances = 50 })
-			expect(profil(b, joueur).renaissances).to.equal(1)
-			expect(profil(b, joueur).argent).to.equal(0)
-			expect(profil(b, joueur).achats.portail).never.to.be.ok()
-			local etats = b.recus("EtatJoueur", joueur)
-			expect(etats[#etats][3].renaissances).to.equal(1)
-			expect(b.batiments[1].presse_boulons.Parent).never.to.be.ok() -- tout masqué d'abord
-			b.avancer(0.3)
-			expect(b.batiments[1].presse_boulons.Parent).to.be.ok()
-			expect(b.batiments[1].portail.Parent).never.to.be.ok()
+			profil(b, joueur).argent = Reglages.ETAGES[1].prix
+			return joueur, racine
+		end
+
+		essai("le bouton « Étage 1 » n'apparaît qu'une fois tout le bas acheté", function(b)
+			local joueur = arrive(b)
+			expect(b.boutons[1].etage_1.Parent).never.to.be.ok()
+			toutAcheter(b, joueur)
+			profil(b, joueur).achats.statue_robot = nil
+			local racine = b.apparaitre(joueur, Vector3.new(0, 3, 0))
+			profil(b, joueur).argent = Reglages.PAR_ID.statue_robot.prix
+			b.toucher(racine, b.boutons[1].statue_robot)
+			b.avancer(0)
+			expect(b.boutons[1].etage_1.Parent).to.be.ok()
+			expect(b.etages[1][1].Parent).never.to.be.ok()
 		end)
 
-		essai("refusée : un message, et une seule réponse par délai", function(b)
-			local joueur = arrive(b)
-			b.demanderRenaissance(joueur)
-			b.demanderRenaissance(joueur)
-			expect(#b.recus("Message", joueur)).to.equal(1)
-			expect(b.recus("Message", joueur)[1][4]).to.equal("erreur")
-			toutAcheter(b, joueur)
-			b.demanderRenaissance(joueur)
-			expect(profil(b, joueur).renaissances).to.equal(0)
-			b.avancer(Reglages.RENAISSANCE.delaiDemande)
-			b.demanderRenaissance(joueur)
-			expect(profil(b, joueur).renaissances).to.equal(1)
+		essai("l'acheter montre l'étage et sa première machine ; le bas continue de produire", function(b)
+			local joueur, racine = pretPourEtage(b)
+			b.toucher(racine, b.boutons[1].etage_1)
+			b.avancer(0)
+			expect(profil(b, joueur).etages).to.equal(1)
+			expect(profil(b, joueur).argent < Reglages.ETAGES[1].prix).to.equal(true)
+			expect(b.etages[1][1].Parent).to.be.ok()
+			expect(b.boutons[1].etage_1.Parent).never.to.be.ok()
+			expect(b.boutons[1].atelier_drones.Parent).to.be.ok()
+			expect(b.boutons[1].circuits_dores.Parent).never.to.be.ok()
+			expect(b.batiments[1].chaine_robots.Parent).to.be.ok()
+			expect(dernier(b, "EtatJoueur", joueur)[3].etages).to.equal(1)
+			local argent = profil(b, joueur).argent
+			b.avancer(20) -- plus long qu'un trajet complet
+			expect(profil(b, joueur).argent > argent).to.equal(true)
 		end)
 
-		essai("les pièces en vol sont perdues", function(b)
+		essai("ses machines s'achètent comme en bas, et leurs robots naissent pour tous", function(b)
+			local joueur, racine = pretPourEtage(b)
+			profil(b, joueur).etages = 1
+			profil(b, joueur).argent = 1e12
+			b.toucher(racine, b.boutons[1].atelier_drones)
+			b.avancer(0)
+			expect(profil(b, joueur).achats.atelier_drones).to.equal(true)
+			expect(b.batiments[1].atelier_drones.Parent).to.be.ok()
+			expect(b.boutons[1].circuits_dores.Parent).to.be.ok()
+			b.avancer(3)
+			local drones = 0
+			for _, naissance in b.recus("NaissancePiece", "tous") do
+				if naissance[4] == "atelier_drones" then
+					drones += 1
+				end
+			end
+			expect(drones > 0).to.equal(true)
+		end)
+
+		essai("étages et achats d'étage sont sauvegardés : revenir rend l'immeuble tel qu'il était", function(b)
 			local joueur = arrive(b)
 			toutAcheter(b, joueur)
+			profil(b, joueur).etages = 1
+			profil(b, joueur).achats.atelier_drones = true
+			b.partir(joueur)
+			b.avancer(1)
+			expect(b.base.Joueur_1.Data.etages).to.equal(1)
+			expect(b.base.Joueur_1.Data.version).to.equal(2)
+			local retour = arrive(b)
+			expect(profil(b, retour).etages).to.equal(1)
+			expect(b.etages[1][1].Parent).to.be.ok()
+			expect(b.batiments[1].atelier_drones.Parent).to.be.ok()
+			expect(b.boutons[1].circuits_dores.Parent).to.be.ok()
+		end)
+
+		essai("le tableau des scores montre étages et trophées", function(b)
+			local joueur, racine = pretPourEtage(b)
+			local scores = joueur.leaderstats
+			expect(scores["Étages"].Value).to.equal(0)
+			expect(scores["Trophées"].Value).to.equal(0)
+			b.toucher(racine, b.boutons[1].etage_1)
+			b.avancer(0)
+			expect(scores["Étages"].Value).to.equal(1)
+		end)
+
+		essai("absent de la carte : signalé une fois, ni montré ni achetable, le reste marche", function(b)
+			local joueur = arrive(b)
+			toutAcheter(b, joueur)
+			profil(b, joueur).argent = 1e12
 			b.avancer(5)
-			b.demanderRenaissance(joueur)
-			b.avancer(b.charger("src/partage/Regles.luau").dureeTrajet("presse_boulons"))
-			expect(profil(b, joueur).argent).to.equal(0)
+			expect(#b.avertissements).to.equal(1)
+			expect(string.find(b.avertissements[1], "étage 1", 1, true)).to.be.ok()
+			expect(b.boutons[1].etage_1).never.to.be.ok()
+			expect(joueur.renvoi).never.to.be.ok()
+		end, { sansEtages = true })
+	end)
+
+	describe("Combats", function()
+		-- Joueur chargé (presse à boulons, à engrenages et atelier de câbles débloqués), avec son personnage.
+		local function combattant(b)
+			local joueur = arrive(b)
+			local racine = b.apparaitre(joueur, Vector3.new(0, 3, 0))
+			local achats = profil(b, joueur).achats
+			achats.presse_engrenages, achats.atelier_cables = true, true
+			return joueur, racine
+		end
+		local EQUIPE = { "presse_boulons", "presse_engrenages", "atelier_cables" }
+
+		essai(
+			"une victoire : déroulé envoyé, gains crédités, niveau suivant débloqué, tribune puis retour",
+			function(b)
+				local joueur, racine = combattant(b)
+				local argent = profil(b, joueur).argent
+				b.envoyer(joueur, "LancerCombat", EQUIPE, 1)
+				local envoi = dernier(b, "Combat", joueur)
+				expect(envoi).to.be.ok()
+				local deroule = envoi[3]
+				expect(deroule.victoire).to.equal(true)
+				expect(deroule.premiere).to.equal(true)
+				expect(#deroule.combattants).to.equal(3 + #Reglages.COMBAT.niveaux[1].ennemis)
+				local combat = profil(b, joueur).combat
+				expect(combat.niveauMax).to.equal(1)
+				expect(combat.trophees).to.equal(Reglages.COMBAT.niveaux[1].trophees)
+				expect(combat.pieces).to.equal(Reglages.COMBAT.niveaux[1].pieces)
+				expect(profil(b, joueur).argent > argent).to.equal(true)
+				expect(dernier(b, "EtatJoueur", joueur)[3].combat.niveauMax).to.equal(1)
+				expect(joueur.leaderstats["Trophées"].Value).to.equal(combat.trophees)
+				expect((racine.Position - Vector3.new(-250, 209, 370)).Magnitude < 0.01).to.equal(true)
+				b.avancer(deroule.duree + Reglages.COMBAT.retour + 0.1)
+				expect((racine.Position - Vector3.new(-108, 3.5, 40)).Magnitude < 0.01).to.equal(true)
+			end
+		)
+
+		essai("rejouer un niveau gagné ne donne que des pièces, réduites", function(b)
+			local joueur = combattant(b)
+			profil(b, joueur).combat.niveauMax = 1
+			local argent = profil(b, joueur).argent
+			b.envoyer(joueur, "LancerCombat", EQUIPE, 1)
+			local deroule = dernier(b, "Combat", joueur)[3]
+			expect(deroule.premiere).to.equal(false)
+			expect(profil(b, joueur).combat.pieces).to.equal(math.floor(10 * Reglages.COMBAT.partRejouer))
+			expect(profil(b, joueur).combat.trophees).to.equal(0)
+			expect(profil(b, joueur).argent < argent + 1).to.equal(true) -- seules les ventes, à la seconde près
 		end)
 
-		essai("ignorée tant que le profil n'est pas chargé", function(b)
-			local joueur = b.rejoindre(1)
-			b.demanderRenaissance(joueur)
+		essai("un seul combat à la fois, et pas plus d'une demande par délai", function(b)
+			local joueur = combattant(b)
+			b.envoyer(joueur, "LancerCombat", EQUIPE, 1)
+			b.envoyer(joueur, "LancerCombat", EQUIPE, 1) -- trop tôt : ignorée
+			expect(#b.recus("Combat", joueur)).to.equal(1)
 			expect(#b.recus("Message", joueur)).to.equal(0)
+			b.avancer(Reglages.COMBAT.delaiDemande)
+			b.envoyer(joueur, "LancerCombat", EQUIPE, 1)
+			expect(#b.recus("Combat", joueur)).to.equal(1)
+			expect(dernier(b, "Message", joueur)[3]).to.equal("Un combat est déjà en cours.")
+			b.avancer(Reglages.COMBAT.dureeMax + Reglages.COMBAT.retour)
+			b.envoyer(joueur, "LancerCombat", EQUIPE, 1)
+			expect(#b.recus("Combat", joueur)).to.equal(2)
+		end)
+
+		essai("refuse un robot jamais acheté et un niveau verrouillé, même d'un client tricheur", function(b)
+			local joueur = combattant(b)
+			b.envoyer(joueur, "LancerCombat", { "presse_boulons", "presse_engrenages", "chaine_robots" }, 1)
+			b.avancer(Reglages.COMBAT.delaiDemande)
+			b.envoyer(joueur, "LancerCombat", EQUIPE, 2)
+			expect(#b.recus("Combat", joueur)).to.equal(0)
+			expect(#b.recus("Message", joueur)).to.equal(2)
+			expect(profil(b, joueur).combat.niveauMax).to.equal(0)
+		end)
+
+		essai("ignore sans erreur les demandes absurdes", function(b)
+			local joueur = combattant(b)
+			local enorme = {}
+			for i = 1, 1000 do
+				enorme[i] = "presse_boulons"
+			end
+			for _, demande in
+				{
+					{},
+					{ "abc", 1 },
+					{ EQUIPE, "1" },
+					{ EQUIPE, 0 / 0 },
+					{ EQUIPE, math.huge },
+					{ EQUIPE, -1 },
+					{ EQUIPE, 1.5 },
+					{ EQUIPE, 99 },
+					{ { "presse_boulons", "presse_boulons", "presse_boulons" }, 1 },
+					{ { "presse_boulons", "presse_engrenages" }, 1 },
+					{ { "presse_boulons", "presse_engrenages", "atelier_cables", "x" }, 1 },
+					{ { a = "presse_boulons", b = "presse_engrenages", c = "atelier_cables" }, 1 },
+					{ { 1, 2, 3 }, 1 },
+					{ enorme, 1 },
+				}
+			do
+				b.envoyer(joueur, "LancerCombat", table.unpack(demande))
+				b.avancer(Reglages.COMBAT.delaiDemande)
+			end
+			for _, type in { 12, nil, "inconnu", {}, "" } do
+				b.envoyer(joueur, "AmeliorerRobot", type)
+				b.avancer(Reglages.COMBAT.delaiDemande)
+			end
+			expect(#b.recus("Combat", joueur)).to.equal(0)
+			expect(#b.recus("Message", joueur)).to.equal(0)
+			expect(profil(b, joueur).combat.pieces).to.equal(0)
+		end)
+
+		essai("ignore les demandes d'un joueur pas encore chargé", function(b)
+			local joueur = b.rejoindre(1)
+			b.envoyer(joueur, "LancerCombat", EQUIPE, 1)
+			b.envoyer(joueur, "AmeliorerRobot", "presse_boulons")
+			expect(#b.recus("Combat", joueur)).to.equal(0)
+			expect(#b.recus("Message", joueur)).to.equal(0)
+		end)
+
+		essai("améliorer : pièces débitées, niveau + 1 ; trop pauvre ou verrouillé : un message", function(b)
+			local joueur = combattant(b)
+			local combat = profil(b, joueur).combat
+			combat.pieces = 25
+			b.envoyer(joueur, "AmeliorerRobot", "presse_boulons")
+			expect(combat.ameliorations.presse_boulons).to.equal(1)
+			expect(combat.pieces).to.equal(15)
+			expect(dernier(b, "EtatJoueur", joueur)[3].combat.ameliorations.presse_boulons).to.equal(1)
+			b.envoyer(joueur, "AmeliorerRobot", "presse_boulons") -- trop tôt : ignorée
+			expect(combat.ameliorations.presse_boulons).to.equal(1)
+			b.avancer(Reglages.COMBAT.delaiDemande)
+			b.envoyer(joueur, "AmeliorerRobot", "presse_boulons")
+			expect(combat.ameliorations.presse_boulons).to.equal(2)
+			expect(combat.pieces).to.equal(0)
+			b.avancer(Reglages.COMBAT.delaiDemande)
+			b.envoyer(joueur, "AmeliorerRobot", "presse_boulons")
+			b.avancer(Reglages.COMBAT.delaiDemande)
+			b.envoyer(joueur, "AmeliorerRobot", "chaine_robots")
+			expect(combat.ameliorations.presse_boulons).to.equal(2)
+			expect(#b.recus("Message", joueur)).to.equal(2)
+		end)
+
+		essai("niveaux gagnés, améliorations, trophées et pièces sont sauvegardés", function(b)
+			local joueur = combattant(b)
+			b.envoyer(joueur, "LancerCombat", EQUIPE, 1)
+			b.avancer(Reglages.COMBAT.delaiDemande)
+			b.envoyer(joueur, "AmeliorerRobot", "presse_boulons")
+			local avant = profil(b, joueur).combat
+			b.partir(joueur)
+			b.avancer(1)
+			local apres = profil(b, arrive(b)).combat
+			expect(apres.niveauMax).to.equal(1)
+			expect(apres.trophees).to.equal(avant.trophees)
+			expect(apres.pieces).to.equal(avant.pieces)
+			expect(apres.ameliorations.presse_boulons).to.equal(1)
+		end)
+
+		essai("parti pendant le combat : gains gardés, aucune erreur au retour prévu", function(b)
+			local joueur = combattant(b)
+			b.envoyer(joueur, "LancerCombat", EQUIPE, 1)
+			b.partir(joueur)
+			b.avancer(Reglages.COMBAT.dureeMax + Reglages.COMBAT.retour + 1)
+			expect(b.base.Joueur_1.Data.combat.niveauMax).to.equal(1)
 		end)
 	end)
 end

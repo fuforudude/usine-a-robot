@@ -9,32 +9,60 @@
 --     parcelle : 1 à 6 ; trajet : identifiant du générateur, la pièce part de
 --     Disposition.BATIMENTS[trajet].distanceTapis et va au bout du tapis ; depart : workspace:GetServerTimeNow() à la
 --     naissance. Durée : Regles.dureeTrajet(trajet). Purement visuel : la vente est calculée par le serveur.
---     Quand le bâtiment d'un générateur disparaît (départ du joueur, renaissance : signal de retrait du tag
+--     Le générateur peut être d'un étage : son tapis est Disposition.chaine(Reglages.ETAGE_DE[trajet]).tapis, et
+--     pointTapis / longueurTapis prennent cet étage en second argument.
+--     Quand le bâtiment d'un générateur disparaît (départ du joueur : signal de retrait du tag
 --     Disposition.TAGS.batiment), le client efface ses pièces encore en route.
 -- - GainHorsLigne(montant: number, duree: number), au joueur seul, une fois après son premier EtatJoueur, si montant >= 1.
 --     montant : argent déjà versé (compris dans EtatJoueur) ; duree : secondes d'absence réelles, avant plafond.
 -- - Message(texte: string, genre: GenreMessage), au joueur seul : texte français prêt à afficher, quelques secondes.
+-- - Combat(deroule: ReglesCombat.Deroule), au joueur seul, juste après un lancement accepté. Le combat est déjà
+--     entièrement calculé et ses gains déjà crédités (l'EtatJoueur qui suit les contient) : le client le joue. Au même
+--     instant, le serveur pose le personnage sur la tribune de l'arène de sa parcelle (Disposition.ARENES[parcelle] +
+--     ARENE.tribune), puis l'en ramène sur sa parcelle Reglages.COMBAT.retour s après deroule.duree.
+--     Jouer : à t = 0, poser chaque combattant (modèle ReplicatedStorage.Robots[type], version corrompue pour un
+--     ennemi, deux fois plus grand pour un boss) à son emplacement (ARENE.joueurs ou .ennemis [emplacement], dans le
+--     repère de l'arène) avec une barre de vie pleine (vie) ; à chaque coup (t croissant), animer de -> vers et mettre
+--     la vie de la cible à coup.vie (0 : détruit) ; à t = duree, écran de fin (victoire, gains, premiere).
 --
--- CLIENT VERS SERVEUR : un seul.
--- - DemandeRenaissance(), sans argument. Le serveur ignore tout argument reçu, refuse plus d'une demande par joueur
---   toutes les Reglages.RENAISSANCE.delaiDemande secondes, et revérifie Regles.renaissancePossible. Réponse : un
---   EtatJoueur en cas de succès, un Message sinon (rien si la demande est trop rapprochée).
--- Les achats ne passent par aucun RemoteEvent : le serveur écoute Touched sur les boutons.
+-- CLIENT VERS SERVEUR. Toute demande d'un joueur pas encore chargé, malformée ou trop rapprochée (moins de
+-- Reglages.COMBAT.delaiDemande s depuis la précédente du même genre) est ignorée sans réponse.
+-- - LancerCombat(equipe: { string }, niveau: number). equipe : exactement Reglages.COMBAT.equipe types de robots
+--     différents, tous débloqués (machine achetée) ; niveau : entier de 1 à ReglesCombat.niveauJouable. Refusé aussi
+--     pendant un combat (jusqu'au retour sur la parcelle) et sans parcelle. Succès : Combat puis EtatJoueur. Refus
+--     d'une demande bien formée : un Message « erreur ».
+-- - AmeliorerRobot(type: string). type : un type de robot débloqué ; coût ReglesCombat.coutAmelioration(niveau
+--     actuel) en pièces de combat. Succès : EtatJoueur ; pièces insuffisantes ou robot verrouillé : un Message.
+-- Les achats (machines, portes, décors et étages) ne passent par aucun RemoteEvent : le serveur écoute Touched sur
+-- les boutons.
+--
+-- TABLEAU DES SCORES : Player.leaderstats (Folder, posé par Gameplay au chargement) : IntValue « Étages » et
+-- « Trophées », tenues à jour à chaque EtatJoueur.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Regles = require(ReplicatedStorage.Partage.Regles)
 
 export type EtatJoueur = {
 	argent: number, -- à afficher arrondi vers le bas
-	revenu: number, -- revenu théorique par seconde, renaissances comprises
-	renaissances: number, -- multiplicateur : Regles.multiplicateur(renaissances)
-	achats: { [string]: boolean }, -- renaissance proposée si Regles.renaissancePossible(achats)
+	revenu: number, -- revenu théorique par seconde, tous étages additionnés
+	etages: number, -- étages achetés ; bouton de l'étage suivant visible si Regles.boutonVisible(id, achats, etages)
+	achats: { [string]: boolean }, -- types de robots débloqués : ReglesCombat.debloque(type, achats)
+	combat: Regles.Combat, -- niveauMax, trophees, pieces, ameliorations ({ [type]: niveau }, absent = 0)
 }
 
 export type GenreMessage = "info" | "succes" | "erreur"
 
-export type Nom = "EtatJoueur" | "NaissancePiece" | "GainHorsLigne" | "Message" | "DemandeRenaissance"
+export type Nom =
+	"EtatJoueur"
+	| "NaissancePiece"
+	| "GainHorsLigne"
+	| "Message"
+	| "Combat"
+	| "LancerCombat"
+	| "AmeliorerRobot"
 
-local NOMS: { Nom } = { "EtatJoueur", "NaissancePiece", "GainHorsLigne", "Message", "DemandeRenaissance" }
+local NOMS: { Nom } =
+	{ "EtatJoueur", "NaissancePiece", "GainHorsLigne", "Message", "Combat", "LancerCombat", "AmeliorerRobot" }
 local DELAI = 30 -- s d'attente côté client
 
 local Remotes = {}

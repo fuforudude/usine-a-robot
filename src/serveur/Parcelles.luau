@@ -1,6 +1,6 @@
 --!strict
--- Les six parcelles : attribution, propriétaire affiché, apparition du personnage, boutons et bâtiments montrés ou masqués
--- (contrat en tête de Disposition.luau). Ne connaît ni argent ni sauvegarde.
+-- Les six parcelles : attribution, propriétaire affiché, apparition du personnage, boutons, bâtiments et étages montrés
+-- ou masqués (contrat en tête de Disposition.luau). Ne connaît ni argent ni sauvegarde.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -16,8 +16,9 @@ type Parcelle = {
 	apparition: CFrame,
 	dossierBoutons: Instance,
 	dossierBatiments: Instance,
-	boutons: { [string]: BasePart },
+	boutons: { [string]: BasePart }, -- étages compris (ceux que la carte contient)
 	batiments: { [string]: Instance },
+	etages: { [number]: Instance }, -- structure de chaque étage que la carte contient
 	proprietaire: Player?,
 	suiviPersonnage: RBXScriptConnection?,
 }
@@ -33,6 +34,7 @@ local NOMS, ATTRIBUTS = Disposition.NOMS, Disposition.ATTRIBUTS
 
 local parcelles: { Parcelle } = {}
 local parJoueur: { [Player]: Parcelle } = {}
+local etagesAbsents: { [number]: boolean } = {} -- déjà signalés
 
 local Parcelles = {}
 
@@ -70,6 +72,46 @@ local function idProprietaire(parcelle: Parcelle): number
 	return if parcelle.proprietaire then parcelle.proprietaire.UserId else 0
 end
 
+-- Un étage n'est retenu que si la carte le contient en entier ; sinon il n'est ni montré ni achetable (World ne l'a pas
+-- encore construit), et c'est signalé une fois.
+local function chargerEtage(parcelle: Parcelle, numero: number, plan: Disposition.PlanEtage)
+	local dossier = parcelle.modele:FindFirstChild(NOMS.etages)
+	local structure = if dossier then dossier:FindFirstChild(`{NOMS.prefixeEtage}{numero}`) else nil
+	local boutons: { [string]: BasePart } = {}
+	local batiments: { [string]: Instance } = {}
+	local complet = structure ~= nil
+	for id in plan.boutons do
+		local bouton = parcelle.dossierBoutons:FindFirstChild(id)
+		if bouton and bouton:IsA("BasePart") then
+			boutons[id] = bouton
+		else
+			complet = false
+		end
+	end
+	for id in plan.batiments do
+		local batiment = parcelle.dossierBatiments:FindFirstChild(id)
+		if batiment then
+			batiments[id] = batiment
+		else
+			complet = false
+		end
+	end
+	if not complet or not structure then
+		if not etagesAbsents[numero] then
+			etagesAbsents[numero] = true
+			warn(`[Parcelles] étage {numero} absent ou incomplet dans la carte : ni montré ni achetable`)
+		end
+		return
+	end
+	parcelle.etages[numero] = structure
+	for id, bouton in boutons do
+		parcelle.boutons[id] = bouton
+	end
+	for id, batiment in batiments do
+		parcelle.batiments[id] = batiment
+	end
+end
+
 local function charger(numero: number, modele: Instance, limite: number): Parcelle
 	local repere = Disposition.PARCELLES[numero]
 	local apparition = Disposition.APPARITION
@@ -81,6 +123,7 @@ local function charger(numero: number, modele: Instance, limite: number): Parcel
 		dossierBatiments = attendre(modele, NOMS.batiments, limite),
 		boutons = {},
 		batiments = {},
+		etages = {},
 		proprietaire = nil,
 		suiviPersonnage = nil,
 	}
@@ -92,6 +135,9 @@ local function charger(numero: number, modele: Instance, limite: number): Parcel
 		assert(bouton:IsA("BasePart"), `[Parcelles] {bouton:GetFullName()} n'est pas une part`)
 		parcelle.boutons[id] = bouton
 	end
+	for etage, plan in Disposition.ETAGES do
+		chargerEtage(parcelle, etage, plan)
+	end
 	return parcelle
 end
 
@@ -101,6 +147,9 @@ local function masquer(parcelle: Parcelle)
 	end
 	for _, batiment in parcelle.batiments do
 		batiment.Parent = nil
+	end
+	for _, structure in parcelle.etages do
+		structure.Parent = nil
 	end
 end
 
@@ -169,15 +218,16 @@ end
 function Parcelles.estSurBouton(joueur: Player, id: string): boolean
 	local parcelle, personnage = parJoueur[joueur], joueur.Character
 	local bouton = if parcelle then parcelle.boutons[id] else nil
-	if not bouton or not bouton.Parent or not personnage then
+	local emplacement = Disposition.bouton(id)
+	if not bouton or not bouton.Parent or not personnage or not emplacement then
 		return false
 	end
 	local corps = corpsProche(personnage, bouton)
-	return corps ~= nil and Validation.surBouton(corps, bouton.Position, Disposition.BOUTONS[id].taille)
+	return corps ~= nil and Validation.surBouton(corps, bouton.Position, emplacement.taille)
 end
 
---- Montre les bâtiments achetés et les boutons proposés, masque le reste.
-function Parcelles.afficher(joueur: Player, achats: Regles.Achats)
+--- Montre les bâtiments achetés, les boutons proposés et les étages achetés, masque le reste.
+function Parcelles.afficher(joueur: Player, achats: Regles.Achats, etages: number)
 	local parcelle = parJoueur[joueur]
 	if not parcelle then
 		return
@@ -186,15 +236,20 @@ function Parcelles.afficher(joueur: Player, achats: Regles.Achats)
 		batiment.Parent = if achats[id] then parcelle.dossierBatiments else nil
 	end
 	for id, bouton in parcelle.boutons do
-		bouton.Parent = if Regles.boutonVisible(id, achats) then parcelle.dossierBoutons else nil
+		bouton.Parent = if Regles.boutonVisible(id, achats, etages) then parcelle.dossierBoutons else nil
+	end
+	local dossier = parcelle.modele:FindFirstChild(NOMS.etages)
+	for numero, structure in parcelle.etages do
+		structure.Parent = if numero <= etages then dossier else nil
 	end
 end
 
---- Masque tout (renaissance) ; la parcelle reste au joueur.
-function Parcelles.masquer(joueur: Player)
-	local parcelle = parJoueur[joueur]
-	if parcelle then
-		masquer(parcelle)
+--- Pose le personnage vivant du joueur à cet endroit, ou à l'apparition de sa parcelle (nil). Sans effet sans parcelle
+--- ou sans personnage.
+function Parcelles.deplacer(joueur: Player, cible: CFrame?)
+	local parcelle, personnage = parJoueur[joueur], joueur.Character
+	if parcelle and personnage and personnage.Parent then
+		personnage:PivotTo(cible or parcelle.apparition)
 	end
 end
 

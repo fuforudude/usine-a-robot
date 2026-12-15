@@ -16,13 +16,30 @@ return function()
 		return c
 	end
 
-	-- Une sauvegarde valable, avec un champ remplacé.
+	-- Une sauvegarde valable de la version 1 (avant les étages), avec un champ remplacé.
 	local function sauvegarde(champ, valeur)
 		local s = {
 			version = 1,
 			argent = 12.5,
 			achats = { presse_boulons = true, presse_engrenages = true },
 			renaissances = 2,
+			dernierDepart = 5000,
+			revenu = 6,
+		}
+		if champ then
+			s[champ] = valeur
+		end
+		return s
+	end
+
+	-- Une sauvegarde valable de la version 2, avec un champ remplacé.
+	local function sauvegarde2(champ, valeur)
+		local s = {
+			version = 2,
+			argent = 40,
+			achats = { presse_boulons = true, atelier_drones = true },
+			etages = 1,
+			combat = { niveauMax = 3, trophees = 45, pieces = 12, ameliorations = { presse_boulons = 2 } },
 			dernierDepart = 5000,
 			revenu = 6,
 		}
@@ -39,11 +56,10 @@ return function()
 	end
 
 	describe("Lecture", function()
-		it("retrouve argent, achats, renaissances, départ et revenu", function()
+		it("retrouve argent, achats, départ et revenu", function()
 			local profil = Profils.lire(sauvegarde())
 			expect(profil.argent).to.equal(12.5)
 			expect(profil.achats.presse_engrenages).to.equal(true)
-			expect(profil.renaissances).to.equal(2)
 			expect(profil.dernierDepart).to.equal(5000)
 			expect(profil.revenu).to.equal(6)
 			expect(profil.version).to.equal(Reglages.DONNEES.version)
@@ -64,13 +80,13 @@ return function()
 				expect(refus(brut)).to.equal("illisible")
 			end
 			expect(refus(nil)).to.equal("illisible")
-			for _, champ in { "argent", "achats", "renaissances", "version" } do
+			for _, champ in { "argent", "achats", "version" } do
 				local brut = sauvegarde()
 				brut[champ] = nil
 				expect(refus(brut)).to.equal("illisible")
 				expect(refus(sauvegarde(champ, "abc"))).to.equal("illisible")
 			end
-			for _, champ in { "argent", "renaissances", "version" } do
+			for _, champ in { "argent", "version" } do
 				for _, valeur in { -1, 0 / 0, math.huge, -math.huge } do
 					expect(refus(sauvegarde(champ, valeur))).to.equal("illisible")
 				end
@@ -87,7 +103,7 @@ return function()
 			for _, valeur in { "abc", -5, 0 / 0, math.huge } do
 				expect(Profils.lire(sauvegarde("dernierDepart", valeur)).dernierDepart).to.equal(0)
 				local revenu = Profils.lire(sauvegarde("revenu", valeur)).revenu
-				expect(revenu).to.equal(Regles.revenuParSeconde(sauvegarde().achats, 2))
+				expect(revenu).to.equal(Regles.revenuParSeconde(sauvegarde().achats))
 			end
 		end)
 
@@ -101,6 +117,76 @@ return function()
 
 		it("garde un achat retiré du catalogue (il peut y revenir)", function()
 			expect(Profils.lire(sauvegarde("achats", { disparu = true })).achats.disparu).to.equal(true)
+		end)
+	end)
+
+	describe("Version 2 : étages et combats", function()
+		it(
+			"migre la version 1 sans rien perdre : aucun étage, combats à zéro, renaissances gardées telles quelles",
+			function()
+				local brut = sauvegarde()
+				local profil = Profils.lire(brut)
+				expect(profil.version).to.equal(2)
+				expect(profil.argent).to.equal(12.5)
+				expect(profil.achats.presse_engrenages).to.equal(true)
+				expect(profil.dernierDepart).to.equal(5000)
+				expect(profil.revenu).to.equal(6)
+				expect(profil.etages).to.equal(0)
+				expect(profil.combat.niveauMax).to.equal(0)
+				expect(profil.combat.trophees).to.equal(0)
+				expect(profil.combat.pieces).to.equal(0)
+				expect(next(profil.combat.ameliorations)).never.to.be.ok()
+				expect(profil.renaissances).to.equal(2) -- laissé, jamais lu
+				expect(brut.version).to.equal(1) -- la sauvegarde lue est intacte
+				expect(brut.etages).never.to.be.ok()
+			end
+		)
+
+		it("migre aussi une version 1 sans champ renaissances", function()
+			local brut = sauvegarde()
+			brut.renaissances = nil
+			expect(Profils.lire(brut).etages).to.equal(0)
+		end)
+
+		it("retrouve étages, achats d'étage et progression des combats", function()
+			local profil = Profils.lire(sauvegarde2())
+			expect(profil.etages).to.equal(1)
+			expect(profil.achats.atelier_drones).to.equal(true)
+			expect(profil.combat.niveauMax).to.equal(3)
+			expect(profil.combat.trophees).to.equal(45)
+			expect(profil.combat.pieces).to.equal(12)
+			expect(profil.combat.ameliorations.presse_boulons).to.equal(2)
+			expect(profil.renaissances).never.to.be.ok()
+		end)
+
+		it("refuse une version 2 dont étages ou combats sont abîmés", function()
+			for _, valeur in { "abc", -1, 0.5, 0 / 0, math.huge } do
+				expect(refus(sauvegarde2("etages", valeur))).to.equal("illisible")
+			end
+			expect(refus(sauvegarde2("etages", nil))).to.equal("illisible")
+			expect(refus(sauvegarde2("combat", nil))).to.equal("illisible")
+			expect(refus(sauvegarde2("combat", "abc"))).to.equal("illisible")
+			for _, champ in { "niveauMax", "trophees", "pieces", "ameliorations" } do
+				local brut = sauvegarde2()
+				brut.combat[champ] = nil
+				expect(refus(brut)).to.equal("illisible")
+				brut.combat[champ] = -3
+				expect(refus(brut)).to.equal("illisible")
+			end
+		end)
+
+		it("oublie seule une amélioration illisible", function()
+			local brut = sauvegarde2()
+			brut.combat.ameliorations = { presse_boulons = 2, presse_engrenages = "x", atelier_cables = -1, [4] = 1 }
+			local ameliorations = Profils.lire(brut).combat.ameliorations
+			expect(ameliorations.presse_boulons).to.equal(2)
+			expect(ameliorations.presse_engrenages).never.to.be.ok()
+			expect(ameliorations.atelier_cables).never.to.be.ok()
+			expect(ameliorations[4]).never.to.be.ok()
+		end)
+
+		it("garde un étage au-delà de ceux du jeu (il peut y revenir)", function()
+			expect(Profils.lire(sauvegarde2("etages", 7)).etages).to.equal(7)
 		end)
 	end)
 
@@ -214,6 +300,19 @@ return function()
 			essai(1e9, "presse_engrenages", 0, "parcelle_etrangere")
 			essai(1e9, "atelier_cables", JOUEUR, "prerequis_manquant")
 			essai(1e9, "inconnu", JOUEUR, "inconnu")
+		end)
+
+		it("achète l'étage : prix débité, étages + 1, achats inchangés", function()
+			local profil = riche(Reglages.ETAGES[1].prix + 5)
+			for _, achat in Reglages.ACHATS do
+				profil.achats[achat.id] = true
+			end
+			expect(Profils.acheter(profil, "etage_1", JOUEUR, JOUEUR)).never.to.be.ok()
+			expect(profil.argent).to.equal(5)
+			expect(profil.etages).to.equal(1)
+			expect(profil.achats.etage_1).never.to.be.ok()
+			expect(Profils.acheter(profil, "etage_1", JOUEUR, JOUEUR)).to.equal("deja_achete")
+			expect(profil.argent).to.equal(5)
 		end)
 	end)
 end

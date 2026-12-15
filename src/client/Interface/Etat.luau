@@ -50,7 +50,7 @@ local function recevoirEtat(recu: unknown)
 	end
 	local brut = recu :: { [string]: unknown }
 	if
-		not (nombreFini(brut.argent) and nombreFini(brut.revenu) and nombreFini(brut.renaissances))
+		not (nombreFini(brut.argent) and nombreFini(brut.revenu) and nombreFini(brut.etages))
 		or typeof(brut.achats) ~= "table"
 	then
 		return
