@@ -1,6 +1,7 @@
 -- Règles du jeu : production, achats, renaissance, hors ligne.
 return function()
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local Disposition = require(ReplicatedStorage.Partage.Disposition)
 	local Reglages = require(ReplicatedStorage.Partage.Reglages)
 	local Regles = require(ReplicatedStorage.Partage.Regles)
 
@@ -76,6 +77,35 @@ return function()
 				end
 			end
 		end)
+
+		it("mène la pièce de son point de départ à la bouche de la vente, à la vitesse du tapis", function()
+			for _, achat in Reglages.ACHATS do
+				if achat.effet.genre == "generateur" then
+					local duree = Regles.dureeTrajet(achat.id)
+					local arrive = Disposition.departTapis(achat.id) + Reglages.TAPIS.vitesse * duree
+					expect(math.abs(arrive - Disposition.distanceVente()) < 1e-9).to.equal(true)
+				end
+			end
+		end)
+
+		it("vend après le bout du tapis, pas au bout : le point de vente est la bouche de la vente", function()
+			local depart = Disposition.departTapis("presse_boulons")
+			local jusquAuBout = (Disposition.longueurTapis() - depart) / Reglages.TAPIS.vitesse
+			expect(Regles.dureeTrajet("presse_boulons") > jusquAuBout).to.equal(true)
+		end)
+
+		it(
+			"vend les deux robots de générateurs face à face à des dates distinctes d'au moins l'espace des robots",
+			function()
+				-- Face à face : même distanceTapis, départ décalé de 3 studs, donc 0,3 s de moins pour le second.
+				local ecart = Regles.dureeTrajet("presse_boulons") - Regles.dureeTrajet("atelier_capteurs")
+				expect(ecart ~= 0).to.equal(true)
+				expect(Disposition.BATIMENTS.presse_boulons.distanceTapis).to.equal(
+					Disposition.BATIMENTS.atelier_capteurs.distanceTapis
+				)
+				expect(math.abs(ecart) >= 3 / Reglages.TAPIS.vitesse - 1e-9).to.equal(true)
+			end
+		)
 	end)
 
 	describe("Revenu théorique par seconde", function()
