@@ -73,8 +73,8 @@ function ReglesCombat.niveauJouable(combat: Regles.Combat): number
 	return math.min(combat.niveauMax + 1, #COMBAT.niveaux)
 end
 
---- Raison du refus d'une demande de combat, ou nil. equipe : exactement COMBAT.equipe types différents, débloqués ;
---- niveau : entier de 1 au niveau jouable.
+--- Raison du refus d'une demande de combat, ou nil. equipe : exactement COMBAT.equipe types de robots, tous débloqués,
+--- un même type pouvant revenir plusieurs fois ; niveau : entier de 1 au niveau jouable.
 function ReglesCombat.refusLancement(
 	equipe: unknown,
 	niveau: unknown,
@@ -95,13 +95,11 @@ function ReglesCombat.refusLancement(
 	if nombre ~= COMBAT.equipe then
 		return "equipe_invalide"
 	end
-	local vus: { [string]: boolean } = {}
 	for rang = 1, COMBAT.equipe do
 		local type = liste[rang]
-		if typeof(type) ~= "string" or COMBAT.robots[type] == nil or vus[type] then
+		if typeof(type) ~= "string" or COMBAT.robots[type] == nil then
 			return "equipe_invalide"
 		end
-		vus[type] = true
 	end
 	for rang = 1, COMBAT.equipe do
 		if not ReglesCombat.debloque(liste[rang], achats) then

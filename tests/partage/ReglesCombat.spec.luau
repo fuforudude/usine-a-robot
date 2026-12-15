@@ -101,8 +101,23 @@ return function()
 	describe("Demande de combat", function()
 		local p = profil()
 
-		it("accepte 3 types différents débloqués et un niveau jouable", function()
+		it("accepte 3 types débloqués et un niveau jouable", function()
 			expect(ReglesCombat.refusLancement(EQUIPE, 1, p.achats, p.combat)).never.to.be.ok()
+		end)
+
+		it("accepte plusieurs fois le même type : un nouveau joueur combat avec sa seule machine", function()
+			local neuf = Regles.profilNeuf()
+			local trois = { "presse_boulons", "presse_boulons", "presse_boulons" }
+			expect(ReglesCombat.refusLancement(trois, 1, neuf.achats, neuf.combat)).never.to.be.ok()
+			local deux = { "presse_boulons", "atelier_cables", "presse_boulons" }
+			expect(ReglesCombat.refusLancement(deux, 1, p.achats, p.combat)).never.to.be.ok()
+		end)
+
+		it("refuse un type non débloqué, même répété (triche)", function()
+			local triche = { "chaine_robots", "chaine_robots", "chaine_robots" }
+			expect(ReglesCombat.refusLancement(triche, 1, p.achats, p.combat)).to.equal("robot_verrouille")
+			local melange = { "presse_boulons", "forge_colosses", "presse_boulons" }
+			expect(ReglesCombat.refusLancement(melange, 1, p.achats, p.combat)).to.equal("robot_verrouille")
 		end)
 
 		it("refuse un robot dont la machine n'a jamais été achetée", function()
@@ -114,7 +129,7 @@ return function()
 			expect(ReglesCombat.refusLancement(EQUIPE, 2, p.achats, p.combat)).to.equal("niveau_verrouille")
 		end)
 
-		it("refuse une équipe mal formée : mauvais type, doublon, trop ou pas assez de robots", function()
+		it("refuse une équipe mal formée : mauvais type, trop ou pas assez de robots", function()
 			for _, equipe in
 				{
 					"presse_boulons",
@@ -122,7 +137,7 @@ return function()
 					{},
 					{ "presse_boulons", "presse_engrenages" },
 					{ "presse_boulons", "presse_engrenages", "atelier_cables", "atelier_moteurs" },
-					{ "presse_boulons", "presse_boulons", "presse_engrenages" },
+					{ "presse_boulons", "presse_boulons" },
 					{ "presse_boulons", "presse_engrenages", "portail" },
 					{ "presse_boulons", "presse_engrenages", 3 },
 					{ a = "presse_boulons", b = "presse_engrenages", c = "atelier_cables" },
@@ -285,11 +300,12 @@ return function()
 	end)
 
 	describe("Équilibrage des combats", function()
-		-- Rang (dans TYPES) du plus fort type débloqué qui permet de gagner chaque niveau avec les trois meilleurs types,
-		-- et améliorations sur chacun. Le niveau 10 demande l'étage 1 complet et quelques améliorations.
+		-- Pour chaque niveau : rang (dans TYPES) du plus fort robot débloqué à partir duquel la meilleure équipe gagne
+		-- (doublons permis : souvent trois fois le meilleur robot), et améliorations sur chaque robot. Le niveau 10 demande
+		-- l'étage 1 complet et des améliorations.
 		local PROGRESSION = {
-			{ 3, 0 },
-			{ 3, 0 },
+			{ 1, 0 },
+			{ 2, 0 },
 			{ 5, 0 },
 			{ 7, 0 },
 			{ 8, 0 },
@@ -297,30 +313,56 @@ return function()
 			{ 10, 0 },
 			{ 11, 0 },
 			{ 13, 0 },
-			{ 15, 3 },
+			{ 15, 2 },
 		}
 
-		for niveau, attendu in PROGRESSION do
-			it(
-				`le niveau {niveau} se gagne avec les robots jusqu'au rang {attendu[1]}, pas un rang en dessous`,
-				function()
-					local function essai(rang)
-						local equipe = { TYPES[rang - 2], TYPES[rang - 1], TYPES[rang] }
-						local ameliorations = {}
+		-- Une équipe gagnante parmi les robots de rang <= rang (toutes les équipes à 3, doublons compris), ou nil.
+		local function victoirePossible(niveau, rang, ameliorations)
+			for i = 1, rang do
+				for j = i, rang do
+					for k = j, rang do
+						local equipe = { TYPES[i], TYPES[j], TYPES[k] }
+						local niveaux = {}
 						for _, type in equipe do
-							ameliorations[type] = attendu[2]
+							niveaux[type] = ameliorations
 						end
-						return ReglesCombat.simuler(ReglesCombat.preparer(equipe, niveau, ameliorations))
+						if ReglesCombat.simuler(ReglesCombat.preparer(equipe, niveau, niveaux)) then
+							return equipe
+						end
 					end
-					local victoire, duree = essai(attendu[1])
-					print(string.format("[Équilibrage] combat niveau %d : rang %d, %.0f s", niveau, attendu[1], duree))
+				end
+			end
+			return nil
+		end
+
+		for niveau, attendu in PROGRESSION do
+			local rang, ameliorations = attendu[1], attendu[2]
+			it(
+				`le niveau {niveau} se gagne à partir du rang {rang} ({ameliorations} amélioration(s)), pas avant`,
+				function()
+					local equipe = { TYPES[rang], TYPES[rang], TYPES[rang] }
+					local niveaux = { [TYPES[rang]] = ameliorations }
+					local victoire, duree = ReglesCombat.simuler(ReglesCombat.preparer(equipe, niveau, niveaux))
+					print(
+						string.format(
+							"[Équilibrage] combat niveau %d : 3 x rang %d, %d amélioration(s), %.0f s",
+							niveau,
+							rang,
+							ameliorations,
+							duree
+						)
+					)
 					expect(victoire).to.equal(true)
 					expect(duree >= 15 and duree <= 50).to.equal(true)
-					if attendu[1] > 3 then -- au rang 3, les trois premiers robots : pas de rang en dessous
-						expect((essai(attendu[1] - 1))).to.equal(false)
+					if rang > 1 then
+						expect(victoirePossible(niveau, rang - 1, ameliorations)).never.to.be.ok()
 					end
 				end
 			)
 		end
+
+		it("le boss du niveau 10 résiste aux robots de l'étage sans amélioration", function()
+			expect(victoirePossible(10, #TYPES, 0)).never.to.be.ok()
+		end)
 	end)
 end
