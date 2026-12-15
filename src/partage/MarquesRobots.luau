@@ -1,6 +1,10 @@
 --!strict
 -- Règles pures des robots animés (src/client/AnimationPieces) : quelles portes un robot a franchies, comment se cumulent
 -- les marques, combien de pièces on accepte de déplacer par image. Aucun accès à Roblox : se teste dans Lune.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Disposition = require(ReplicatedStorage.Partage.Disposition)
+local Reglages = require(ReplicatedStorage.Partage.Reglages)
+
 local MarquesRobots = {}
 
 export type Porte = { id: string, distance: number } -- distance depuis le début du tapis, en studs
@@ -31,6 +35,31 @@ function MarquesRobots.portes(
 		return rang[a.id] < rang[b.id]
 	end)
 	return portes
+end
+
+--- Les portes de chaque étage de l'immeuble (0 : rez-de-chaussée) : `catalogues[n]` est l'ordre d'achat de l'étage
+--- (Reglages.catalogue(n)), `batiments[n]` ses bâtiments (Disposition.chaine(n).batiments). Un robot ne franchit que les
+--- portes du tapis de son étage.
+function MarquesRobots.portesImmeuble(
+	catalogues: { [number]: { Reglages.Achat } },
+	batiments: { [number]: { [string]: Disposition.Batiment } }
+): { [number]: { Porte } }
+	local parEtage: { [number]: { Porte } } = {}
+	for etage, achats in catalogues do
+		local ordre: { string } = {}
+		local ameliorateurs: { [string]: boolean } = {}
+		local distances: { [string]: number } = {}
+		for _, achat in achats do
+			table.insert(ordre, achat.id)
+			ameliorateurs[achat.id] = achat.effet.genre == "ameliorateur"
+			local batiment = batiments[etage][achat.id]
+			if batiment and batiment.distanceTapis then
+				distances[achat.id] = batiment.distanceTapis
+			end
+		end
+		parEtage[etage] = MarquesRobots.portes(ordre, ameliorateurs, distances)
+	end
+	return parEtage
 end
 
 --- Portes franchies quand le robot est à `distance` du début du tapis, à partir de `suivante` (indice de la première

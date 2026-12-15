@@ -161,4 +161,58 @@ return function()
 			expect(MarquesRobots.decider(93, 7 + 14, 100, false)).to.equal("refuser")
 		end)
 	end)
+
+	describe("portesImmeuble", function()
+		local function parEtage()
+			local catalogues, batiments = {}, {}
+			for _, etage in { 0, 1 } do
+				catalogues[etage] = Reglages.catalogue(etage)
+				batiments[etage] = Disposition.chaine(etage).batiments
+			end
+			return MarquesRobots.portesImmeuble(catalogues, batiments)
+		end
+
+		it("garde pour le rez-de-chaussée les 10 mêmes portes qu'avant", function()
+			local avant = portesReelles()
+			local portes = parEtage()[0]
+			expect(#portes).to.equal(#avant)
+			for rang, porte in avant do
+				expect(portes[rang].id).to.equal(porte.id)
+				expect(portes[rang].distance).to.equal(porte.distance)
+			end
+		end)
+
+		it(
+			"donne à l'étage 1 ses 5 portes, dans l'ordre de son tapis (circuits dorés à noyau quantique)",
+			function()
+				local portes = parEtage()[1]
+				local attendu = { "circuits_dores", "bouclier_plasma", "turbo", "hologramme", "noyau_quantique" }
+				expect(#portes).to.equal(#attendu)
+				for rang, id in attendu do
+					expect(portes[rang].id).to.equal(id)
+					expect(portes[rang].distance).to.equal(Disposition.batiment(id).distanceTapis)
+					if rang > 1 then
+						expect(portes[rang].distance > portes[rang - 1].distance).to.equal(true)
+					end
+				end
+			end
+		)
+
+		it("ne mélange pas les étages : aucune porte du bas sur l'étage, ni l'inverse", function()
+			local etages = parEtage()
+			for etage, portes in etages do
+				for _, porte in portes do
+					expect(Reglages.ETAGE_DE[porte.id]).to.equal(etage)
+				end
+			end
+		end)
+
+		it("toutes les portes de l'étage sont avant la vente de l'étage", function()
+			for etage, portes in parEtage() do
+				for _, porte in portes do
+					expect(porte.distance < Disposition.distanceVente(etage)).to.equal(true)
+				end
+			end
+		end)
+	end)
 end

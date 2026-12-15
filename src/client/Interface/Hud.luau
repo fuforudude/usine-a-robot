@@ -1,5 +1,5 @@
 --!strict
--- HUD : argent, revenu par seconde, renaissances et multiplicateur, en haut au centre (sous le menu Roblox, loin des
+-- HUD : argent, revenu par seconde et nombre d'étages, en haut au centre (sous le menu Roblox, loin des
 -- commandes tactiles du bas). Tout vient de l'EtatJoueur du serveur.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -17,11 +17,11 @@ local Hud = {}
 local ecran: ScreenGui? = nil
 local valeurArgent: TextLabel? = nil
 local valeurRevenu: TextLabel? = nil
-local valeurRenaissances: TextLabel? = nil
+local valeurEtages: TextLabel? = nil
 local echelleArgent: UIScale? = nil -- « pop » du compteur d'argent
-local echelleRenaissances: UIScale? = nil
+local echelleEtages: UIScale? = nil
 local derniereArgent: number? = nil
-local dernieresRenaissances: number? = nil
+local derniersEtages: number? = nil
 local desabonner: (() -> ())? = nil
 local connexions: { RBXScriptConnection } = {}
 local connexionCamera: RBXScriptConnection? = nil -- taille de la caméra courante
@@ -106,15 +106,13 @@ local function colonne(
 end
 
 local function mettreAJour(etat: Etat.EtatJoueur)
-	if not (valeurArgent and valeurRevenu and valeurRenaissances) then
+	if not (valeurArgent and valeurRevenu and valeurEtages) then
 		return
 	end
 	-- Argent arrondi vers le bas (contrat EtatJoueur), revenu avec une décimale car il vaut souvent 6,25 ou 1,5.
 	local argent = math.floor(etat.argent)
-	-- Provisoire (agent UI) : la colonne des renaissances montre les étages achetés.
-	local renaissances = math.floor(etat.etages)
+	local etages = math.floor(etat.etages)
 	local avant = derniereArgent
-	local texteRenaissances = tostring(renaissances)
 	-- Un gain met simplement le compteur à jour (les ventes arrivent plusieurs fois par seconde : aucun « +N »). Une perte
 	-- (achat) fait grossir le compteur et le fait rougir tout de suite.
 	if avant and echelleArgent and argent < avant then
@@ -122,13 +120,13 @@ local function mettreAJour(etat: Etat.EtatJoueur)
 		valeurArgent.TextColor3 = Style.COULEURS.danger
 		TweenService:Create(valeurArgent, TweenInfo.new(0.28), { TextColor3 = Style.COULEURS.argent }):Play()
 	end
-	if echelleRenaissances and dernieresRenaissances and renaissances ~= dernieresRenaissances then
-		Style.pop(echelleRenaissances, 0.15)
+	if echelleEtages and derniersEtages and etages ~= derniersEtages then
+		Style.pop(echelleEtages, 0.15)
 	end
-	derniereArgent, dernieresRenaissances = argent, renaissances
+	derniereArgent, derniersEtages = argent, etages
 	valeurArgent.Text = Nombres.abreger(argent, nil, true)
 	valeurRevenu.Text = string.format(Textes.parSeconde, Nombres.abreger(etat.revenu, 1, true))
-	valeurRenaissances.Text = texteRenaissances
+	valeurEtages.Text = tostring(etages)
 end
 
 --- Cadre plus compact sur un petit écran (téléphone en paysage) ; suit les rotations et redimensionnements.
@@ -207,19 +205,11 @@ function Hud.monter()
 			return Icones.engrenage(parent, "Icone", Style.COULEURS.accent)
 		end
 	)
-	local renaissances = colonne(
-		cadre.contenu,
-		"renaissances",
-		"Renaissances",
-		Textes.renaissances,
-		Textes.renaissancesCourt,
-		Style.COULEURS.texte,
-		function(parent)
-			return Icones.etoile(parent, "Icone", Style.COULEURS.violet)
-		end
-	)
-	valeurArgent, valeurRevenu, valeurRenaissances = argent.valeur, revenu.valeur, renaissances.valeur
-	echelleArgent, echelleRenaissances = argent.echelle, renaissances.echelle
+	local etages = colonne(cadre.contenu, "etages", "Etages", Textes.etages, nil, Style.COULEURS.texte, function(parent)
+		return Icones.immeuble(parent, "Icone", Style.COULEURS.violet)
+	end)
+	valeurArgent, valeurRevenu, valeurEtages = argent.valeur, revenu.valeur, etages.valeur
+	echelleArgent, echelleEtages = argent.echelle, etages.echelle
 
 	neuf.Parent = Style.interfaceJoueur()
 	ecran = neuf
@@ -274,10 +264,10 @@ function Hud.detruire()
 	if ecran then
 		ecran:Destroy()
 	end
-	ecran, valeurArgent, valeurRevenu, valeurRenaissances = nil, nil, nil, nil
-	echelleArgent, echelleRenaissances = nil, nil
+	ecran, valeurArgent, valeurRevenu, valeurEtages = nil, nil, nil, nil
+	echelleArgent, echelleEtages = nil, nil
 	table.clear(legendes)
-	derniereArgent, dernieresRenaissances = nil, nil
+	derniereArgent, derniersEtages = nil, nil
 end
 
 return Hud
