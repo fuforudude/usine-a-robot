@@ -19,7 +19,7 @@ local Etat = require(script.Parent.Etat)
 local Style = require(script.Parent.Style)
 local Textes = require(script.Parent.Textes)
 
-local DELAI_ATTENTE = 1.1 -- s : le serveur accepte une demande par seconde ; les boutons attendent la réponse
+local DELAI_ATTENTE = 1.5 -- s : le serveur accepte une demande par seconde, un second clic trop rapide serait ignoré sans message
 
 type Ligne = {
 	racine: Frame,

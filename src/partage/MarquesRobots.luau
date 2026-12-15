@@ -118,4 +118,21 @@ function MarquesRobots.decider(total: number, cout: number, plafond: number, loc
 	return if locale then "evincer" else "refuser"
 end
 
+--- Au plafond, quelle parcelle cède des pièces pour que `parcelle` en place `cout` de plus ? `couts` : pièces déplacées par
+--- parcelle ; `locale` : la parcelle du joueur, jamais évincée et toujours servie (elle prend à la plus chargée des autres).
+--- Entre les autres parcelles, partage équitable : on ne prend qu'à une parcelle plus chargée que celle qui demande, de plus
+--- d'un robot (sans quoi deux parcelles se voleraient la place à tour de rôle). nil : personne ne cède, la demande est refusée.
+function MarquesRobots.victime(couts: { [number]: number }, parcelle: number, cout: number, locale: number?): number?
+	local pire, pireCout = nil, 0
+	for numero, c in couts do
+		if numero ~= parcelle and numero ~= locale and (c > pireCout or (c == pireCout and pire and numero < pire)) then
+			pire, pireCout = numero, c
+		end
+	end
+	if pire and (parcelle == locale or pireCout > (couts[parcelle] or 0) + cout) then
+		return pire
+	end
+	return nil
+end
+
 return MarquesRobots
