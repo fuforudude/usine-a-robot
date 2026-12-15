@@ -1,17 +1,15 @@
 {
   "enabledPlugins": {
-    "backend@equipe": false,
-    "roblox@equipe": true,
-    "assets@equipe": true,
-    "socle@equipe": true
+    "backend@equipe": false
   },
   "permissions": {
     "allow": [
       "Bash(lourd node outils/tout-verifier.mjs*)",
-      "Bash(node outils/tout-verifier.mjs*)",
       "Bash(node outils/analyser-types.mjs*)",
-      "Bash(node --test *)",
-      "Bash(lune run*)",
+      "Bash(node --test outils/publier.test.mjs)",
+      "Bash(node --test \".claude/hooks/*.test.mjs\")",
+      "Bash(lune run outils/monde/controler.luau*)",
+      "Bash(lune run outils/monde/empreinte.luau*)",
       "Bash(git status*)",
       "Bash(git diff*)",
       "Bash(git log*)",
@@ -30,7 +28,7 @@
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "node .claude/hooks/verif-luau.mjs" }
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/verif-luau.mjs\"", "timeout": 60 }
         ]
       }
     ]
