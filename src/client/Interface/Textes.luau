@@ -13,7 +13,7 @@ return {
 	parSeconde = "%s/s",
 	renaissances = "Renaissances",
 	renaissancesCourt = "Renaiss.", -- quand la légende entière ne tient pas à 10 px (petit écran)
-	renaissancesValeur = "%d · ×%s",
+	renaissancesValeur = "%d ×%s", -- court : 8 caractères au plus jusqu'à 99 renaissances (HUD du plus petit téléphone)
 	gain = "+%s",
 
 	-- Renaissance : bouton

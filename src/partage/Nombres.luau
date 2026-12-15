@@ -26,12 +26,13 @@ end
 
 --- Nombre abrégé sur trois chiffres significatifs : 950 -> "950", 12 345 -> "12,3 k", 1 500 000 -> "1,5 M".
 --- `decimales` : décimales gardées sous 1 000 (0 pour de l'argent, 1 pour un revenu par seconde).
+--- `serre` : sans espace avant le suffixe (« 12,3k »), pour les places étroites comme le HUD d'un petit téléphone.
 --- Négatif : signe moins devant. NaN : "0". Infini : "∞".
-function Nombres.abreger(valeur: number, decimales: number?): string
+function Nombres.abreger(valeur: number, decimales: number?, serre: boolean?): string
 	if valeur ~= valeur then
 		return "0"
 	elseif valeur < 0 then
-		return "-" .. Nombres.abreger(-valeur, decimales)
+		return "-" .. Nombres.abreger(-valeur, decimales, serre)
 	elseif valeur == math.huge then
 		return "∞"
 	end
@@ -45,7 +46,7 @@ function Nombres.abreger(valeur: number, decimales: number?): string
 	end
 	local chiffres = if reduit < 10 then 2 elseif reduit < 100 then 1 else 0
 	-- 999 999,9 doit donner « 999 k » et non « 1000 k » : l'arrondi vers le bas ne franchit jamais le palier.
-	return texteDecimal(plancher(reduit, chiffres), chiffres) .. " " .. SUFFIXES[rang]
+	return texteDecimal(plancher(reduit, chiffres), chiffres) .. (if serre then "" else " ") .. SUFFIXES[rang]
 end
 
 --- Durée lisible : 45 -> "45 s", 125 -> "2 min 05 s", 6 h -> "6 h 00 min". Négatif ou NaN : "0 s".

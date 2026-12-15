@@ -96,8 +96,8 @@ local function colonne(
 		titre = true,
 		contour = 2,
 		couleur = couleur,
-		tailleMin = 8, -- plus petit que 12 : sur un petit téléphone la valeur se réduit au lieu de passer à la ligne
-		tailleMax = 22,
+		tailleMin = MiseEnPage.VALEUR_MIN, -- jamais sous 10 px : ce sont des formats courts qui tiennent, pas une police minuscule
+		tailleMax = MiseEnPage.VALEUR_MAX,
 		alignement = Enum.TextXAlignment.Left,
 	})
 	grand.AnchorPoint = Vector2.new(0, 0.5) -- le « pop » grandit vers la droite, sans bouger le bord gauche
@@ -175,8 +175,8 @@ local function mettreAJour(etat: Etat.EtatJoueur)
 		Style.pop(echelleRenaissances, 0.15)
 	end
 	derniereArgent, dernieresRenaissances = argent, renaissances
-	valeurArgent.Text = Nombres.abreger(argent)
-	valeurRevenu.Text = string.format(Textes.parSeconde, Nombres.abreger(etat.revenu, 1))
+	valeurArgent.Text = Nombres.abreger(argent, nil, true)
+	valeurRevenu.Text = string.format(Textes.parSeconde, Nombres.abreger(etat.revenu, 1, true))
 	valeurRenaissances.Text = texteRenaissances
 end
 
