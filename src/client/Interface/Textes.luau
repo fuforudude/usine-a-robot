@@ -11,27 +11,10 @@ return {
 	argent = "Argent",
 	revenu = "Revenu",
 	parSeconde = "%s/s",
-	renaissances = "Renaissances",
-	renaissancesCourt = "Renaiss.", -- quand la légende entière ne tient pas à 10 px (petit écran)
-	renaissancesValeur = "%d ×%s", -- court : 8 caractères au plus jusqu'à 99 renaissances (HUD du plus petit téléphone)
+	etages = "Étages",
 
 	-- Robots du tapis regroupés en lot : badge au-dessus du robot affiché
 	lot = "×%d",
-
-	-- Renaissance : bouton
-	renaissanceTitre = "Renaissance",
-	renaissanceProgression = "Achats : %d / %d",
-	renaissancePrete = "Renaître",
-	renaissancePasPrete = "Il te reste %d achat(s) à faire avant de renaître.",
-	renaissanceReussie = "Renaissance réussie ! Revenu multiplié par ×%s.",
-
-	-- Renaissance : confirmation
-	confirmationTitre = "Renaître ?",
-	confirmationPerdu = "Tu perds : ton argent (%s) et tous tes achats (%d). Ton usine repart de zéro.",
-	confirmationGarde = "Tu gardes : tes renaissances (%d), jamais perdues.",
-	confirmationGagne = "Tu gagnes : un revenu multiplié par ×%s au lieu de ×%s.",
-	confirmer = "Renaître",
-	annuler = "Annuler",
 
 	-- Gains hors ligne
 	horsLigneTitre = "Bon retour !",

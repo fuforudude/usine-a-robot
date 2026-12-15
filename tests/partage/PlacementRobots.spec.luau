@@ -176,4 +176,43 @@ return function()
 			end
 		end)
 	end)
+
+	describe("pistes des étages", function()
+		local function piste(etage: number)
+			return PlacementRobots.tracer(Disposition.chaine(etage).tapis.points, function(distance: number)
+				return Disposition.pointTapis(distance, etage)
+			end)
+		end
+		local origine = PlacementRobots.repere({ x = 0, y = 0, z = 0 }, 0)
+
+		it("suit la longueur et la hauteur du tapis de chaque étage", function()
+			for _, etage in { 0, 1 } do
+				local p = piste(etage)
+				expect(math.abs(p.fin - Disposition.longueurTapis(etage)) < 1e-9).to.equal(true)
+				expect(p.y).to.equal(Disposition.chaine(etage).tapis.dessus)
+			end
+			expect(piste(1).y > piste(0).y + 15).to.equal(true) -- l'étage est bien au-dessus
+		end)
+
+		it("amène chaque robot, à distanceVente(étage), devant la bouche jaune de la vente de son étage", function()
+			for _, etage in { 0, 1 } do
+				local chaine = Disposition.chaine(etage)
+				local x, z, _, wz = PlacementRobots.sur(piste(etage), origine, Disposition.distanceVente(etage))
+				expect(math.abs(x - chaine.vente.position.x) < 1e-9).to.equal(true)
+				expect(wz).to.equal(1) -- dernier tronçon vers +Z, vers la vente
+				-- Le centre du robot est à une demi-longueur (1,2) de la face de la bouche : elle est à 0,2 stud de la vente.
+				expect(math.abs(chaine.vente.position.z - 0.2 - 1.2 - z) < 1e-9).to.equal(true)
+			end
+		end)
+
+		it("fait naître chaque générateur de l'étage sur son tapis, avant la vente", function()
+			for _, achat in Reglages.catalogue(1) do
+				if achat.effet.genre == "generateur" then
+					local depart = Disposition.departTapis(achat.id)
+					expect(depart >= 0 and depart < Disposition.distanceVente(1)).to.equal(true)
+					expect(Regles.dureeTrajet(achat.id)).to.equal((Disposition.distanceVente(1) - depart) / VITESSE)
+				end
+			end
+		end)
+	end)
 end

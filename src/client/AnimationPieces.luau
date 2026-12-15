@@ -1,14 +1,15 @@
 --!strict
--- Animation des robots sur les tapis. Le serveur ne crée aucun robot : il annonce NaissancePiece(parcelle, trajet, départ)
+-- Animation des robots sur les tapis du rez-de-chaussée et de chaque étage (une piste, des portes et des lots par étage :
+-- Disposition.chaine). Le serveur ne crée aucun robot : il annonce NaissancePiece(parcelle, trajet, départ)
 -- et calcule seul la vente. Ici, chaque client fait voyager un robot purement visuel, clone du modèle du générateur
 -- (ReplicatedStorage.Robots.<trajet>), debout sur le tapis et tourné dans le sens de la marche :
 --   distance = départ du générateur (Disposition.departTapis) + vitesse x (GetServerTimeNow - départ), puis la place du tapis.
--- Le robot disparaît à la bouche jaune de la vente (Disposition.distanceVente), à la date exacte où le serveur crédite
+-- Le robot disparaît à la bouche jaune de la vente de son étage (Disposition.distanceVente(étage)), à la date exacte où le serveur crédite
 -- (départ + Regles.dureeTrajet) : jamais plus tard que l'argent.
 -- Quand le robot franchit la porte d'un améliorateur dont le bâtiment est visible dans sa parcelle, la marque de cet
 -- améliorateur apparaît (pièces et couleurs : voir MarquesRobots pour les règles pures). Purement visuel : on se fie aux
 -- bâtiments visibles, pas à la valeur calculée par le serveur.
--- Un robot qui naîtrait à moins d'un espace d'un robot affiché de sa parcelle n'est pas affiché : il entre dans le lot de
+-- Un robot qui naîtrait à moins d'un espace d'un robot affiché de sa parcelle ET de son étage n'est pas affiché : il entre dans le lot de
 -- ce robot, qui porte un badge « ×N » (PlacementRobots). Chaque robot du lot est quand même vendu à sa date exacte ; le
 -- robot affiché disparaît à la sienne.
 -- Les robots sont recyclés (réserve par type), déplacés tous ensemble par UNE boucle (BulkMoveTo) qui ne tourne que s'il y
@@ -64,6 +65,7 @@ type Robot = {
 type Piece = {
 	robot: Robot,
 	parcelle: number,
+	etage: number, -- 0 : rez-de-chaussée
 	trajet: string,
 	depart: number, -- GetServerTimeNow() de la naissance annoncée par le serveur
 	distance: number, -- distance du tapis où le robot paraît (départ du générateur, déplacée si la place est prise)
@@ -84,12 +86,12 @@ local reserve: { [string]: { Robot } } = {}
 local gabarits: { [string]: Gabarit? } = {}
 local presents: { [number]: { [string]: boolean } } = {} -- bâtiments visibles : parcelle -> identifiant -> vrai
 local total = 0 -- pièces déplacées par image, retirés exclus
-local portes: { MarquesRobots.Porte } = {}
+local portes: { [number]: { MarquesRobots.Porte } } = {} -- par étage
 local liste: { BasePart } = {} -- réutilisées à chaque image pour BulkMoveTo
 local positions: { CFrame } = {}
 local voisins: { PlacementRobots.Affiche } = {} -- robots affichés de la parcelle, réutilisée à chaque naissance
 local hotes: { Piece } = {} -- les mêmes, dans le même ordre
-local piste: PlacementRobots.Piste? = nil
+local pistes: { [number]: PlacementRobots.Piste } = {} -- par étage
 local reperes: { PlacementRobots.Repere } = {} -- par parcelle
 local boucle: RBXScriptConnection? = nil
 local connexions: { RBXScriptConnection } = {}
@@ -304,8 +306,8 @@ end
 
 --- Place du Corps d'un robot à cette distance du tapis : sur le tapis, avant (-Z) dans le sens de la marche. Rien n'est
 --- créé en dehors du CFrame rendu : la rotation (regard horizontal, haut +Y) s'écrit avec les nombres du sens de marche.
-local function cadreCorps(parcelle: number, distance: number, hauteur: number): CFrame
-	local trace, repere = piste :: PlacementRobots.Piste, reperes[parcelle]
+local function cadreCorps(parcelle: number, etage: number, distance: number, hauteur: number): CFrame
+	local trace, repere = pistes[etage], reperes[parcelle]
 	local x, z, wx, wz = PlacementRobots.sur(trace, repere, distance)
 	return CFrame.new(x, repere.y + trace.y + hauteur, z, -wz, 0, -wx, 0, 1, 0, wx, 0, -wz)
 end
@@ -410,11 +412,11 @@ local function avancer()
 					afficherLot(piece.robot, restants)
 				end
 			end
-			local porte = portes[piece.suivante]
+			local suite = portes[piece.etage]
+			local porte = suite[piece.suivante]
 			if porte and porte.distance <= distance then
 				local ids: { string }
-				piece.suivante, ids =
-					MarquesRobots.franchies(portes, piece.suivante, distance, presente(piece.parcelle))
+				piece.suivante, ids = MarquesRobots.franchies(suite, piece.suivante, distance, presente(piece.parcelle))
 				for _, id in ids do
 					reveler(piece, id)
 				end
@@ -433,7 +435,7 @@ local function avancer()
 	table.clear(positions)
 	local n = 0
 	for _, piece in actives do
-		n = remplir(piece, cadreCorps(piece.parcelle, piece.courant, piece.robot.hauteur), n)
+		n = remplir(piece, cadreCorps(piece.parcelle, piece.etage, piece.courant, piece.robot.hauteur), n)
 	end
 	if n > 0 then
 		Workspace:BulkMoveTo(liste, positions, Enum.BulkMoveMode.FireCFrameChanged)
@@ -449,15 +451,16 @@ local function naissance(parcelle: unknown, trajet: unknown, depart: unknown)
 	end
 	local numero = parcelle :: number
 	local id = trajet :: string
-	local batiment = Disposition.BATIMENTS[id]
+	local batiment = Disposition.batiment(id)
 	local achat = Reglages.PAR_ID[id]
+	local etage = Reglages.ETAGE_DE[id]
 	if numero % 1 ~= 0 or numero < 1 or numero > Reglages.PARCELLES then
 		return
 	end
-	if not (batiment and achat and achat.effet.genre == "generateur") then
+	if not (batiment and achat and etage and pistes[etage] and achat.effet.genre == "generateur") then
 		return
 	end
-	if not (dossier and piste) then
+	if not dossier then
 		return
 	end
 	local maintenant = Workspace:GetServerTimeNow()
@@ -469,7 +472,7 @@ local function naissance(parcelle: unknown, trajet: unknown, depart: unknown)
 	table.clear(voisins)
 	table.clear(hotes)
 	for _, autre in actives do
-		if autre.parcelle == numero and not autre.retire then
+		if autre.parcelle == numero and autre.etage == etage and not autre.retire then
 			table.insert(voisins, autre)
 			table.insert(hotes, autre)
 		end
@@ -495,6 +498,7 @@ local function naissance(parcelle: unknown, trajet: unknown, depart: unknown)
 	local piece: Piece = {
 		robot = robot,
 		parcelle = numero,
+		etage = etage,
 		trajet = id,
 		depart = depart :: number,
 		distance = distance,
@@ -512,7 +516,7 @@ local function naissance(parcelle: unknown, trajet: unknown, depart: unknown)
 	-- Placé tout de suite : sans cela le robot resterait à l'origine jusqu'à la prochaine image.
 	table.clear(liste)
 	table.clear(positions)
-	remplir(piece, cadreCorps(numero, piece.courant, robot.hauteur), 0)
+	remplir(piece, cadreCorps(numero, etage, piece.courant, robot.hauteur), 0)
 	Workspace:BulkMoveTo(liste, positions, Enum.BulkMoveMode.FireCFrameChanged)
 	table.clear(liste)
 	table.clear(positions)
@@ -545,7 +549,7 @@ end
 
 local function surBatimentRetire(instance: Instance)
 	batimentVisible(instance, false)
-	-- Le bâtiment d'un générateur disparaît (départ du joueur, renaissance) : ses robots en route n'existent plus.
+	-- Le bâtiment d'un générateur disparaît (départ du joueur, étage masqué) : ses robots en route n'existent plus.
 	local id = instance:GetAttribute(Disposition.ATTRIBUTS.achatId)
 	local parcelle = instance:GetAttribute(Disposition.ATTRIBUTS.parcelle)
 	if typeof(id) == "string" and typeof(parcelle) == "number" then
@@ -592,19 +596,22 @@ function AnimationPieces.demarrer()
 	for _, instance in CollectionService:GetTagged(tagBatiment) do
 		surBatimentAjoute(instance)
 	end
-	local ameliorateurs: { [string]: boolean } = {}
-	local ordre: { string } = {}
-	local distances: { [string]: number } = {}
-	for _, achat in Reglages.ACHATS do
-		table.insert(ordre, achat.id)
-		ameliorateurs[achat.id] = achat.effet.genre == "ameliorateur"
-		local batiment = Disposition.BATIMENTS[achat.id]
-		if batiment and batiment.distanceTapis then
-			distances[achat.id] = batiment.distanceTapis
-		end
+	-- Une chaîne par étage (0 : rez-de-chaussée) : ses portes, et la piste de son tapis.
+	local catalogues: { [number]: { Reglages.Achat } } = {}
+	local batiments: { [number]: { [string]: Disposition.Batiment } } = {}
+	local function preparerEtage(etage: number)
+		local chaine = Disposition.chaine(etage)
+		catalogues[etage] = Reglages.catalogue(etage)
+		batiments[etage] = chaine.batiments
+		pistes[etage] = PlacementRobots.tracer(chaine.tapis.points, function(distance: number)
+			return Disposition.pointTapis(distance, etage)
+		end)
 	end
-	portes = MarquesRobots.portes(ordre, ameliorateurs, distances)
-	piste = PlacementRobots.tracer(Disposition.TAPIS.points, Disposition.pointTapis)
+	preparerEtage(0)
+	for etage in Disposition.ETAGES do
+		preparerEtage(etage)
+	end
+	portes = MarquesRobots.portesImmeuble(catalogues, batiments)
 	for numero, parcelle in Disposition.PARCELLES do
 		reperes[numero] = PlacementRobots.repere(parcelle.position, parcelle.lacet)
 	end
@@ -652,7 +659,8 @@ function AnimationPieces.arreter()
 	table.clear(voisins)
 	table.clear(hotes)
 	table.clear(reperes)
-	piste = nil
+	table.clear(pistes)
+	table.clear(portes)
 	total = 0
 	if dossier then
 		dossier:Destroy()
