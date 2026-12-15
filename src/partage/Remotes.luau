@@ -20,7 +20,14 @@
 -- - Combat(deroule: ReglesCombat.Deroule), au joueur seul, juste après un lancement accepté. Le combat est déjà
 --     entièrement calculé et ses gains déjà crédités (l'EtatJoueur qui suit les contient) : le client le joue. Au même
 --     instant, le serveur pose le personnage sur la tribune de l'arène de sa parcelle (Disposition.ARENES[parcelle] +
---     ARENE.tribune), puis l'en ramène sur sa parcelle Reglages.COMBAT.retour s après deroule.duree.
+--     ARENE.tribune), puis l'en ramène sur sa parcelle Reglages.COMBAT.retour s après deroule.duree, seulement si son
+--     personnage est encore à moins de 40 studs de la tribune.
+--     Ordre garanti : Combat arrive avant tout EtatJoueur contenant ses gains (même tick serveur, aucune vente entre).
+--     Gains annoncés à la fin (décision de jeu) : dès ce message, tous les EtatJoueur contiennent déjà deroule.gains
+--     (argent, combat.trophees, combat.pieces, combat.niveauMax). Pendant la lecture (de la réception à
+--     réception + deroule.duree), le client montre ces valeurs moins deroule.gains (et niveauMax d'avant si premiere) ;
+--     les ventes continuent à faire monter l'argent normalement. La colonne « Trophées » du tableau des scores (leaderstats)
+--     reste à sa valeur d'avant le combat jusqu'à deroule.duree, côté serveur.
 --     Jouer : à t = 0, poser chaque combattant (modèle ReplicatedStorage.Robots[type], version corrompue pour un
 --     ennemi, deux fois plus grand pour un boss) à son emplacement (ARENE.joueurs ou .ennemis [emplacement], dans le
 --     repère de l'arène) avec une barre de vie pleine (vie) ; à chaque coup (t croissant), animer de -> vers et mettre

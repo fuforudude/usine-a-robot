@@ -57,9 +57,9 @@ return function()
 
 	describe("Lecture", function()
 		it("retrouve argent, achats, départ et revenu", function()
-			local profil = Profils.lire(sauvegarde())
-			expect(profil.argent).to.equal(12.5)
-			expect(profil.achats.presse_engrenages).to.equal(true)
+			local profil = Profils.lire(sauvegarde2())
+			expect(profil.argent).to.equal(40)
+			expect(profil.achats.atelier_drones).to.equal(true)
 			expect(profil.dernierDepart).to.equal(5000)
 			expect(profil.revenu).to.equal(6)
 			expect(profil.version).to.equal(Reglages.DONNEES.version)
@@ -102,8 +102,8 @@ return function()
 		it("corrige départ et revenu invalides, sans gain inventé", function()
 			for _, valeur in { "abc", -5, 0 / 0, math.huge } do
 				expect(Profils.lire(sauvegarde("dernierDepart", valeur)).dernierDepart).to.equal(0)
-				local revenu = Profils.lire(sauvegarde("revenu", valeur)).revenu
-				expect(revenu).to.equal(Regles.revenuParSeconde(sauvegarde().achats))
+				local revenu = Profils.lire(sauvegarde2("revenu", valeur)).revenu -- v2 : la migration v1 l'oublie déjà
+				expect(revenu).to.equal(Regles.revenuParSeconde(sauvegarde2().achats))
 			end
 		end)
 
@@ -122,7 +122,7 @@ return function()
 
 	describe("Version 2 : étages et combats", function()
 		it(
-			"migre la version 1 sans rien perdre : aucun étage, combats à zéro, renaissances gardées telles quelles",
+			"migre la version 1 : aucun étage, combats à zéro, revenu recalculé sans renaissance, renaissances laissées",
 			function()
 				local brut = sauvegarde()
 				local profil = Profils.lire(brut)
@@ -130,7 +130,9 @@ return function()
 				expect(profil.argent).to.equal(12.5)
 				expect(profil.achats.presse_engrenages).to.equal(true)
 				expect(profil.dernierDepart).to.equal(5000)
-				expect(profil.revenu).to.equal(6)
+				-- Le revenu v1 comptait le multiplicateur de renaissance : il est recalculé depuis les achats.
+				expect(profil.revenu).to.equal(Regles.revenuParSeconde(brut.achats))
+				expect(profil.revenu ~= 6).to.equal(true)
 				expect(profil.etages).to.equal(0)
 				expect(profil.combat.niveauMax).to.equal(0)
 				expect(profil.combat.trophees).to.equal(0)
@@ -213,11 +215,11 @@ return function()
 
 	describe("Gain d'absence", function()
 		it("est crédité à l'arrivée : 36 000 pour 10/s et 6 h", function()
-			local profil = Profils.lire(sauvegarde("revenu", 10))
+			local profil = Profils.lire(sauvegarde2("revenu", 10))
 			local gain, duree = Profils.arriver(profil, 5000 + 6 * 3600)
 			expect(gain).to.equal(36000)
 			expect(duree).to.equal(6 * 3600) -- durée réelle, avant plafond
-			expect(profil.argent).to.equal(12.5 + 36000)
+			expect(profil.argent).to.equal(40 + 36000)
 		end)
 
 		it("n'est versé qu'une fois, même si le joueur revient tout de suite", function()

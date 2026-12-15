@@ -30,6 +30,10 @@ local MESSAGES: { [string]: string } = {
 
 local sessions: { [Player]: Session } = {}
 
+-- Le retour sur la parcelle ne téléporte qu'un personnage encore à moins de cette distance (studs) de sa tribune : un
+-- joueur déjà descendu dans l'arène ou reparti n'est pas déplacé.
+local PRES_TRIBUNE = 40
+
 local Combats = {}
 
 -- La session d'un joueur chargé et pourvu d'une parcelle, créée au besoin ; nil sinon (pas encore chargé, ou parti).
@@ -76,6 +80,7 @@ local function lancer(joueur: Player, equipe: unknown, niveau: unknown)
 		return
 	end
 	-- Aucune attente entre la validation, le calcul et le crédit.
+	local tropheesAvant = profil.combat.trophees
 	local deroule, refus = ReglesCombat.lancer(profil, equipe, niveau)
 	if not deroule then
 		prevenir(joueur, refus)
@@ -85,11 +90,25 @@ local function lancer(joueur: Player, equipe: unknown, niveau: unknown)
 	session.finCombat = maintenant + retour
 	session.jeton += 1
 	local jeton = session.jeton
-	Parcelles.deplacer(joueur, Combats.tribune(numero))
+	local tribune = Combats.tribune(numero)
+	Parcelles.deplacer(joueur, tribune)
+	-- Contrat : Combat part avant l'EtatJoueur qui contient ses gains (le client les retient dès Combat). Aucune attente
+	-- depuis le crédit, donc aucune vente n'a pu envoyer d'état entre-temps.
 	Remotes.obtenir("Combat"):FireClient(joueur, deroule)
+	Usine.figerTrophees(joueur, tropheesAvant) -- annoncés à la fin du combat (décision de jeu)
 	Usine.envoyerEtat(joueur)
-	task.delay(retour, function()
+	task.delay(deroule.duree, function()
 		if sessions[joueur] == session and session.jeton == jeton then
+			Usine.figerTrophees(joueur, nil)
+		end
+	end)
+	task.delay(retour, function()
+		if not (sessions[joueur] == session and session.jeton == jeton) then
+			return
+		end
+		local personnage = joueur.Character
+		local racine = if personnage then personnage:FindFirstChild("HumanoidRootPart") else nil
+		if racine and racine:IsA("BasePart") and (racine.Position - tribune.Position).Magnitude < PRES_TRIBUNE then
 			Parcelles.deplacer(joueur, nil)
 		end
 	end)

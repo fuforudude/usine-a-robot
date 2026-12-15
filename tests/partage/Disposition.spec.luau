@@ -223,6 +223,24 @@ return function()
 		end)
 	end)
 
+	describe("Tous les étages", function()
+		it(
+			"donne un plan à chaque étage des réglages, un bâtiment et un bouton à chaque achat, un bouton à l'étage",
+			function()
+				expect(#Reglages.ETAGES > 0).to.equal(true)
+				for n, etage in Reglages.ETAGES do
+					local plan = Disposition.ETAGES[n]
+					expect(plan).to.be.ok()
+					expect(Disposition.bouton(etage.id)).to.be.ok()
+					for _, achat in etage.achats do
+						expect(plan.batiments[achat.id]).to.be.ok()
+						expect(plan.boutons[achat.id]).to.be.ok()
+					end
+				end
+			end
+		)
+	end)
+
 	describe("L'étage 1", function()
 		local plan = Disposition.ETAGES[1]
 		local h = plan.hauteur

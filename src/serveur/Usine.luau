@@ -18,6 +18,7 @@ type Session = {
 	dernierEnvoi: number,
 	etages: IntValue, -- leaderstats
 	trophees: IntValue,
+	tropheesFiges: number?, -- pendant la lecture d'un combat : valeur montrée au tableau des scores (gains pas annoncés)
 	bouton: string?, -- dernier bouton de sa parcelle touché, pas encore payé
 	reprise: number, -- pas de production avant cet instant (après une erreur)
 }
@@ -40,7 +41,7 @@ function Usine.envoyerEtat(joueur: Player)
 	session.aEnvoyer = false
 	session.dernierEnvoi = os.clock()
 	session.etages.Value = profil.etages
-	session.trophees.Value = profil.combat.trophees
+	session.trophees.Value = session.tropheesFiges or profil.combat.trophees
 	local etat: Remotes.EtatJoueur = {
 		argent = profil.argent,
 		revenu = Regles.revenuParSeconde(profil.achats),
@@ -51,6 +52,17 @@ function Usine.envoyerEtat(joueur: Player)
 	Remotes.obtenir("EtatJoueur"):FireClient(joueur, etat)
 end
 local envoyerEtat = Usine.envoyerEtat
+
+--- Fige la colonne des trophées du tableau des scores à cette valeur (nil : la libère, elle montre le profil). Les gains
+--- d'un combat sont crédités au lancement mais annoncés à la fin. Sans effet si le joueur n'est pas chargé.
+function Usine.figerTrophees(joueur: Player, valeur: number?)
+	local session, profil = sessions[joueur], Donnees.obtenir(joueur)
+	if not session or not profil then
+		return
+	end
+	session.tropheesFiges = valeur
+	session.trophees.Value = valeur or profil.combat.trophees
+end
 
 -- Relit le profil et le propriétaire : sans effet si le joueur est parti entre-temps.
 local function afficher(joueur: Player)
@@ -80,6 +92,7 @@ function Usine.ouvrir(joueur: Player, profil: Regles.Profil)
 		dernierEnvoi = 0,
 		etages = valeurEntiere(scores, NOM_ETAGES),
 		trophees = valeurEntiere(scores, NOM_TROPHEES),
+		tropheesFiges = nil,
 		bouton = nil,
 		reprise = 0,
 	}
