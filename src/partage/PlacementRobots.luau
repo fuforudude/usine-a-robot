@@ -1,61 +1,69 @@
 --!strict
--- Règles pures du placement visuel des robots (src/client/AnimationPieces) : où naît chaque robot, combien de temps il
--- attend si la place est prise, et où il se trouve sur le tapis. Aucun accès à Roblox : se teste dans Lune. Tout cela est
--- purement visuel : le serveur, les gains et le temps de trajet ne changent pas.
+-- Règles pures du placement visuel des robots (src/client/AnimationPieces) : où naît chaque robot, à quelle vitesse il
+-- roule pour arriver à l'heure, et où il se trouve sur le tapis. Aucun accès à Roblox : se teste dans Lune.
+-- L'heure d'arrivée ne bouge jamais : c'est celle de la vente côté serveur (départ + Regles.dureeTrajet). Un robot qui
+-- naîtrait sur un autre est décalé de quelques studs le long du tapis, et sa vitesse s'ajuste (un peu plus vite s'il naît
+-- en arrière, un peu moins vite s'il naît en avant) pour qu'il passe la bouche de la vente à la date du crédit.
 local PlacementRobots = {}
 
 -- Un robot tient dans 2,4 studs (budget du contrat World) : 3 studs entre deux robots leur laissent un peu d'air.
 PlacementRobots.ESPACE = 3 -- studs : distance minimale, le long du tapis, entre deux robots
-PlacementRobots.ATTENTE_MAX = 1 -- s : un robot n'attend jamais plus (au-delà, il naît quand même, au risque de toucher l'autre)
+PlacementRobots.DEPLACEMENT_MAX = 4.5 -- studs : de combien un robot s'écarte au plus de son point de naissance (le bec du générateur)
+local PAS_RECHERCHE = 0.5 -- studs
 
-export type Voisin = { distance: number, depart: number } -- robot en route : distance de naissance (studs) et date (s)
+-- Robot en route : distance où il a paru, date où il a paru (s), vitesse (studs/s), date d'arrivée à la vente (s).
+export type Voisin = { distance: number, depart: number, vitesse: number, arrivee: number }
 
---- Décalage de naissance de chaque générateur, le long du tapis : deux générateurs à la même `distanceTapis` (face à face)
---- déposeraient leurs robots au même point. Dans l'ordre de `ordre`, le premier ne bouge pas, le suivant naît `espace`
---- studs plus loin, le troisième deux fois plus loin, etc.
-function PlacementRobots.decalages(
-	ordre: { string },
-	distances: { [string]: number },
-	espace: number
-): { [string]: number }
-	local vus: { [number]: number } = {}
-	local decalages: { [string]: number } = {}
-	for _, id in ordre do
-		local distance = distances[id]
-		if distance then
-			local deja = vus[distance] or 0
-			vus[distance] = deja + 1
-			decalages[id] = deja * espace
-		end
-	end
-	return decalages
+--- Distance d'un robot à cette date. Avant sa naissance (date future), il reste où il paraîtra.
+function PlacementRobots.place(voisin: Voisin, date: number): number
+	return voisin.distance + voisin.vitesse * math.max(0, date - voisin.depart)
 end
 
---- Secondes que doit attendre un robot qui naît à `distance` à la date `depart` pour ne pas toucher les `voisins` (déjà en
---- route, de la même parcelle, mêmes vitesse). Un voisin qui n'est pas encore parti (sa date est future) reste à sa
---- distance de naissance. Rend 0 si la place est libre ; au plus ATTENTE_MAX.
-function PlacementRobots.attente(distance: number, depart: number, voisins: { Voisin }, vitesse: number): number
+--- Vitesse qui mène un robot de `distance` (à la date `depart`) à `fin` (la bouche de la vente) à la date `arrivee`.
+function PlacementRobots.vitesse(distance: number, depart: number, arrivee: number, fin: number): number
+	return (fin - distance) / math.max(arrivee - depart, 1e-6)
+end
+
+-- Place libre : chaque voisin proche est à un espace au moins, et dans le bon ordre (devant lui s'il arrive avant lui,
+-- derrière s'il arrive après), sans quoi le robot passerait à travers un autre en rattrapant son heure.
+local function libre(distance: number, depart: number, arrivee: number, voisins: { Voisin }): boolean
 	local espace = PlacementRobots.ESPACE
-	local attente = 0
-	for _ = 1, #voisins + 1 do
-		local date = depart + attente
-		local suite = 0
-		for _, voisin in voisins do
-			local place = voisin.distance + vitesse * math.max(0, date - voisin.depart)
-			if math.abs(place - distance) < espace - 1e-6 then
-				-- Il faut que le voisin soit `espace` studs devant le nouveau robot (même s'il le dépasse pour l'instant).
-				suite = math.max(suite, (distance + espace - place) / vitesse)
+	for _, voisin in voisins do
+		local ecart = PlacementRobots.place(voisin, depart) - distance
+		if math.abs(ecart) < espace - 1e-6 then
+			return false
+		elseif math.abs(ecart) < espace + PlacementRobots.DEPLACEMENT_MAX then
+			if (ecart > 0) ~= (voisin.arrivee <= arrivee) then
+				return false
 			end
 		end
-		if suite <= 0 then
-			return attente
-		end
-		attente += suite
-		if attente >= PlacementRobots.ATTENTE_MAX then
-			return PlacementRobots.ATTENTE_MAX
+	end
+	return true
+end
+
+--- Distance où faire paraître un robot né à `depart` (arrivée prévue à `arrivee`) pour qu'il ne touche aucun des `voisins`
+--- (déjà en route, de la même parcelle) : `distance` si la place est libre, sinon la plus proche libre à au plus
+--- DEPLACEMENT_MAX studs, dans les bornes du tapis [0, fin). Aucune place libre (tapis saturé) : `distance`.
+function PlacementRobots.naissance(
+	distance: number,
+	depart: number,
+	arrivee: number,
+	voisins: { Voisin },
+	fin: number
+): number
+	for rang = 0, math.floor(PlacementRobots.DEPLACEMENT_MAX / PAS_RECHERCHE) do
+		local ecart = rang * PAS_RECHERCHE
+		for _, signe in { 1, -1 } do
+			local candidate = distance + signe * ecart
+			if candidate >= 0 and candidate < fin and libre(candidate, depart, arrivee, voisins) then
+				return candidate
+			end
+			if rang == 0 then
+				break
+			end
 		end
 	end
-	return attente
+	return distance
 end
 
 export type Point = { x: number, y: number, z: number }
@@ -94,11 +102,12 @@ function PlacementRobots.repere(position: Point, lacet: number): Repere
 	return { x = position.x, y = position.y, z = position.z, cos = math.cos(angle), sin = math.sin(angle) }
 end
 
---- Place sur le tapis, dans le monde, à cette distance du début (bornée aux bouts) : x, z, et direction de marche (unitaire,
---- dans le plan) wx, wz. Bout du tapis : le sens du dernier tronçon. Aucune table créée.
+--- Place sur le tapis, dans le monde, à cette distance du début (avant le début : le début) : x, z, et direction de marche
+--- (unitaire, dans le plan) wx, wz. Au-delà du bout, le robot continue tout droit (vers la bouche de la vente) dans le sens
+--- du dernier tronçon. Aucune table créée.
 function PlacementRobots.sur(piste: Piste, repere: Repere, distance: number): (number, number, number, number)
 	local troncons = piste.troncons
-	local reste = math.clamp(distance, 0, piste.fin)
+	local reste = math.max(distance, 0)
 	local t = troncons[#troncons]
 	for i = 1, #troncons - 1 do
 		if reste <= troncons[i].debut + troncons[i].longueur then

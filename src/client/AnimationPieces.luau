@@ -2,13 +2,14 @@
 -- Animation des robots sur les tapis. Le serveur ne crée aucun robot : il annonce NaissancePiece(parcelle, trajet, départ)
 -- et calcule seul la vente. Ici, chaque client fait voyager un robot purement visuel, clone du modèle du générateur
 -- (ReplicatedStorage.Robots.<trajet>), debout sur le tapis et tourné dans le sens de la marche :
---   distance = distanceTapis du générateur + vitesse x (GetServerTimeNow - départ), puis Disposition.pointTapis et versMonde.
+--   distance = départ du générateur (Disposition.departTapis) + vitesse x (GetServerTimeNow - départ), puis la place du tapis.
+-- Le robot disparaît à la bouche jaune de la vente (Disposition.distanceVente), à la date exacte où le serveur crédite
+-- (départ + Regles.dureeTrajet) : jamais plus tard que l'argent.
 -- Quand le robot franchit la porte d'un améliorateur dont le bâtiment est visible dans sa parcelle, la marque de cet
 -- améliorateur apparaît (pièces et couleurs : voir MarquesRobots pour les règles pures). Purement visuel : on se fie aux
 -- bâtiments visibles, pas à la valeur calculée par le serveur.
--- Deux générateurs face à face ont la même distanceTapis : le second naît ESPACE studs plus loin, et un robot qui naîtrait
--- trop près d'un autre de sa parcelle attend un instant, caché (PlacementRobots). Visuel seulement : le serveur, les gains
--- et le temps de trajet ne changent pas, et le robot est retiré quand il atteint le bout du tapis.
+-- Un robot qui naîtrait trop près d'un autre de sa parcelle paraît quelques studs plus loin ou plus tôt sur le tapis, et
+-- roule un peu plus ou moins vite pour arriver à l'heure (PlacementRobots) : il ne paraît jamais en retard.
 -- Les robots sont recyclés (réserve par type), déplacés tous ensemble par UNE boucle (BulkMoveTo) qui ne tourne que s'il y
 -- en a. Les pièces des marques cachées n'existent pas dans le Workspace : seules les pièces visibles sont déplacées, et
 -- leur nombre par image est plafonné (le serveur crédite quand même ce qui n'est pas animé).
@@ -59,10 +60,10 @@ type Piece = {
 	robot: Robot,
 	parcelle: number,
 	trajet: string,
-	depart: number, -- GetServerTimeNow() où le robot paraît (la naissance annoncée, plus son attente éventuelle)
-	distance: number, -- distance du tapis où le robot naît (distanceTapis du générateur, décalée si besoin)
-	duree: number, -- secondes entre depart et le bout du tapis
-	attend: boolean, -- né mais encore caché : la place est prise jusqu'à depart
+	depart: number, -- GetServerTimeNow() de la naissance annoncée par le serveur
+	distance: number, -- distance du tapis où le robot paraît (départ du générateur, déplacée si la place est prise)
+	vitesse: number, -- studs/s : celle du tapis, ajustée pour passer la bouche de la vente à `arrivee`
+	arrivee: number, -- GetServerTimeNow() où le serveur crédite : le robot disparaît à cet instant
 	courant: number, -- distance atteinte à cette image
 	suivante: number, -- première porte pas encore dépassée
 	cout: number, -- pièces déplacées à chaque image
@@ -81,7 +82,6 @@ local portes: { MarquesRobots.Porte } = {}
 local liste: { BasePart } = {} -- réutilisées à chaque image pour BulkMoveTo
 local positions: { CFrame } = {}
 local voisins: { PlacementRobots.Voisin } = {} -- réutilisée à chaque naissance
-local avances: { [string]: number } = {} -- décalage de naissance de chaque générateur (studs)
 local piste: PlacementRobots.Piste? = nil
 local reperes: { PlacementRobots.Repere } = {} -- par parcelle
 local boucle: RBXScriptConnection? = nil
@@ -348,13 +348,9 @@ end
 local function avancer()
 	local maintenant = Workspace:GetServerTimeNow()
 	for _, piece in actives do
-		if piece.attend and maintenant >= piece.depart then
-			piece.attend = false
-			piece.robot.modele.Parent = dossier
-		end
-		if not piece.retire and not piece.attend then
+		if not piece.retire then
 			-- Une horloge en avance sur la naissance donnerait un temps négatif : le robot attend au début du tapis.
-			local distance = piece.distance + Reglages.TAPIS.vitesse * math.max(0, maintenant - piece.depart)
+			local distance = piece.distance + piece.vitesse * math.max(0, maintenant - piece.depart)
 			piece.courant = distance
 			local porte = portes[piece.suivante]
 			if porte and porte.distance <= distance then
@@ -369,7 +365,7 @@ local function avancer()
 	end
 	for rang = #actives, 1, -1 do
 		local piece = actives[rang]
-		if piece.retire or (not piece.attend and maintenant - piece.depart >= piece.duree) then
+		if piece.retire or maintenant >= piece.arrivee then
 			liberer(piece)
 			actives[rang] = actives[#actives]
 			actives[#actives] = nil
@@ -379,14 +375,12 @@ local function avancer()
 	table.clear(positions)
 	local n = 0
 	for _, piece in actives do
-		if not piece.attend then
-			n = remplir(piece, cadreCorps(piece.parcelle, piece.courant, piece.robot.hauteur), n)
-		end
+		n = remplir(piece, cadreCorps(piece.parcelle, piece.courant, piece.robot.hauteur), n)
 	end
 	if n > 0 then
 		Workspace:BulkMoveTo(liste, positions, Enum.BulkMoveMode.FireCFrameChanged)
 	elseif #actives == 0 then
-		arreterBoucle() -- des robots qui attendent encore gardent la boucle
+		arreterBoucle()
 	end
 end
 
@@ -405,56 +399,56 @@ local function naissance(parcelle: unknown, trajet: unknown, depart: unknown)
 	if not (batiment and achat and achat.effet.genre == "generateur") then
 		return
 	end
-	local distanceServeur = batiment.distanceTapis
-	if not (distanceServeur and dossier and piste) then
+	if not (dossier and piste) then
 		return
 	end
-	if Workspace:GetServerTimeNow() - (depart :: number) >= Regles.dureeTrajet(id) then
+	local maintenant = Workspace:GetServerTimeNow()
+	local arrivee = (depart :: number) + Regles.dureeTrajet(id) -- l'instant du crédit : le robot disparaît à cet instant
+	if maintenant >= arrivee then
 		return -- déjà vendu (message arrivé en retard)
 	end
-	local distance = distanceServeur + (avances[id] or 0) -- face à face : le second naît plus loin
-	local fin = piste.fin
+	local fin = Disposition.distanceVente()
 	local modele = gabarit(id)
 	if not (modele and obtenirPlace(numero, modele.cout)) then
 		return
 	end
-	-- Place prise par un robot de la parcelle (né ou en route) : on attend qu'elle se libère, sans rien changer au serveur.
+	-- Place prise par un robot de la parcelle (né ou en route) : on paraît à côté, sans rien changer au serveur.
 	table.clear(voisins)
 	for _, autre in actives do
 		if autre.parcelle == numero and not autre.retire then
 			table.insert(voisins, autre)
 		end
 	end
-	local attente = PlacementRobots.attente(distance, depart :: number, voisins, Reglages.TAPIS.vitesse)
+	local distance =
+		PlacementRobots.naissance(Disposition.departTapis(id), depart :: number, arrivee, voisins, fin)
 	table.clear(voisins)
 	local pile = reserve[id]
 	local robot = if pile and #pile > 0 then table.remove(pile) :: Robot else creerRobot(modele)
 	remettre(robot) -- à chaque réutilisation : couleurs d'origine, marques cachées
+	local vitesse = PlacementRobots.vitesse(distance, depart :: number, arrivee, fin)
 	local piece: Piece = {
 		robot = robot,
 		parcelle = numero,
 		trajet = id,
-		depart = (depart :: number) + attente,
+		depart = depart :: number,
 		distance = distance,
-		duree = (fin - distance) / Reglages.TAPIS.vitesse,
-		attend = attente > 0 and Workspace:GetServerTimeNow() < (depart :: number) + attente,
-		courant = distance,
+		vitesse = vitesse,
+		arrivee = arrivee,
+		courant = distance + vitesse * math.max(0, maintenant - (depart :: number)),
 		suivante = 1,
 		cout = modele.cout,
 		retire = false,
 	}
 	total += piece.cout
 	table.insert(actives, piece)
-	if not piece.attend then
-		robot.modele.Parent = dossier
-		-- Placé tout de suite : sans cela le robot resterait à l'origine jusqu'à la prochaine image.
-		table.clear(liste)
-		table.clear(positions)
-		remplir(piece, cadreCorps(numero, distance, robot.hauteur), 0)
-		Workspace:BulkMoveTo(liste, positions, Enum.BulkMoveMode.FireCFrameChanged)
-		table.clear(liste)
-		table.clear(positions)
-	end
+	robot.modele.Parent = dossier
+	-- Placé tout de suite : sans cela le robot resterait à l'origine jusqu'à la prochaine image.
+	table.clear(liste)
+	table.clear(positions)
+	remplir(piece, cadreCorps(numero, piece.courant, robot.hauteur), 0)
+	Workspace:BulkMoveTo(liste, positions, Enum.BulkMoveMode.FireCFrameChanged)
+	table.clear(liste)
+	table.clear(positions)
 	if not boucle then
 		boucle = RunService.Heartbeat:Connect(avancer)
 	end
@@ -543,13 +537,6 @@ function AnimationPieces.demarrer()
 		end
 	end
 	portes = MarquesRobots.portes(ordre, ameliorateurs, distances)
-	local generateurs: { string } = {}
-	for _, achat in Reglages.ACHATS do
-		if achat.effet.genre == "generateur" then
-			table.insert(generateurs, achat.id)
-		end
-	end
-	avances = PlacementRobots.decalages(generateurs, distances, PlacementRobots.ESPACE)
 	piste = PlacementRobots.tracer(Disposition.TAPIS.points, Disposition.pointTapis)
 	for numero, parcelle in Disposition.PARCELLES do
 		reperes[numero] = PlacementRobots.repere(parcelle.position, parcelle.lacet)
@@ -596,7 +583,6 @@ function AnimationPieces.arreter()
 	table.clear(liste)
 	table.clear(positions)
 	table.clear(voisins)
-	table.clear(avances)
 	table.clear(reperes)
 	piste = nil
 	total = 0

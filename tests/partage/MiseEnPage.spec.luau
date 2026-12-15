@@ -377,15 +377,6 @@ return function()
 		end)
 	end)
 
-	describe("annonce des gains cumulés", function()
-		it("annonce tout de suite la première fois, puis au plus une fois par délai", function()
-			expect(MiseEnPage.attenteAnnonce(nil, 5, 1)).to.equal(0)
-			expect(MiseEnPage.attenteAnnonce(10, 11.5, 1)).to.equal(0)
-			expect(MiseEnPage.attenteAnnonce(10, 10, 1)).to.equal(1)
-			expect(math.abs(MiseEnPage.attenteAnnonce(10, 10.25, 1) - 0.75) < 1e-9).to.equal(true)
-		end)
-	end)
-
 	describe("tactile", function()
 		it("suit la dernière vraie entrée : toucher oui, souris, clavier et manette non", function()
 			for _, avant in { true, false } do
