@@ -4,6 +4,7 @@ return function()
 	local Banc = banc -- fourni par lancer-specs
 	local Reglages = require("src/partage/Reglages.luau")
 	local Regles = require("src/partage/Regles.luau")
+	local Disposition = require("src/partage/Disposition.luau")
 
 	-- Un test sur un banc neuf, qui échoue aussi à la moindre erreur non rattrapée du serveur.
 	local function essai(nom, corps, options)
@@ -392,6 +393,83 @@ return function()
 			b.toucher(racine, b.plaques[1])
 			b.avancer(0)
 			expect(profil(b, joueur).argent).to.equal(argent + collecteur)
+			expect(profil(b, joueur).collecteur).to.equal(0)
+		end)
+
+		essai("rester immobile sur la plaque vide aussi les ventes suivantes, sans nouveau contact", function(b)
+			local joueur, racine = avecVente(b)
+			b.toucher(racine, b.plaques[1])
+			b.avancer(0)
+			local premier = profil(b, joueur).argent
+			expect(premier > 0).to.equal(true)
+			b.avancer(Reglages.COLLECTEUR.antiRebond) -- laisse l'anti-rebond retomber, le joueur ne bouge pas
+			profil(b, joueur).collecteur = 40
+			b.avancer(Reglages.COLLECTEUR.sondage * 2)
+			expect(profil(b, joueur).collecteur < 40).to.equal(true) -- les 40 sont partis (une vente neuve a pu s'ajouter)
+			expect(profil(b, joueur).argent >= premier + 40).to.equal(true)
+			local avant = profil(b, joueur).argent
+			b.avancer(20) -- les vraies ventes qui arrivent ensuite sont vidées elles aussi
+			expect(profil(b, joueur).argent > avant).to.equal(true)
+		end)
+
+		essai("loin de la plaque, mort, ou propriétaire d'une autre parcelle : le sondage ne vide rien", function(b)
+			local joueur, racine = avecVente(b)
+			local voisin, racineVoisin = avecVente(b, 2)
+			racine.Position = b.plaques[1].Position + Vector3.new(0, 3, 12) -- hors de la plaque (5,6 x 4,4)
+			racineVoisin.Position = b.plaques[1].Position + Vector3.new(0, 3, 0) -- sur la plaque d'un autre
+			b.avancer(Reglages.COLLECTEUR.sondage * 3)
+			expect(profil(b, joueur).argent).to.equal(0)
+			expect(profil(b, voisin).argent).to.equal(0)
+			racine.Position = b.plaques[1].Position + Vector3.new(0, 3, 0)
+			joueur.Character.Humanoid.Health = 0
+			b.avancer(Reglages.COLLECTEUR.sondage * 3)
+			expect(profil(b, joueur).argent).to.equal(0)
+			expect(profil(b, joueur).collecteur > 0).to.equal(true)
+		end)
+
+		essai("un contact arrivé après le départ du joueur ne fait rien", function(b)
+			local joueur, racine = avecVente(b)
+			b.partir(joueur)
+			b.avancer(1)
+			b.plaques[1].Touched:Fire(racine)
+			b.avancer(Reglages.COLLECTEUR.sondage * 2)
+			expect(b.base.Joueur_1.Data.argent).to.equal(0)
+			expect(b.base.Joueur_1.Data.collecteur > 0).to.equal(true)
+		end)
+
+		essai("un contact tombé en même temps que le départ ne fait rien non plus", function(b)
+			local joueur, racine = avecVente(b)
+			b.plaques[1].Touched:Fire(racine) -- le contact attend le prochain traitement...
+			b.partir(joueur) -- ...le joueur part avant
+			b.avancer(1)
+			expect(b.base.Joueur_1.Data.argent).to.equal(0)
+			expect(b.base.Joueur_1.Data.collecteur > 0).to.equal(true)
+		end)
+
+		essai("une plaque taguée hors d'une parcelle est ignorée, avec un avertissement", function(b)
+			local joueur, racine = avecVente(b)
+			local hors = b.instance("Part", "Plaque", b.Workspace)
+			hors.Position = racine.Position - Vector3.new(0, 3, 0)
+			b.taguer(hors, Disposition.TAGS.plaqueCollecteur)
+			b.avancer(0)
+			expect(#b.avertissements).to.equal(1)
+			expect(string.find(b.avertissements[1], "hors d'une parcelle", 1, true)).to.be.ok()
+			b.toucher(racine, hors)
+			b.avancer(Reglages.COLLECTEUR.sondage * 2)
+			expect(profil(b, joueur).argent).to.equal(0)
+			expect(profil(b, joueur).collecteur > 0).to.equal(true)
+		end)
+
+		essai("l'anti-rebond ne s'arme pas sur un collecteur vide", function(b)
+			local joueur = arrive(b)
+			local racine = b.apparaitre(joueur, Vector3.new(0, 3, 0))
+			expect(profil(b, joueur).collecteur).to.equal(0)
+			b.toucher(racine, b.plaques[1])
+			b.avancer(0)
+			profil(b, joueur).collecteur = 50 -- une vente tombe tout de suite après un contact à vide
+			b.toucher(racine, b.plaques[1])
+			b.avancer(0)
+			expect(profil(b, joueur).argent).to.equal(50)
 			expect(profil(b, joueur).collecteur).to.equal(0)
 		end)
 
