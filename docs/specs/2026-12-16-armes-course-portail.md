@@ -10,7 +10,7 @@ Le joueur peut courir, s'armer et attaquer les autres pour leur voler leur argen
 |---|---|---|
 | Course | Touche maintenue, endurance, toujours rapide | Touche maintenue (Maj sur PC, gâchette sur manette), sans limite |
 | Course sur mobile | Petit bouton, non | Pas de bouton : pas de course sur mobile (aucun élément ajouté à l'écran) |
-| Argent volé | Compte entier, argent porté, une part | « Argent porté » = l'argent du compte : le tueur prend tout l'argent de la victime. Le collecteur, lui, n'est pas volable : il est l'endroit sûr |
+| Argent volé | Compte entier, argent porté, une part | « Argent porté » = l'argent du compte : le tueur prend l'argent du compte de la victime (25 % depuis la QA, voir « Après la QA »). Le collecteur, lui, n'est pas volable : il est l'endroit sûr |
 | Se mettre à l'abri | En dépensant, dans sa base, coffre | En dépensant seulement |
 | Armes | Boutons de décor → armes, râtelier unique | Les boutons de décor de la rangée de droite du rez-de-chaussée deviennent des armes ; la statue (et le bureau) restent des décors |
 | Type d'armes | Corps à corps, distance, les deux | Les deux : premières armes au corps à corps, les plus chères à distance |
@@ -28,7 +28,7 @@ Hypothèse à confirmer : « les déco à gauche » = la rangée de 5 décors le
 1. Sur PC, maintenir Maj fait courir (vitesse plus grande), relâcher fait marcher ; manette : une gâchette ; aucun élément ajouté à l'écran.
 2. Acheter un bouton d'arme fait apparaître un porte-arme à son emplacement ; cliquer dessus met l'arme dans l'inventaire (barre d'outils Roblox) ; n'importe quel joueur peut se servir sur n'importe quel porte-arme.
 3. Les armes blessent les autres joueurs partout ; la plus faible est au corps à corps, les plus chères tirent à distance ; les dégâts sont décidés par le serveur.
-4. Tuer un joueur transfère tout son argent (compte) au tueur, avec un message aux deux ; le collecteur de la victime n'est pas touché.
+4. Tuer un joueur transfère 25 % de l'argent de son compte au tueur (aussi en cas de mort ou de départ dans les 10 s après un coup), avec un message aux deux ; le collecteur de la victime n'est pas touché.
 5. La victime réapparaît dans sa base avec un inventaire vide et quelques secondes d'invulnérabilité.
 6. Après l'achat du « Portail de sécurité », un autre joueur ne peut plus passer la porte du mur avant ; le propriétaire passe librement.
 7. Les murs du rez-de-chaussée touchent le plancher de l'étage ; le plancher de l'étage couvre toute l'emprise du rez-de-chaussée ; plus de vide entre les deux.
