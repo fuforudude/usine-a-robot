@@ -40,3 +40,9 @@ Conséquence assumée : le collecteur étant sans limite, un joueur qui reste co
 1. **Gameplay** : ventes vers le collecteur, vidage par la plaque (serveur), profil et migration, `EtatJoueur.collecteur`, nouvel équilibrage à 30 s (prix des boutons et de l'étage, revenus, avec la simulation et ses tests), suppression des lots « ×N » (client), animation de chute à la naissance des robots sans décaler le moment de la vente. Présente les nouveaux chiffres d'équilibrage.
 2. **World** : modèle `Collecteur` détaillé près de la bouche jaune de chaque parcelle, `Plaque` et `Ecran` selon le contrat, contrôles de la carte.
 3. **UI** : montant du collecteur sur son `Ecran` et dans le HUD, retour visuel « +X » au vidage, lisible sur téléphone.
+
+## Décisions après l'équilibrage (2026-12-16)
+- **Durée** : avec un achat toutes les 30 s environ, l'usine complète (rez-de-chaussée et étage 1) se finit en 17,6 min environ au lieu de 95. Accepté pour cette version ; la partie s'allongera en ajoutant du contenu (étage 2, plus de boutons), avec la même règle des 30 s.
+- **Gains hors ligne** : supprimés (plus rien n'est gagné hors du jeu, plus d'écran « Bon retour ! »). Remplace la décision « garder tel quel » ci-dessus.
+- **Gains des combats** : réduits pour qu'une première victoire vaille environ un achat au moment où le niveau est accessible.
+- **Achat automatique en restant sur un bouton** : retiré (l'argent n'arrive plus seul, il faut vider le collecteur).
