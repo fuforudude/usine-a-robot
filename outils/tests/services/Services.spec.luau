@@ -355,19 +355,22 @@ return function()
 			return joueur, racine
 		end
 
-		essai("le propriétaire sur la plaque vide tout le collecteur dans son compte, état envoyé tout de suite", function(b)
-			local joueur, racine = avecVente(b)
-			local montant = profil(b, joueur).collecteur
-			local envois = #b.recus("EtatJoueur", joueur)
-			b.toucher(racine, b.plaques[1])
-			b.avancer(0)
-			expect(profil(b, joueur).argent).to.equal(montant)
-			expect(profil(b, joueur).collecteur).to.equal(0)
-			expect(#b.recus("EtatJoueur", joueur)).to.equal(envois + 1)
-			local etat = dernier(b, "EtatJoueur", joueur)[3]
-			expect(etat.argent).to.equal(montant)
-			expect(etat.collecteur).to.equal(0)
-		end)
+		essai(
+			"le propriétaire sur la plaque vide tout le collecteur dans son compte, état envoyé tout de suite",
+			function(b)
+				local joueur, racine = avecVente(b)
+				local montant = profil(b, joueur).collecteur
+				local envois = #b.recus("EtatJoueur", joueur)
+				b.toucher(racine, b.plaques[1])
+				b.avancer(0)
+				expect(profil(b, joueur).argent).to.equal(montant)
+				expect(profil(b, joueur).collecteur).to.equal(0)
+				expect(#b.recus("EtatJoueur", joueur)).to.equal(envois + 1)
+				local etat = dernier(b, "EtatJoueur", joueur)[3]
+				expect(etat.argent).to.equal(montant)
+				expect(etat.collecteur).to.equal(0)
+			end
+		)
 
 		essai("un autre joueur sur la plaque ne prend rien et ne vide rien", function(b)
 			local joueur = avecVente(b)

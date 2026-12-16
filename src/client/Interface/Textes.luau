@@ -13,9 +13,6 @@ return {
 	parSeconde = "%s/s",
 	etages = "Étages",
 
-	-- Robots du tapis regroupés en lot : badge au-dessus du robot affiché
-	lot = "×%d",
-
 	-- Combats : choix de l'équipe
 	choixTitre = "Arène de combat",
 	choixAstuce = "Touche un robot pour l'ajouter à l'équipe.",
