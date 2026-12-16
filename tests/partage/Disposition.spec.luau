@@ -112,7 +112,8 @@ return function()
 		it("ne placent sur le tapis que générateurs et améliorateurs", function()
 			for _, achat in Reglages.ACHATS do
 				local distance = Disposition.BATIMENTS[achat.id].distanceTapis
-				expect(distance ~= nil).to.equal(achat.effet.genre ~= "decor")
+				local genre = achat.effet.genre
+				expect(distance ~= nil).to.equal(genre == "generateur" or genre == "ameliorateur")
 			end
 		end)
 	end)

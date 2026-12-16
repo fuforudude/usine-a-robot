@@ -50,6 +50,19 @@
 --             sa surface (CFrame et Size) : le propriétaire vivant qui la touche ou y reste vide son collecteur dans son argent. Une plaque hors d'une parcelle est
 --             ignorée ; un collecteur absent (carte pas encore à jour) n'est pas une erreur.
 --         Ecran : Part qui reçoit l'affichage du montant (UI, côté client : EtatJoueur.collecteur).
+--     Porte-armes (spec 2026-12-16-armes-course-portail) : Batiments/<id> de chaque achat d'effet « arme » (cuve,
+--         antenne, cheminee, panneaux_solaires, entrepot), à l'emplacement de BATIMENTS[id], montré une fois l'arme
+--         achetée. Il contient une Part « PorteArme » (NOMS.porteArme), tag « PorteArme », attribut AchatId (l'id de
+--         l'arme), Anchored : le présentoir où le joueur prend l'arme. Gameplay y crée le ProximityPrompt (World n'en pose
+--         pas). Sans PorteArme (vieille carte), Gameplay prend la première Part du bâtiment.
+--     Portail de sécurité : Batiments/portail_securite, emprise CHAMP_FORCE (dans la porte PORTE, ouverture du
+--         portail), montré une fois acheté. Il contient une Part « ChampForce » (NOMS.champForce), tag « ChampForce »,
+--         qui bouche toute la porte (CHAMP_FORCE), Anchored, CanCollide (Gameplay le force), CanTouch = false,
+--         CanQuery = false. Gameplay lui donne son groupe de collision : seul le propriétaire de la parcelle passe.
+--         Hors du bouton, rien d'autre de cet achat dans la parcelle.
+--   ServerStorage.Armes (World, hors de Workspace) : un Tool par arme, nommé par son id d'achat, avec sa Part
+--     « Handle » (RequiresHandle). Gameplay le clone dans le Backpack (nom affiché : Reglages.PAR_ID[id].nom) ; s'il
+--     manque, Gameplay fabrique un Tool de secours (une simple poignée grise).
 --   Aucun script dans la carte. Le point d'apparition d'une parcelle n'a pas d'instance : Gameplay place le personnage
 --   avec APPARITION. Les pièces n'existent pas côté serveur : chaque client les crée et les anime chez lui.
 --   Player (posé par Gameplay) : attribut Parcelle : number (1 à 6), absent tant qu'aucune parcelle n'est attribuée.
@@ -139,6 +152,9 @@ Disposition.NOMS = {
 	collecteur = "Collecteur",
 	plaque = "Plaque",
 	ecran = "Ecran",
+	porteArme = "PorteArme", -- Part d'un porte-arme, dans son bâtiment
+	champForce = "ChampForce", -- Part du portail de sécurité, dans la porte
+	armes = "Armes", -- ServerStorage : un Tool par arme, nommé par son id d'achat
 }
 
 Disposition.ATTRIBUTS = {
@@ -147,6 +163,7 @@ Disposition.ATTRIBUTS = {
 	proprietaireNom = "ProprietaireNom",
 	achatId = "AchatId",
 	etage = "Etage",
+	arme = "Arme", -- sur le Tool d'une arme (posé par Gameplay) : son id d'achat
 }
 
 Disposition.TAGS = {
@@ -156,6 +173,8 @@ Disposition.TAGS = {
 	etage = "Etage",
 	entreeArene = "EntreeArene", -- part du bâtiment arène (place centrale) avec un ProximityPrompt : ouvre l'écran des combats
 	plaqueCollecteur = "PlaqueCollecteur", -- plaque du collecteur d'une parcelle : la toucher le vide (serveur)
+	porteArme = "PorteArme", -- présentoir d'un porte-arme : son ProximityPrompt met l'arme dans le Backpack (serveur)
+	champForce = "ChampForce", -- champ de force du portail de sécurité, dans la porte
 }
 
 local function point(x: number, y: number, z: number): Point
@@ -353,6 +372,11 @@ BATIMENTS.mur_avant.ouverture = {
 	taille = point(20, 14, 2),
 	lacet = 0,
 }
+-- Le portail a lui aussi une ouverture : la porte. Le portail de sécurité la comble (CHAMP_FORCE) ; son bouton est à
+-- droite de celui du portail, hors du couloir de la porte.
+BATIMENTS.portail.ouverture = Disposition.PORTE
+Disposition.CHAMP_FORCE = Disposition.PORTE
+decor("portail_securite", 0, -51, point(12, 9, 2), 20, -44)
 decor("bureau", -32, -41, point(12, 14, 10), -22, -41)
 decor("cuve", 36, -12, point(8, 12, 8), 28, -12)
 decor("antenne", 36, -26, point(6, 19, 6), 28, -26)
@@ -362,6 +386,12 @@ decor("entrepot", 36, 38, point(10, 14, 16), 28, 38)
 decor("statue_robot", 3, 32, point(8, 18, 8), 3, 22)
 
 Disposition.BOUTONS = BOUTONS
+
+-- L'intérieur de la base, rez-de-chaussée et étages : entre les faces intérieures des murs du bas, jusqu'au-dessus des
+-- murs du dernier étage. Une base fermée par son portail de sécurité n'accepte aucun autre joueur à l'intérieur : le
+-- serveur y renvoie un intrus (qui serait passé à travers un mur) à EXPULSION, devant la porte, dehors.
+Disposition.INTERIEUR = { position = point(0, -1, 0), taille = point(84, 36, 100), lacet = 0 } :: Emplacement
+Disposition.EXPULSION = { position = point(0, 3, -57), taille = point(6, 0, 6), lacet = 180 } :: Emplacement
 Disposition.BATIMENTS = BATIMENTS
 
 -- Les étages ---------------------------------------------------------------------------------------------------------

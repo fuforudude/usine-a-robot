@@ -135,10 +135,11 @@ return function()
 		return table.find(Reglages.CATALOGUE, achat) or 0 -- le bouton d'étage n'est visible que seul
 	end)
 
-	-- Les décors avant les machines, puis par prix croissant (signe 1) ou décroissant (signe -1).
+	-- Les décors (et les armes) avant les machines, puis par prix croissant (signe 1) ou décroissant (signe -1).
 	local function decorsDabord(signe)
 		return parNote(function(achat)
-			return (if achat.effet.genre == "decor" then -1e12 else 0) + signe * achat.prix
+			return (if achat.effet.genre == "decor" or achat.effet.genre == "arme" then -1e12 else 0)
+				+ signe * achat.prix
 		end)
 	end
 

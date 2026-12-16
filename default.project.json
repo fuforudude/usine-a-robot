@@ -27,7 +27,8 @@
     },
     "StarterPlayer": {
       "$properties": {
-        "CameraMaxZoomDistance": 40
+        "CameraMaxZoomDistance": 40,
+        "EnableMouseLockOption": false
       },
       "StarterPlayerScripts": {
         "Client": {

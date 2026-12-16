@@ -191,12 +191,47 @@ function Banc.nouveau(options)
 			end
 			return nil
 		end
+		function i.GetChildren()
+			local liste = {}
+			for _, enfant in i.enfants do
+				table.insert(liste, enfant)
+			end
+			return liste
+		end
+		function i.GetDescendants()
+			local liste = {}
+			for _, enfant in i.enfants do
+				table.insert(liste, enfant)
+				for _, d in enfant:GetDescendants() do
+					table.insert(liste, d)
+				end
+			end
+			return liste
+		end
+		function i.FindFirstChildWhichIsA(_, c, recursif)
+			for _, enfant in if recursif then p:GetDescendants() else i.enfants do
+				if enfant:IsA(c) then
+					return enfant
+				end
+			end
+			return nil
+		end
+		i.DescendantAdded = signal()
 		function i.IsDescendantOf(_, cible)
 			local ancetre = i.Parent
 			while ancetre and ancetre ~= cible do
 				ancetre = ancetre.Parent
 			end
 			return ancetre ~= nil
+		end
+		if classe == "Humanoid" then
+			function i.TakeDamage(_, degats)
+				p.Health = math.max(0, p.Health - degats)
+			end
+		elseif classe == "ProximityPrompt" then
+			i.Triggered = signal()
+		elseif classe == "Player" then
+			i.CharacterAdded = signal()
 		end
 		if classe == "RemoteEvent" then
 			i.OnServerEvent = signal()
@@ -221,6 +256,10 @@ function Banc.nouveau(options)
 	local Players = instance("Players", "Players")
 	local ReplicatedStorage = instance("ReplicatedStorage", "ReplicatedStorage")
 	banc.Workspace, banc.Players = Workspace, Players
+	banc.obstacle = false -- Workspace:Raycast touche-t-il quelque chose (un mur entre deux joueurs) ?
+	Workspace.Raycast = function()
+		return if banc.obstacle then {} else nil
+	end
 	Workspace.GetServerTimeNow = function()
 		return temps + 5000
 	end
@@ -311,6 +350,11 @@ function Banc.nouveau(options)
 			end,
 			PublishAsync = rien,
 		},
+		PhysicsService = {
+			RegisterCollisionGroup = rien,
+			CollisionGroupSetCollidable = rien,
+		},
+		ServerStorage = instance("ServerStorage", "ServerStorage"),
 		DataStoreService = {
 			GetDataStore = function()
 				return datastore
@@ -350,6 +394,13 @@ function Banc.nouveau(options)
 			end,
 			Vector3 = roblox.Vector3,
 			CFrame = roblox.CFrame,
+			Color3 = roblox.Color3,
+			Enum = roblox.Enum,
+			RaycastParams = {
+				new = function()
+					return {}
+				end,
+			},
 			Instance = {
 				new = function(classe)
 					return instance(classe, classe)
@@ -414,7 +465,8 @@ function Banc.nouveau(options)
 	end
 	function banc.rejoindre(id)
 		local joueur = instance("Player", "J" .. id)
-		joueur.UserId, joueur.DisplayName, joueur.CharacterAdded = id, "Nom" .. id, signal()
+		joueur.UserId, joueur.DisplayName = id, "Nom" .. id
+		instance("Backpack", "Backpack", joueur)
 		joueur.Kick = function(_, message)
 			joueur.renvoi = message
 			banc.partir(joueur)
