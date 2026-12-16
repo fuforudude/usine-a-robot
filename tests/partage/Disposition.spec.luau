@@ -8,19 +8,41 @@ return function()
 		return math.abs(a - b) < 1e-6
 	end
 
-	-- Rectangle au sol d'un emplacement (la taille est déjà donnée selon les axes de la parcelle).
-	local function rectangle(nom, position, taille)
+	-- Rectangle au sol d'un emplacement (la taille est déjà donnée selon les axes de la parcelle). Avec `enHauteur`, il
+	-- porte aussi sa hauteur (y1, y2) : deux pièces qui se superposent au sol sans se toucher en hauteur (l'enseigne posée
+	-- sur le mur avant) ne se chevauchent pas.
+	local function rectangle(nom, position, taille, enHauteur)
 		return {
 			nom = nom,
 			x1 = position.x - taille.x / 2,
 			x2 = position.x + taille.x / 2,
 			z1 = position.z - taille.z / 2,
 			z2 = position.z + taille.z / 2,
+			y1 = if enHauteur then position.y else nil,
+			y2 = if enHauteur then position.y + taille.y else nil,
 		}
 	end
 
 	local function seTouchent(a, b)
+		if a.y1 and b.y1 and (a.y1 >= b.y2 or b.y1 >= a.y2) then
+			return false
+		end
 		return a.x1 < b.x2 and b.x1 < a.x2 and a.z1 < b.z2 and b.z1 < a.z2
+	end
+
+	-- Le ou les rectangles pleins d'un bâtiment : un mur à ouverture (le mur avant, que le portail comble) est en deux
+	-- pans, de part et d'autre de l'ouverture.
+	local function rectanglesBatiment(nom, batiment)
+		local plein = rectangle(nom, batiment.position, batiment.taille, true)
+		local ouverture = batiment.ouverture
+		if not ouverture then
+			return { plein }
+		end
+		local trou = rectangle("ouverture", ouverture.position, ouverture.taille)
+		local gauche, droite = table.clone(plein), table.clone(plein)
+		gauche.nom, gauche.x2 = `{nom} (pan gauche)`, trou.x1
+		droite.nom, droite.x1 = `{nom} (pan droit)`, trou.x2
+		return { gauche, droite }
 	end
 
 	local function verifierSansChevauchement(rectangles)
@@ -36,11 +58,15 @@ return function()
 	local function emprises()
 		local liste = {
 			rectangle("vente", Disposition.VENTE.position, Disposition.VENTE.taille),
-			rectangle("enseigne", Disposition.ENSEIGNE.position, Disposition.ENSEIGNE.taille),
+			rectangle("enseigne", Disposition.ENSEIGNE.position, Disposition.ENSEIGNE.taille, true),
 			rectangle("apparition", Disposition.APPARITION.position, Disposition.APPARITION.taille),
+			rectangle("collecteur", Disposition.COLLECTEUR.position, Disposition.COLLECTEUR.taille),
+			rectangle("bouton etage_1", Disposition.bouton("etage_1").position, Disposition.bouton("etage_1").taille),
 		}
 		for id, batiment in Disposition.BATIMENTS do
-			table.insert(liste, rectangle(`bâtiment {id}`, batiment.position, batiment.taille))
+			for _, r in rectanglesBatiment(`bâtiment {id}`, batiment) do
+				table.insert(liste, r)
+			end
 		end
 		for id, bouton in Disposition.BOUTONS do
 			table.insert(liste, rectangle(`bouton {id}`, bouton.position, bouton.taille))
@@ -98,7 +124,7 @@ return function()
 
 		it("ne laisse que les améliorateurs enjamber le tapis", function()
 			for _, emprise in emprises() do
-				local id = string.match(emprise.nom, "^bâtiment (.+)$")
+				local id = string.match(emprise.nom, "^bâtiment ([%w_]+)")
 				local enjambe = id ~= nil and Reglages.PAR_ID[id].effet.genre == "ameliorateur"
 				local touche = false
 				for _, troncon in rectanglesTapis() do
@@ -119,6 +145,129 @@ return function()
 			for _, r in liste do
 				if r.x1 < -demiX or r.x2 > demiX or r.z1 < -demiZ or r.z2 > demiZ then
 					error(`{r.nom} sort de la parcelle`)
+				end
+			end
+		end)
+	end)
+
+	-- Le mur avant, sa porte et la hauteur utile (spec 2026-12-16-collecteur-rythme, « Décors et murs »).
+	describe("Le mur avant du rez-de-chaussée", function()
+		local mur = Disposition.BATIMENTS.mur_avant
+		local PORTE = Disposition.PORTE
+		local VITESSE_MARCHE = 16 -- studs/s : la marche par défaut de Roblox
+
+		it("ferme le côté de l'entrée comme le mur du fond ferme l'autre, sans rien dépasser du plan", function()
+			expect(mur).to.be.ok()
+			local fond = Disposition.BATIMENTS.mur_fond
+			expect(mur.position.x).to.equal(fond.position.x)
+			expect(mur.position.z).to.equal(-fond.position.z)
+			expect(mur.taille.x).to.equal(fond.taille.x)
+			expect(mur.taille.y).to.equal(fond.taille.y)
+			expect(mur.taille.z).to.equal(fond.taille.z)
+			expect(mur.lacet).to.equal(0)
+			expect(mur.distanceTapis).never.to.be.ok()
+			expect(Disposition.BOUTONS.mur_avant).to.be.ok()
+		end)
+
+		it("laisse une porte de 6 studs au moins de large et 7 de haut, dans son ouverture, au sol", function()
+			expect(PORTE).to.be.ok()
+			expect(PORTE.taille.x >= 6 and PORTE.taille.y >= 7).to.equal(true)
+			expect(PORTE.position.y).to.equal(0)
+			local ouverture = rectangle("ouverture", mur.ouverture.position, mur.ouverture.taille)
+			local porte = rectangle("porte", PORTE.position, PORTE.taille)
+			expect(ouverture.x1 <= porte.x1 and porte.x2 <= ouverture.x2).to.equal(true)
+			expect(ouverture.z1 <= porte.z1 and porte.z2 <= ouverture.z2).to.equal(true)
+			-- l'ouverture est dans le mur, bord à bord de part et d'autre
+			local plein = rectangle("mur", mur.position, mur.taille)
+			expect(plein.x1 < ouverture.x1 and ouverture.x2 < plein.x2).to.equal(true)
+			expect(plein.z1 <= ouverture.z1 and ouverture.z2 <= plein.z2).to.equal(true)
+		end)
+
+		it(
+			"a sa porte dans l'axe du chemin d'entrée : de la place à l'apparition, puis à la plaque du collecteur",
+			function()
+				local depart, collecteur = Disposition.APPARITION.position, Disposition.COLLECTEUR.position
+				local plaque = { x = collecteur.x, z = collecteur.z - 1.8 } -- devant le coffre (outils/monde/Parcelles.luau)
+				-- Le chemin prolongé en arrière jusqu'au mur coupe le mur dans la porte, avec un stud de marge de chaque côté.
+				local part = (PORTE.position.z - depart.z) / (plaque.z - depart.z)
+				local xAuMur = depart.x + (plaque.x - depart.x) * part
+				expect(xAuMur - 1 >= PORTE.position.x - PORTE.taille.x / 2).to.equal(true)
+				expect(xAuMur + 1 <= PORTE.position.x + PORTE.taille.x / 2).to.equal(true)
+				-- la place est dans l'axe de l'apparition : on entre tout droit
+				expect(math.abs(PORTE.position.x - depart.x) <= PORTE.taille.x / 2 - 1).to.equal(true)
+				-- mesure de la QA : de l'entrée à la plaque, environ 5,2 s à pied
+				local metres = math.sqrt((plaque.x - depart.x) ^ 2 + (plaque.z - depart.z) ^ 2)
+				expect(math.abs(metres / VITESSE_MARCHE - 5.2) < 0.1).to.equal(true)
+			end
+		)
+
+		it("ne coupe ni l'apparition ni la plaque, ni l'escalier et son palier", function()
+			for _, pan in rectanglesBatiment("mur avant", mur) do
+				expect(
+					seTouchent(
+						pan,
+						rectangle("apparition", Disposition.APPARITION.position, Disposition.APPARITION.taille)
+					)
+				).to.equal(false)
+				expect(
+					seTouchent(
+						pan,
+						rectangle("collecteur", Disposition.COLLECTEUR.position, Disposition.COLLECTEUR.taille)
+					)
+				).to.equal(false)
+				local escalier = Disposition.ETAGES[1].escalier
+				expect(seTouchent(pan, rectangle("escalier", escalier.position, escalier.taille))).to.equal(false)
+			end
+		end)
+
+		it("pose son bouton côté parcelle, à côté de la porte et pas dans son passage", function()
+			local bouton =
+				rectangle("bouton", Disposition.BOUTONS.mur_avant.position, Disposition.BOUTONS.mur_avant.taille)
+			expect(bouton.z1 >= mur.position.z + mur.taille.z / 2).to.equal(true)
+			expect(seTouchent(bouton, rectangle("porte", PORTE.position, PORTE.taille))).to.equal(false)
+			-- passage libre devant la porte, jusqu'à l'apparition : aucun bouton, aucun bâtiment entre les deux
+			local couloir = {
+				nom = "couloir",
+				x1 = PORTE.position.x - PORTE.taille.x / 2,
+				x2 = PORTE.position.x + PORTE.taille.x / 2,
+				z1 = PORTE.position.z - PORTE.taille.z / 2,
+				z2 = Disposition.APPARITION.position.z,
+			}
+			for _, r in emprises() do
+				if r.nom ~= "apparition" and not string.find(r.nom, "portail", 1, true) then
+					expect(seTouchent(r, couloir)).to.equal(false)
+				end
+			end
+		end)
+
+		it("pose l'enseigne sur le mur : visible de la place, elle ne se cache pas derrière lui", function()
+			local e = Disposition.ENSEIGNE
+			expect(e.position.y >= mur.taille.y).to.equal(true)
+		end)
+	end)
+
+	describe("La hauteur utile", function()
+		it("va du sol jusque sous le plancher de l'étage du dessus", function()
+			local plan = Disposition.ETAGES[1]
+			expect(Disposition.hauteurUtile(0)).to.equal(plan.plancher.position.y)
+			expect(Disposition.hauteurUtile(0) + plan.plancher.taille.y).to.equal(plan.hauteur)
+		end)
+
+		it("est la même au dernier étage, qui n'a rien au-dessus : celle de l'étage du dessous", function()
+			expect(Disposition.hauteurUtile(#Disposition.ETAGES)).to.equal(
+				Disposition.hauteurUtile(#Disposition.ETAGES - 1)
+			)
+		end)
+
+		it("contient tous les bâtiments, murs et décors, du rez-de-chaussée et de l'étage 1", function()
+			for id, batiment in Disposition.BATIMENTS do
+				if batiment.taille.y > Disposition.hauteurUtile(0) then
+					error(`{id} dépasse la hauteur utile du rez-de-chaussée`)
+				end
+			end
+			for id, batiment in Disposition.ETAGES[1].batiments do
+				if batiment.taille.y > Disposition.hauteurUtile(1) then
+					error(`{id} dépasse la hauteur utile de l'étage 1`)
 				end
 			end
 		end)
@@ -358,6 +507,78 @@ return function()
 			end
 		end)
 
+		-- Palier d'arrivée : là où l'escalier débouche sur le plancher, 5 studs libres (outils/monde/controler.luau).
+		local function palier()
+			local t = rectangle("palier", plan.tremie.position, plan.tremie.taille)
+			t.x1, t.x2 = t.x2, t.x2 + 5
+			return t
+		end
+
+		local MURS = { "mur_gauche_etage_1", "mur_droit_etage_1", "mur_fond_etage_1", "mur_avant_etage_1" }
+
+		it("a ses quatre murs sur son plancher, dans la hauteur utile, qui ne se chevauchent pas", function()
+			local plancher = rectangle("plancher", plan.plancher.position, plan.plancher.taille)
+			local liste = {}
+			for _, id in MURS do
+				local mur = plan.batiments[id]
+				expect(mur).to.be.ok()
+				expect(mur.distanceTapis).never.to.be.ok()
+				expect(mur.position.y).to.equal(h) -- posé sur le plancher
+				expect(mur.taille.y <= Disposition.hauteurUtile(1)).to.equal(true)
+				local r = rectangle(id, mur.position, mur.taille)
+				expect(r.x1 >= plancher.x1 and r.x2 <= plancher.x2 and r.z1 >= plancher.z1 and r.z2 <= plancher.z2).to.equal(
+					true
+				)
+				table.insert(liste, r)
+			end
+			verifierSansChevauchement(liste)
+			-- le mur de gauche est à gauche, celui de droite à droite, celui du fond au fond, l'avant à l'avant
+			local g, d = plan.batiments.mur_gauche_etage_1.position, plan.batiments.mur_droit_etage_1.position
+			local f, a = plan.batiments.mur_fond_etage_1.position, plan.batiments.mur_avant_etage_1.position
+			expect(g.x < 0 and d.x > 0 and f.z > 0 and a.z < 0).to.equal(true)
+		end)
+
+		it("ne laisse aucun mur gêner l'arrivée de l'escalier : ni trémie, ni escalier, ni palier", function()
+			local zones = {
+				rectangle("trémie", plan.tremie.position, plan.tremie.taille),
+				rectangle("escalier", plan.escalier.position, plan.escalier.taille),
+				palier(),
+			}
+			for _, id in MURS do
+				local mur = plan.batiments[id]
+				for _, zone in zones do
+					if seTouchent(rectangle(id, mur.position, mur.taille), zone) then
+						error(`{id} empiète sur {zone.nom}`)
+					end
+				end
+			end
+		end)
+
+		it("laisse le palier libre de tout bâtiment, bouton et tapis de l'étage", function()
+			for _, emprise in emprisesEtage() do
+				if seTouchent(emprise, palier()) then
+					error(`{emprise.nom} empiète sur le palier`)
+				end
+			end
+			for _, troncon in tapisEtage() do
+				expect(seTouchent(troncon, palier())).to.equal(false)
+			end
+		end)
+
+		it("a un bouton par mur, sur le plancher, à côté de son mur et loin du palier", function()
+			for _, id in MURS do
+				local bouton = plan.boutons[id]
+				expect(bouton).to.be.ok()
+				expect(bouton.position.y).to.equal(h)
+			end
+			local gauche, droite = plan.boutons.mur_gauche_etage_1, plan.boutons.mur_droit_etage_1
+			expect(gauche.position.x < plan.tapis.points[1].x and droite.position.x > plan.tapis.points[4].x).to.equal(
+				true
+			)
+			expect(plan.boutons.mur_fond_etage_1.position.z > plan.vente.position.z).to.equal(true)
+			expect(plan.boutons.mur_avant_etage_1.position.z < plan.tapis.points[2].z).to.equal(true)
+		end)
+
 		it(
 			"a un tapis comme celui du bas : générateurs en face, portes dessus, toute pièce avant toute porte",
 			function()
@@ -366,6 +587,10 @@ return function()
 				expect(plan.tapis.dessus).to.equal(h + Disposition.TAPIS.dessus)
 				for _, achat in Reglages.ETAGES[1].achats do
 					local batiment = plan.batiments[achat.id]
+					if achat.effet.genre == "decor" then
+						expect(batiment.distanceTapis).never.to.be.ok() -- un mur n'est pas sur le tapis
+						continue
+					end
 					local point = Disposition.pointTapis(batiment.distanceTapis, 1)
 					if achat.effet.genre == "generateur" then
 						expect(presque(point.z, batiment.position.z)).to.equal(true)

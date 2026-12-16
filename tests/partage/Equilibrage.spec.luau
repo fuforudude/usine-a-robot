@@ -170,6 +170,11 @@ return function()
 					print(string.format("[Équilibrage] étage %d acheté à %.1f min", numero, instant / 60))
 				end
 				print(string.format("[Équilibrage] revenu final %.0f /s", Regles.revenuParSeconde(achats)))
+				local pire = attentes[1]
+				for _, a in attentes do
+					pire = if a.attente > pire.attente then a else pire
+				end
+				print(string.format("[Équilibrage] attente la plus longue : %s, %.1f s", pire.id, pire.attente))
 				for _, a in attentes do
 					if a.attente > ATTENTE_MAX then
 						error(`{a.id} : {a.attente} s d'attente`)
@@ -206,6 +211,34 @@ return function()
 					)
 				)
 				expect(pireBas > 0 and pireHaut > pireBas).to.equal(true)
+			end
+		)
+
+		it(
+			"les murs ajoutés (mur avant, et les quatre murs de l'étage 1) sont achetés en moins de 30 s, trajets compris",
+			function()
+				local _, _, _, _, attentes = simuler(ordrePrevu, #Reglages.ETAGES)
+				local MURS =
+					{ "mur_avant", "mur_gauche_etage_1", "mur_droit_etage_1", "mur_fond_etage_1", "mur_avant_etage_1" }
+				for _, id in MURS do
+					local attente
+					for _, a in attentes do
+						if a.id == id then
+							attente = a.attente
+						end
+					end
+					local bouton = pointBouton(id)
+					print(
+						string.format(
+							"[Équilibrage] %s : %.0f studs depuis la plaque (%.1f s à pied), attente %.1f s",
+							id,
+							distance(PLAQUE, bouton),
+							trajet(PLAQUE, bouton),
+							attente
+						)
+					)
+					expect(attente ~= nil and attente <= ATTENTE_MAX).to.equal(true)
+				end
 			end
 		)
 

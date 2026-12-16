@@ -62,3 +62,11 @@ Conséquence assumée : le collecteur étant sans limite, un joueur qui reste co
 - **Murs de l'étage 1** : gauche, droite, fond et avant, achetables comme en bas, le mur avant de l'étage sans gêner l'arrivée de l'escalier.
 - Les nouveaux achats suivent la règle des 30 s (simulation d'équilibrage).
 - Tâches : **Gameplay** d'abord (identifiants, prix, emplacements des boutons et des murs dans `Disposition`, simulation), puis **World** (murs, porte, décors refaits, contrôles de hauteur dans `controler.luau`).
+
+### Murs : contrats posés par Gameplay (2026-12-16)
+- **Achats** : `mur_avant` (rez-de-chaussée, après `mur_fond`, 42 000) ; étage 1 : `mur_gauche_etage_1` (2 500 000, après l'atelier d'androïdes), `mur_droit_etage_1` (6 500 000, après le turbo), `mur_fond_etage_1` (13 500 000, après l'hologramme), `mur_avant_etage_1` (35 000 000, dernier achat de l'étage). L'étage 1 s'ouvre quand tout le rez-de-chaussée est acheté, `mur_avant` compris.
+- **Emprises** (`Disposition.BATIMENTS` / `Disposition.ETAGES[1].batiments`) : `mur_avant` (0, -51), 84 x 12 x 2, deux pans de part et d'autre de `ouverture` (x = -10 à 10 : le portail). Étage 1, 12 de haut, 1 d'épaisseur, posés sur le plancher : gauche x = -42 à -41, z = -48 à 45 ; droit x = 30 à 31, z = -48 à 50 ; fond z = 49 à 50, x = -42 à 30 ; avant z = -48 à -47, x = -41 à 30. Aucun ne touche la trémie, l'escalier ni le palier.
+- **Porte** (`Disposition.PORTE`) : passage libre x = -6 à 6, y = 0 à 9, dans l'axe de la place et de l'apparition ; le chemin apparition -> plaque (5,2 s à pied) coupe le mur à x = -1,2.
+- **Enseigne** : montée sur le mur avant (y = 12, z = -51), sinon le mur la cache depuis la place. Poteaux du cadre à refaire par World.
+- **Hauteur utile** (`Disposition.hauteurUtile(étage)`) : 19 studs au rez-de-chaussée (sous le plancher de l'étage 1) ; l'étage 1, dernier, reprend 19.
+
