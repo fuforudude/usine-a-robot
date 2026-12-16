@@ -790,7 +790,7 @@ return function(R, Disposition, Reglages)
 		-- sol à son dessus, et son dessus est à PAS au moins de celui de la couche d'en dessous : pas de dessus coplanaires
 		-- (controler.luau : couchesDistinctes). Au-dessus de COUCHES.centre (0,3), plus rien de plat : les bâtiments.
 		local PAS = 0.06
-		local COUCHES = { joint = 1, carrelage = 2, marquage = 3, travail = 4, arrivee = 5, centre = 6 }
+		local COUCHES = { carrelage = 2, marquage = 3, travail = 4, arrivee = 5, centre = 6 }
 		local function couche(nom, rang, taille, centre, couleur, options)
 			local haut = COUCHES[rang] * PAS
 			local o = table.clone(options or PEINTURE)
@@ -798,15 +798,6 @@ return function(R, Disposition, Reglages)
 			return poser(nom, { taille[1], haut, taille[2] }, { centre[1], haut / 2, centre[2] }, couleur, o)
 		end
 
-		-- Joints de la dalle tous les 8 studs (le béton se lit en panneaux), sous le carrelage.
-		local t = Disposition.TAILLE_PARCELLE
-		local joint = rgb(150, 156, 166)
-		for x = -t.x / 2 + 8, t.x / 2 - 8, 8 do
-			couche("Joint", "joint", { 0.15, t.z }, { x, 0 }, joint)
-		end
-		for z = -t.z / 2 + 8, t.z / 2 - 8, 8 do
-			couche("Joint", "joint", { t.x, 0.15 }, { 0, z }, joint)
-		end
 		-- Carrelage pastel dans le U du tapis, allée jaune du portail jusqu'à l'usine, bande de zone de travail.
 		local pastel = R.Color3.new(
 			accent.R + (1 - accent.R) * 0.65,
@@ -998,7 +989,7 @@ return function(R, Disposition, Reglages)
 	-- d'écart au moins d'une couche à l'autre (controler.luau : couchesDistinctes).
 	local function solEtage(poser, plan, accent)
 		local h, PAS = plan.hauteur, 0.06
-		local COUCHES = { joint = 1, carrelage = 2, marquage = 3, travail = 4 }
+		local COUCHES = { carrelage = 2, marquage = 3, travail = 4 }
 		local function couche(nom, rang, x1, x2, z1, z2, couleur, materiau)
 			local haut = COUCHES[rang] * PAS
 			poser(nom, { x2 - x1, haut, z2 - z1 }, { (x1 + x2) / 2, h + haut / 2, (z1 + z2) / 2 }, couleur, {
@@ -1010,16 +1001,6 @@ return function(R, Disposition, Reglages)
 		local fx1, fx2, fz1, fz2 = p.x - t.x / 2, p.x + t.x / 2, p.z - t.z / 2, p.z + t.z / 2
 		local q, u = plan.tremie.position, plan.tremie.taille
 		local tx1, tx2, tz1, tz2 = q.x - u.x / 2, q.x + u.x / 2, q.z - u.z / 2, q.z + u.z / 2
-		-- Joints tous les 8 studs, arrêtés au bord de la trémie (aucune plaque au-dessus du vide).
-		local joint, e = rgb(150, 156, 166), 0.075
-		for x = fx1 + 8, fx2 - 1, 8 do
-			local z2 = if x + e > tx1 and x - e < tx2 then tz1 else fz2
-			couche("Joint", "joint", x - e, x + e, fz1, z2, joint)
-		end
-		for z = fz1 + 8, fz2 - 1, 8 do
-			local x1 = if z + e > tz1 and z - e < tz2 then tx2 else fx1
-			couche("Joint", "joint", x1, fx2, z - e, z + e, joint)
-		end
 		-- Carrelage pastel dans le U du tapis, plaque de tôle sous chaque machine, bande de travail devant les portes de la
 		-- base, palier jaune en haut de l'escalier.
 		local pastel = R.Color3.new(

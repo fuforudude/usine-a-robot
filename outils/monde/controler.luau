@@ -16,8 +16,8 @@ local TOLERANCE = 0.01
 -- combats (2026-12-15) : 6 796 comptées (+2 274 pour les six étages, +456 pour les six arènes, +39 pour le bâtiment de
 -- l'arène), non mesurées en jeu ; un étage n'est montré qu'une fois acheté (Gameplay le masque sinon).
 -- Collecteur (2026-12-16) : 6 898 comptées (+102, 17 par parcelle).
--- Murs (2026-12-16) : 7 204 comptées (+306, 51 par parcelle : 5 murs, cage d'escalier), au-delà du budget : décision de
--- l'utilisateur en attente (relever le budget ou simplifier des décors).
+-- Murs (2026-12-16) : 6 946 comptées (+306 pour les 5 murs et la cage d'escalier ; -258 : joints peints du sol retirés,
+-- choix de l'utilisateur pour tenir le budget).
 local BUDGET = 7000
 -- Peinture au sol : plaques plates dont le dessus est à y <= 0,4 (couches du sol de Parcelles.luau, jusqu'à 0,36).
 local SOL_PEINT = 0.4
