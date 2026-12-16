@@ -9,7 +9,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CollecteurAffichage = require(ReplicatedStorage.Partage.CollecteurAffichage)
 local Disposition = require(ReplicatedStorage.Partage.Disposition)
-local Nombres = require(ReplicatedStorage.Partage.Nombres)
 local Etat = require(script.Parent.Etat)
 local Style = require(script.Parent.Style)
 local Textes = require(script.Parent.Textes)
@@ -32,7 +31,7 @@ local desabonner: (() -> ())? = nil
 
 local function rafraichir()
 	if valeur and astuce then
-		valeur.Text = Nombres.abreger(montant)
+		valeur.Text = CollecteurAffichage.texteMontant(montant)
 		astuce.Visible = montant >= 1
 	end
 end

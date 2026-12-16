@@ -33,6 +33,8 @@ local function dossier(chemin: string)
 	})
 end
 local partage, serveur = dossier("src/partage/"), dossier("src/serveur/")
+-- Textes de l'interface (module pur) : les specs lisent les vrais libellés au lieu de les recopier.
+local starterPlayer = { StarterPlayerScripts = { Client = { Interface = dossier("src/client/Interface/") } } }
 local faux = {
 	GetService = function(_, nom)
 		if nom == "RunService" then
@@ -46,6 +48,9 @@ local faux = {
 					return false
 				end,
 			}
+		end
+		if nom == "StarterPlayer" then
+			return starterPlayer
 		end
 		if nom == "ServerScriptService" then
 			return { Serveur = serveur }
