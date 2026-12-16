@@ -1,0 +1,31 @@
+-- Collecteur côté affichage : lecture tolérante du montant, format du montant.
+return function()
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local CollecteurAffichage = require(ReplicatedStorage.Partage.CollecteurAffichage)
+	local Nombres = require(ReplicatedStorage.Partage.Nombres)
+
+	describe("lire", function()
+		it("rend le montant du collecteur, arrondi vers le bas", function()
+			expect(CollecteurAffichage.lire({ collecteur = 1250 })).to.equal(1250)
+			expect(CollecteurAffichage.lire({ collecteur = 12.9 })).to.equal(12)
+		end)
+
+		it("donne 0 quand le champ est absent (serveur plus ancien) ou inutilisable", function()
+			expect(CollecteurAffichage.lire({})).to.equal(0)
+			expect(CollecteurAffichage.lire({ collecteur = "12" })).to.equal(0)
+			expect(CollecteurAffichage.lire({ collecteur = 0 / 0 })).to.equal(0)
+			expect(CollecteurAffichage.lire({ collecteur = math.huge })).to.equal(0)
+			expect(CollecteurAffichage.lire({ collecteur = -5 })).to.equal(0)
+			expect(CollecteurAffichage.lire(nil)).to.equal(0)
+			expect(CollecteurAffichage.lire(42)).to.equal(0)
+		end)
+	end)
+
+	describe("formats", function()
+		it("le montant de l'écran du collecteur a le format de l'argent, avec une espace avant le suffixe", function()
+			expect(CollecteurAffichage.texteMontant(12345)).to.equal(Nombres.abreger(12345))
+			expect(CollecteurAffichage.texteMontant(1500000)).to.equal("1,5 M")
+			expect(CollecteurAffichage.texteMontant(0)).to.equal("0")
+		end)
+	end)
+end

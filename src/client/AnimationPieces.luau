@@ -1,18 +1,17 @@
 --!strict
--- Animation des robots sur les tapis du rez-de-chaussée et de chaque étage (une piste, des portes et des lots par étage :
+-- Animation des robots sur les tapis du rez-de-chaussée et de chaque étage (une piste et des portes par étage :
 -- Disposition.chaine). Le serveur ne crée aucun robot : il annonce NaissancePiece(parcelle, trajet, départ)
 -- et calcule seul la vente. Ici, chaque client fait voyager un robot purement visuel, clone du modèle du générateur
 -- (ReplicatedStorage.Robots.<trajet>), debout sur le tapis et tourné dans le sens de la marche :
 --   distance = départ du générateur (Disposition.departTapis) + vitesse x (GetServerTimeNow - départ), puis la place du tapis.
--- Le robot disparaît à la bouche jaune de la vente de son étage (Disposition.distanceVente(étage)), à la date exacte où le serveur crédite
--- (départ + Regles.dureeTrajet) : jamais plus tard que l'argent.
+-- À sa naissance, il paraît à la sortie de sa machine un peu au-dessus du tapis, tombe et rebondit (PlacementRobots.position :
+-- un écart en hauteur seulement, le tapis l'emporte déjà). Il disparaît à la bouche jaune de la vente de son étage
+-- (Disposition.distanceVente(étage)), à la date exacte où le serveur crédite (départ + Regles.dureeTrajet).
 -- Quand le robot franchit la porte d'un améliorateur dont le bâtiment est visible dans sa parcelle, la marque de cet
 -- améliorateur apparaît (pièces et couleurs : voir MarquesRobots pour les règles pures). Purement visuel : on se fie aux
 -- bâtiments visibles, pas à la valeur calculée par le serveur.
--- Un robot qui naîtrait trop près d'un robot de sa parcelle ET de son étage se glisse derrière (ou devant) à un écart (3,4 studs) au plus
--- de son point de naissance, à distance réelle d'au moins un robot, angles compris (PlacementRobots.accueillir). Seulement
--- si le tapis est plein, il n'est pas affiché : il entre dans le lot d'un robot, qui porte un badge « ×N ». Chaque robot du
--- lot est quand même vendu à sa date exacte ; le robot affiché disparaît à la sienne.
+-- Un robot fabriqué = un robot affiché, à sa place de naissance, même s'il en chevauche un autre (décision de jeu) ; seul
+-- le plafond de pièces ci-dessous limite l'affichage.
 -- Les robots sont recyclés (réserve par type), déplacés tous ensemble par UNE boucle (BulkMoveTo) qui ne tourne que s'il y
 -- en a. Les pièces des marques cachées n'existent pas dans le Workspace : seules les pièces visibles sont déplacées, et
 -- leur nombre par image est plafonné (le serveur crédite quand même ce qui n'est pas animé).
@@ -28,8 +27,6 @@ local PlacementRobots = require(ReplicatedStorage.Partage.PlacementRobots)
 local Regles = require(ReplicatedStorage.Partage.Regles)
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
 local Remotes = require(ReplicatedStorage.Partage.Remotes)
-local Style = require(script.Parent.Interface.Style)
-local Textes = require(script.Parent.Interface.Textes)
 
 -- Plafond de PIÈCES déplacées par image (et non de robots : un robot en compte de 4 à 8 neuf, jusqu'à 22 après toutes les
 -- portes). Avant : 500 pièces, soit environ un robot par pièce à six usines complètes (448). 2500 : la parcelle du joueur
@@ -56,8 +53,6 @@ type Robot = {
 	originaux: { [Part]: { couleur: Color3, matiere: Enum.Material } },
 	marques: { [string]: MarqueRobot }, -- hors du modèle tant que la marque est cachée
 	dossierMarques: Instance?,
-	badge: BillboardGui?, -- « ×N » au-dessus du Corps, créé au premier lot
-	texteBadge: TextLabel?,
 	revelees: { string },
 	effets: { [string]: MarquesRobots.Effet },
 	modifiees: { [Part]: boolean },
@@ -69,11 +64,10 @@ type Piece = {
 	etage: number, -- 0 : rez-de-chaussée
 	trajet: string,
 	depart: number, -- GetServerTimeNow() de la naissance annoncée par le serveur
-	distance: number, -- distance du tapis où le robot paraît (départ du générateur, décalée d'un écart au plus si la place est prise)
-	arrivee: number, -- GetServerTimeNow() où le robot disparaît : le crédit du serveur, ou la bouche si elle vient avant
-	arrivees: { number }, -- dates de vente de tout le lot (ce robot compris, en premier)
-	nombre: number, -- robots du lot pas encore vendus (affiché dans le badge si au moins 2)
+	distance: number, -- distance du tapis où le robot paraît : le départ de son générateur
+	arrivee: number, -- GetServerTimeNow() où le robot disparaît : l'instant du crédit du serveur
 	courant: number, -- distance atteinte à cette image
+	chute: number, -- hauteur au-dessus du tapis à cette image (chute à la naissance, puis 0)
 	suivante: number, -- première porte pas encore dépassée
 	cout: number, -- pièces déplacées à chaque image
 	retire: boolean, -- à libérer à la prochaine image
@@ -88,12 +82,9 @@ local gabarits: { [string]: Gabarit? } = {}
 local presents: { [number]: { [string]: boolean } } = {} -- bâtiments visibles : parcelle -> identifiant -> vrai
 local total = 0 -- pièces déplacées par image, retirés exclus
 local couts: { [number]: number } = {} -- les mêmes, par parcelle (partage du plafond)
-local espaces: { [number]: number } = {} -- par étage : écart minimal entre deux robots (PlacementRobots.espace)
 local portes: { [number]: { MarquesRobots.Porte } } = {} -- par étage
 local liste: { BasePart } = {} -- réutilisées à chaque image pour BulkMoveTo
 local positions: { CFrame } = {}
-local voisins: { PlacementRobots.Affiche } = {} -- robots affichés de la parcelle, réutilisée à chaque naissance
-local hotes: { Piece } = {} -- les mêmes, dans le même ordre
 local pistes: { [number]: PlacementRobots.Piste } = {} -- par étage
 local reperes: { PlacementRobots.Repere } = {} -- par parcelle
 local boucle: RBXScriptConnection? = nil
@@ -197,8 +188,6 @@ local function creerRobot(modele: Gabarit): Robot
 		originaux = originaux,
 		marques = marques,
 		dossierMarques = dossierMarques,
-		badge = nil,
-		texteBadge = nil,
 		revelees = {},
 		effets = {},
 		modifiees = {},
@@ -214,9 +203,6 @@ local function remettre(robot: Robot)
 	end
 	table.clear(robot.modifiees)
 	table.clear(robot.effets)
-	if robot.badge then
-		robot.badge.Enabled = false
-	end
 	for _, id in robot.revelees do
 		local marque = robot.marques[id]
 		for _, part in marque.pieces do
@@ -225,45 +211,6 @@ local function remettre(robot: Robot)
 		marque.dossier.Parent = nil
 	end
 	table.clear(robot.revelees)
-end
-
---- Badge « ×N » d'un lot, créé au premier besoin et gardé avec le robot (recyclé avec lui) ; caché sous 2 robots.
-local function afficherLot(robot: Robot, nombre: number)
-	if nombre < 2 then
-		if robot.badge then
-			robot.badge.Enabled = false
-		end
-		return
-	end
-	if not robot.badge then
-		local gui = Instance.new("BillboardGui")
-		gui.Name = "Lot"
-		gui.Size = UDim2.fromOffset(46, 24)
-		gui.StudsOffset = Vector3.new(0, 2.6, 0)
-		gui.LightInfluence = 0
-		gui.MaxDistance = 150
-		local fond = Instance.new("Frame")
-		fond.Size = UDim2.fromScale(1, 1)
-		fond.BackgroundColor3 = Style.COULEURS.fondSombre
-		fond.BackgroundTransparency = 0.15
-		fond.BorderSizePixel = 0
-		local coins = Instance.new("UICorner")
-		coins.CornerRadius = UDim.new(0, 8)
-		coins.Parent = fond
-		Style.contour(fond, 2, Style.COULEURS.argent)
-		robot.texteBadge = Style.texte(
-			fond,
-			"Nombre",
-			"",
-			{ titre = true, couleur = Style.COULEURS.argent, tailleMin = 10, tailleMax = 18 }
-		)
-		fond.Parent = gui
-		gui.Parent = robot.modele.PrimaryPart
-		robot.badge = gui
-	end
-	local badge, texte = robot.badge :: BillboardGui, robot.texteBadge :: TextLabel
-	texte.Text = string.format(Textes.lot, nombre)
-	badge.Enabled = true
 end
 
 local function arreterBoucle()
@@ -410,16 +357,10 @@ local function avancer()
 	local maintenant = Workspace:GetServerTimeNow()
 	for _, piece in actives do
 		if not piece.retire then
-			-- Une horloge en avance sur la naissance donnerait un temps négatif : le robot attend au début du tapis.
-			local distance = piece.distance + Reglages.TAPIS.vitesse * math.max(0, maintenant - piece.depart)
-			piece.courant = distance
-			if piece.nombre > 1 or #piece.arrivees > 1 then
-				local restants = PlacementRobots.restants(piece.arrivees, maintenant)
-				if restants ~= piece.nombre then
-					piece.nombre = restants
-					afficherLot(piece.robot, restants)
-				end
-			end
+			-- Une horloge en avance sur la naissance donnerait un temps négatif : le robot attend à sa naissance.
+			local distance, chute =
+				PlacementRobots.position(piece.distance, maintenant - piece.depart, Reglages.TAPIS.vitesse)
+			piece.courant, piece.chute = distance, chute
 			local suite = portes[piece.etage]
 			local porte = suite[piece.suivante]
 			if porte and porte.distance <= distance then
@@ -443,7 +384,7 @@ local function avancer()
 	table.clear(positions)
 	local n = 0
 	for _, piece in actives do
-		n = remplir(piece, cadreCorps(piece.parcelle, piece.etage, piece.courant, piece.robot.hauteur), n)
+		n = remplir(piece, cadreCorps(piece.parcelle, piece.etage, piece.courant, piece.robot.hauteur + piece.chute), n)
 	end
 	if n > 0 then
 		Workspace:BulkMoveTo(liste, positions, Enum.BulkMoveMode.FireCFrameChanged)
@@ -476,42 +417,6 @@ local function naissance(parcelle: unknown, trajet: unknown, depart: unknown)
 	if maintenant >= arrivee then
 		return -- déjà vendu (message arrivé en retard)
 	end
-	-- Le robot paraît sur sa place de naissance, ou à un écart (3,4 studs) au plus s'il y a un robot d'amont : seul un tapis plein le met
-	-- dans le lot d'un robot affiché. Rien ne change au serveur : le crédit garde l'heure du passage à la bouche.
-	table.clear(voisins)
-	table.clear(hotes)
-	for _, autre in actives do
-		if autre.parcelle == numero and autre.etage == etage and not autre.retire then
-			table.insert(voisins, autre)
-			table.insert(hotes, autre)
-		end
-	end
-	local distance, rang = PlacementRobots.accueillir(
-		Disposition.departTapis(id),
-		depart :: number,
-		voisins,
-		Reglages.TAPIS.vitesse,
-		espaces[etage]
-	)
-	local hote = if rang then hotes[rang] else nil
-	table.clear(voisins)
-	table.clear(hotes)
-	if not distance then
-		if not hote then
-			return
-		end
-		table.insert(hote.arrivees, arrivee)
-		hote.nombre = PlacementRobots.restants(hote.arrivees, maintenant)
-		afficherLot(hote.robot, hote.nombre)
-		return
-	end
-	-- Décalé vers l'amont, il n'atteint pas tout à fait la bouche à l'heure du crédit (un écart, 0,34 s au plus) : il disparaît
-	-- à cette heure ; décalé vers l'aval, il atteint la bouche avant et disparaît là.
-	local vue =
-		math.min(arrivee, (depart :: number) + (Disposition.distanceVente(etage) - distance) / Reglages.TAPIS.vitesse)
-	if maintenant >= vue then
-		return
-	end
 	local modele = gabarit(id)
 	if not (modele and obtenirPlace(numero, modele.cout)) then
 		return
@@ -519,6 +424,8 @@ local function naissance(parcelle: unknown, trajet: unknown, depart: unknown)
 	local pile = reserve[id]
 	local robot = if pile and #pile > 0 then table.remove(pile) :: Robot else creerRobot(modele)
 	remettre(robot) -- à chaque réutilisation : couleurs d'origine, marques cachées
+	local distance = Disposition.departTapis(id)
+	local courant, chute = PlacementRobots.position(distance, maintenant - (depart :: number), Reglages.TAPIS.vitesse)
 	local piece: Piece = {
 		robot = robot,
 		parcelle = numero,
@@ -526,10 +433,9 @@ local function naissance(parcelle: unknown, trajet: unknown, depart: unknown)
 		trajet = id,
 		depart = depart :: number,
 		distance = distance,
-		arrivee = vue,
-		arrivees = { arrivee },
-		nombre = 1,
-		courant = distance + Reglages.TAPIS.vitesse * math.max(0, maintenant - (depart :: number)),
+		arrivee = arrivee,
+		courant = courant,
+		chute = chute,
 		suivante = 1,
 		cout = modele.cout,
 		retire = false,
@@ -540,7 +446,7 @@ local function naissance(parcelle: unknown, trajet: unknown, depart: unknown)
 	-- Placé tout de suite : sans cela le robot resterait à l'origine jusqu'à la prochaine image.
 	table.clear(liste)
 	table.clear(positions)
-	remplir(piece, cadreCorps(numero, etage, piece.courant, robot.hauteur), 0)
+	remplir(piece, cadreCorps(numero, etage, piece.courant, robot.hauteur + piece.chute), 0)
 	Workspace:BulkMoveTo(liste, positions, Enum.BulkMoveMode.FireCFrameChanged)
 	table.clear(liste)
 	table.clear(positions)
@@ -630,7 +536,6 @@ function AnimationPieces.demarrer()
 		pistes[etage] = PlacementRobots.tracer(chaine.tapis.points, function(distance: number)
 			return Disposition.pointTapis(distance, etage)
 		end)
-		espaces[etage] = PlacementRobots.espace(pistes[etage])
 	end
 	preparerEtage(0)
 	for etage in Disposition.ETAGES do
@@ -681,14 +586,11 @@ function AnimationPieces.arreter()
 	table.clear(presents)
 	table.clear(liste)
 	table.clear(positions)
-	table.clear(voisins)
-	table.clear(hotes)
 	table.clear(reperes)
 	table.clear(pistes)
 	table.clear(portes)
 	total = 0
 	table.clear(couts)
-	table.clear(espaces)
 	if dossier then
 		dossier:Destroy()
 		dossier = nil

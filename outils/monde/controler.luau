@@ -15,6 +15,11 @@ local TOLERANCE = 0.01
 -- 3 450 mesurées (dont ~230 MeshPart), 41 000 à 90 000 triangles et 56 à 82 appels de dessin selon la vue. Étage 1 et
 -- combats (2026-12-15) : 6 796 comptées (+2 274 pour les six étages, +456 pour les six arènes, +39 pour le bâtiment de
 -- l'arène), non mesurées en jeu ; un étage n'est montré qu'une fois acheté (Gameplay le masque sinon).
+-- Collecteur (2026-12-16) : 6 898 comptées (+102, 17 par parcelle).
+-- Murs (2026-12-16) : 6 946 comptées (+306 pour les 5 murs et la cage d'escalier ; -258 : joints peints du sol retirés,
+-- choix de l'utilisateur pour tenir le budget).
+-- Retouches des murs (2026-12-16) : 6 982 comptées (+36 : garde-corps prolongé derrière le palier et l'escalier, parabole
+-- de l'antenne en cône évasé).
 local BUDGET = 7000
 -- Peinture au sol : plaques plates dont le dessus est à y <= 0,4 (couches du sol de Parcelles.luau, jusqu'à 0,36).
 local SOL_PEINT = 0.4
@@ -243,6 +248,7 @@ local function zonesReservees()
 		end
 	end
 	ajouter(boiteDe(Disposition.ENSEIGNE), "enseigne")
+	ajouter(boiteDe(Disposition.COLLECTEUR), "collecteur")
 	local a = Disposition.APPARITION
 	ajouter({
 		x1 = a.position.x - a.taille.x / 2,
@@ -272,7 +278,11 @@ local function decorLibre(racine, repere, ou, exclues)
 	end
 end
 
--- Règles communes : ni script ni texte, tout ancré, rien ne reçoit Touched hors boutons. Rend le nombre de pièces.
+-- Plaque du collecteur (spec 2026-12-16-collecteur-rythme) : seule pièce touchable avec les boutons.
+local TAG_PLAQUE = TAGS.plaqueCollecteur
+
+-- Règles communes : ni script ni texte, tout ancré, rien ne reçoit Touched hors boutons et plaque. Rend le nombre de
+-- pièces.
 local function communs(racine)
 	local pieces = 0
 	for _, instance in racine:GetDescendants() do
@@ -288,7 +298,7 @@ local function communs(racine)
 		end
 		if estPiece(instance) then
 			pieces += 1
-			local bouton = instance:HasTag(TAGS.bouton)
+			local bouton = instance:HasTag(TAGS.bouton) or instance:HasTag(TAG_PLAQUE)
 			verifier(instance.Anchored, `{ou} : non ancré`)
 			verifier(instance.CanTouch == bouton, `{ou} : CanTouch = {instance.CanTouch}`)
 			verifier(instance.Transparency < 1, `{ou} : invisible`)
@@ -544,9 +554,11 @@ local function controlerEtage(etages, n, numero, repere, nom)
 			- (tremie.x2 - tremie.x1) * (tremie.z2 - tremie.z1)
 		verifier(presque(aire, attendue), `{ou}.Plancher : trou ou recouvrement ({aire} au lieu de {attendue})`)
 	end
-	-- Rien de posé dans la trémie, sauf l'escalier et sa main courante qui la traversent.
+	-- Rien de posé dans la trémie, sauf l'escalier et sa main courante qui la traversent, et la cage d'escalier qui la
+	-- borde au bout (sous le plancher, au-dessus du vide ; l'escalier reste libre : voir escalierLibre).
+	local BORDS = { Escalier = true, GardeCorps = true, CageEscalier = true }
 	for _, dossier in etage:GetChildren() do
-		if dossier.Name ~= "Escalier" and dossier.Name ~= "GardeCorps" then
+		if not BORDS[dossier.Name] then
 			zoneLibre(dossier, repere, tremie, `{ou}.{dossier.Name} (trémie)`)
 		end
 	end
@@ -582,10 +594,20 @@ local function controlerEtage(etages, n, numero, repere, nom)
 	end
 
 	-- Le reste de l'étage (plancher, structure, éclairage, garde-corps, sol, accessoires) n'empiète sur rien, au bas comme
-	-- à l'étage ; la main courante de l'escalier y a sa place.
+	-- à l'étage ; la main courante de l'escalier y a sa place, et le garde-corps dans les murs de l'étage, qui le doublent
+	-- une fois achetés (derrière le palier, il n'a pas d'autre place).
+	local dansLesMurs = { [`escalier (étage {n})`] = true }
+	for id in plan.batiments do
+		if string.match(id, "^mur_") then
+			dansLesMurs[`bâtiment {id}`] = true
+		end
+	end
 	for _, dossier in etage:GetChildren() do
 		if dossier.Name ~= NOMS.tapis and dossier.Name ~= NOMS.vente and dossier.Name ~= "Escalier" then
-			local exclues = if dossier.Name == "GardeCorps" then { [`escalier (étage {n})`] = true } else nil
+			local exclues = if dossier.Name == "GardeCorps"
+				then dansLesMurs
+				elseif dossier.Name == "CageEscalier" then { [`escalier (étage {n})`] = true }
+				else nil
 			decorLibre(dossier, repere, `{ou}.{dossier.Name}`, exclues)
 		end
 	end
@@ -627,7 +649,7 @@ for numero, plan in Disposition.PARCELLES do
 		[ATTRIBUTS.proprietaireId] = 0,
 		[ATTRIBUTS.proprietaireNom] = "",
 	}, TAGS.parcelle)
-	verifier(#parcelle:GetChildren() == 8, `{nom} : {#parcelle:GetChildren()} enfants au lieu de 8`)
+	verifier(#parcelle:GetChildren() == 9, `{nom} : {#parcelle:GetChildren()} enfants au lieu de 9`)
 
 	local dalle = enfant(parcelle, NOMS.dalle, "Part", nom)
 	if dalle then
@@ -647,6 +669,30 @@ for numero, plan in Disposition.PARCELLES do
 		encombrement(vente, repere, Disposition.VENTE, `{nom}.Vente`)
 	end
 
+	-- Collecteur : dans son encombrement, hors de tout ce que le plan réserve (vente, tapis, boutons, bâtiments, étages) ;
+	-- une Plaque au sol qu'on foule (taguée, touchable, porteuse, marche basse, assez grande) et un Ecran tourné vers -Z.
+	local collecteur = enfant(parcelle, NOMS.collecteur, "Model", nom)
+	if collecteur then
+		local ou = `{nom}.{NOMS.collecteur}`
+		encombrement(collecteur, repere, Disposition.COLLECTEUR, ou)
+		decorLibre(collecteur, repere, ou, { collecteur = true })
+		for _, d in collecteur:GetDescendants() do
+			verifier(#d:GetTags() == 0 or d.Name == NOMS.plaque, `{ou}.{d.Name} : tag`)
+		end
+		local plaque = enfant(collecteur, NOMS.plaque, "Part", ou)
+		if plaque then
+			local b = boitePiece(plaque, repere)
+			verifier(plaque:HasTag(TAG_PLAQUE) and #plaque:GetTags() == 1, `{ou}.Plaque : tag {TAG_PLAQUE}`)
+			verifier(plaque.CanTouch and plaque.CanCollide, `{ou}.Plaque : CanTouch ou CanCollide`)
+			verifier(presque(b.y1, 0) and b.y2 <= 1, `{ou}.Plaque : pas au sol ou marche trop haute`)
+			verifier(b.x2 - b.x1 >= 4 and b.z2 - b.z1 >= 4, `{ou}.Plaque : moins de 4 x 4 studs`)
+		end
+		local ecran = enfant(collecteur, NOMS.ecran, "Part", ou)
+		if ecran then
+			verifier(ecran.CFrame.LookVector:Dot(repere.LookVector) > 0.999, `{ou}.Ecran : face avant pas vers -Z`)
+		end
+	end
+
 	local tapis = enfant(parcelle, NOMS.tapis, "Model", nom)
 	if tapis then
 		controlerTapis(tapis, Disposition.TAPIS, repere, `{nom}.Tapis`, 0)
@@ -663,6 +709,9 @@ for numero, plan in Disposition.PARCELLES do
 		end
 	end
 	SOUS_ETAGES[numero] = sous
+	if collecteur then
+		horsEtages(collecteur, repere, sous, `{nom}.{NOMS.collecteur}`)
+	end
 
 	local decor = enfant(parcelle, "Decor", "Folder", nom)
 	if decor then
@@ -739,6 +788,160 @@ for numero, plan in Disposition.PARCELLES do
 				end
 			end
 		end
+	end
+end
+
+-- Murs et hauteur d'étage (spec 2026-12-16-collecteur-rythme, « Décors et murs ») ---------------------------------------
+
+-- Pièces d'un dossier (ou la pièce elle-même), avec leur boîte dans le repère de la parcelle, hors peinture au sol (dessus
+-- à SOL_PEINT au plus au-dessus de `sol`).
+local function relief(racine, repere, sol)
+	local liste, pieces = {}, racine:GetDescendants()
+	table.insert(pieces, racine)
+	for _, piece in pieces do
+		if estPiece(piece) then
+			local b = boitePiece(piece, repere)
+			if b.y2 > sol + SOL_PEINT + TOLERANCE then
+				table.insert(liste, { piece = piece, boite = b })
+			end
+		end
+	end
+	return liste
+end
+
+-- L'intérieur des murs d'une chaîne : entre les faces intérieures de ses bâtiments « mur_… » (gauche, droite, avant,
+-- fond selon leur position), sur toute la hauteur.
+local function interieur(chaine)
+	local i = { x1 = -math.huge, x2 = math.huge, y1 = -math.huge, y2 = math.huge, z1 = -math.huge, z2 = math.huge }
+	for id, mur in chaine.batiments do
+		if string.match(id, "^mur_") then
+			local b = boiteDe(mur)
+			if mur.taille.x < mur.taille.z then
+				if mur.position.x < 0 then
+					i.x1 = math.max(i.x1, b.x2)
+				else
+					i.x2 = math.min(i.x2, b.x1)
+				end
+			elseif mur.position.z < 0 then
+				i.z1 = math.max(i.z1, b.z2)
+			else
+				i.z2 = math.min(i.z2, b.z1)
+			end
+		end
+	end
+	return i
+end
+
+-- Un bâtiment du mur : un mur, ou ce qui comble l'ouverture d'un mur (le portail).
+local function dansLeMur(chaine, id)
+	if string.match(id, "^mur_") then
+		return true
+	end
+	local b = boiteDe(chaine.batiments[id])
+	for _, mur in chaine.batiments do
+		if mur.ouverture and contient(boiteDe(mur.ouverture), b) then
+			return true
+		end
+	end
+	return false
+end
+
+-- Une parcelle : chaque bâtiment et le décor tiennent dans la hauteur utile de leur étage et entre ses murs (le
+-- garde-corps d'un étage, que les murs doublent une fois achetés, sur le plancher) ; toute pièce posée directement sous
+-- la parcelle (l'enseigne, une Part hors des dossiers) tient dans la hauteur utile du bas ; la porte d'entrée, l'escalier
+-- (marches et 6 studs au-dessus de chacune, jusqu'à la sortie de la trémie) et son palier d'arrivée restent libres de
+-- toute pièce de la parcelle.
+local DEGAGEMENT = 6 -- studs au-dessus d'une marche : un personnage y passe la tête
+local function controlerMursEtHauteur(parcelle, repere, nom)
+	local batiments = parcelle:FindFirstChild(NOMS.batiments)
+	local etages = parcelle:FindFirstChild(NOMS.etages)
+	for _, c in CHAINES do
+		local n, chaine = c.etage, c.chaine
+		local sol = if n == 0 then 0 else Disposition.ETAGES[n].hauteur
+		local plafond, dedans = sol + Disposition.hauteurUtile(n), interieur(chaine)
+		local etage = if n > 0 and etages then etages:FindFirstChild(`{NOMS.prefixeEtage}{n}`) else nil
+		-- limites : la boîte où la pièce doit tenir en plan (nil : la hauteur seule).
+		local function tenir(racine, ou, limites)
+			for _, r in relief(racine, repere, sol) do
+				verifier(
+					r.boite.y2 <= plafond + TOLERANCE,
+					`{ou} : {r.piece.Name} dépasse la hauteur utile ({plafond})`
+				)
+				if limites then
+					verifier(contient(limites, r.boite), `{ou} : {r.piece.Name} dépasse les murs`)
+				end
+			end
+		end
+		for id, emplacement in chaine.batiments do
+			verifier(
+				emplacement.taille.y <= Disposition.hauteurUtile(n),
+				`Disposition : {id} plus haut que la hauteur utile`
+			)
+			local batiment = batiments and batiments:FindFirstChild(id)
+			if batiment then
+				tenir(batiment, `{nom}.Batiments.{id}`, if dansLeMur(chaine, id) then nil else dedans)
+			end
+		end
+		-- Ce qui est toujours là : décor, collecteur et vente du bas ; vente, accessoires et garde-corps d'un étage.
+		local dossiers = if n == 0
+			then { "Decor", NOMS.collecteur, NOMS.vente }
+			else { NOMS.vente, "Accessoires", "GardeCorps" }
+		local plancher = if n > 0 then boiteDe(Disposition.ETAGES[n].plancher) else nil
+		if plancher then
+			plancher.y1, plancher.y2 = -math.huge, math.huge
+		end
+		for _, d in dossiers do
+			local racine = if n == 0 then parcelle:FindFirstChild(d) else etage and etage:FindFirstChild(d)
+			if racine then
+				local limites = if d == "GardeCorps" then plancher else dedans
+				tenir(racine, `{nom}.{d}{if n == 0 then "" else ` (étage {n})`}`, limites)
+			end
+		end
+		if n == 0 then
+			for _, enfant in parcelle:GetChildren() do
+				if estPiece(enfant) then
+					tenir(enfant, `{nom}.{enfant.Name}`, nil)
+				end
+			end
+		end
+	end
+
+	-- Zones libres, contre toutes les pièces de la parcelle sauf l'escalier lui-même.
+	local zones = { { nom = "la porte", boite = boiteDe(Disposition.PORTE) } }
+	for n, plan in Disposition.ETAGES do
+		local etage = etages and etages:FindFirstChild(`{NOMS.prefixeEtage}{n}`)
+		local escalier = etage and etage:FindFirstChild("Escalier")
+		local marches = 0
+		for _, p in escalier and escalier:GetDescendants() or {} do
+			if estPiece(p) and p.Name == "Marche" then
+				marches += 1
+				local b = boitePiece(p, repere)
+				b.y1, b.y2 = b.y2, b.y2 + DEGAGEMENT
+				table.insert(zones, { nom = `l'escalier (étage {n})`, boite = b })
+			end
+		end
+		verifier(marches > 0, `{nom} : escalier de l'étage {n} sans marches`)
+		local t = boiteDe(plan.tremie)
+		local palier =
+			{ x1 = t.x2, x2 = t.x2 + 5, y1 = plan.hauteur + SOL_PEINT, y2 = plan.hauteur + 7, z1 = t.z1, z2 = t.z2 }
+		table.insert(zones, { nom = `le palier (étage {n})`, boite = palier })
+	end
+	for _, piece in parcelle:GetDescendants() do
+		if not estPiece(piece) or piece:FindFirstAncestor("Escalier") then
+			continue
+		end
+		local b = boitePiece(piece, repere)
+		for _, zone in zones do
+			if b.y2 > zone.boite.y1 + SOL_PEINT + TOLERANCE then
+				verifier(not seTouchent(zone.boite, b), `{nom} : {piece:GetFullName()} bouche {zone.nom}`)
+			end
+		end
+	end
+end
+for numero, plan in Disposition.PARCELLES do
+	local parcelle = parcelles:FindFirstChild(NOMS.prefixeParcelle .. numero)
+	if parcelle then
+		controlerMursEtHauteur(parcelle, repereDe(plan), parcelle.Name)
 	end
 end
 

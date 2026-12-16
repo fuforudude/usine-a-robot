@@ -18,14 +18,13 @@ local function arriver(joueur: Player)
 		return -- vu à la fois par PlayerAdded et par GetPlayers
 	end
 	presents[joueur] = true
-	-- Renvoyé avant tout chargement : sa sauvegarde et son gain d'absence ne sont pas touchés.
+	-- Renvoyé avant tout chargement : sa sauvegarde n'est pas touchée.
 	if not Parcelles.attribuer(joueur) then
 		joueur:Kick(COMPLET)
 		return
 	end
-	local profil = Donnees.charger(joueur)
-	if profil then
-		Usine.ouvrir(joueur, profil)
+	if Donnees.charger(joueur) then
+		Usine.ouvrir(joueur)
 	end
 end
 

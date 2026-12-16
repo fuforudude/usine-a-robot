@@ -1,4 +1,4 @@
--- Règles du jeu : production, achats, étages, hors ligne.
+-- Règles du jeu : production, achats, étages.
 return function()
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local Disposition = require(ReplicatedStorage.Partage.Disposition)
@@ -256,37 +256,65 @@ return function()
 			expect(Regles.refusAchat("circuits_dores", 1e12, achats, 1, JOUEUR, JOUEUR)).never.to.be.ok()
 		end)
 
+		it("n'ouvre l'étage 1 que si le mur avant est acheté aussi : « bas complet »", function()
+			local sansMurAvant = tousLesAchats()
+			sansMurAvant.mur_avant = nil
+			expect(Regles.etageComplet(0, sansMurAvant)).to.equal(false)
+			expect(Regles.boutonVisible("etage_1", sansMurAvant, 0)).to.equal(false)
+			expect(Regles.refusAchat("etage_1", 1e12, sansMurAvant, 0, JOUEUR, JOUEUR)).to.equal("prerequis_manquant")
+			local complet = tousLesAchats()
+			expect(Regles.boutonVisible("etage_1", complet, 0)).to.equal(true)
+			expect(Regles.refusAchat("etage_1", PRIX, complet, 0, JOUEUR, JOUEUR)).never.to.be.ok()
+		end)
+
+		it("ne montre le bouton du mur avant qu'après le mur du fond, et pas deux fois", function()
+			local achats = tousLesAchats()
+			achats.mur_avant = nil
+			achats.mur_fond = nil
+			expect(Regles.boutonVisible("mur_avant", achats, 0)).to.equal(false)
+			expect(Regles.refusAchat("mur_avant", 1e12, achats, 0, JOUEUR, JOUEUR)).to.equal("prerequis_manquant")
+			achats.mur_fond = true
+			expect(Regles.boutonVisible("mur_avant", achats, 0)).to.equal(true)
+			expect(Regles.refusAchat("mur_avant", 1e12, achats, 0, JOUEUR, JOUEUR)).never.to.be.ok()
+			expect(Regles.refusAchat("mur_avant", Reglages.PAR_ID.mur_avant.prix - 1, achats, 0, JOUEUR, JOUEUR)).to.equal(
+				"trop_pauvre"
+			)
+			achats.mur_avant = true
+			expect(Regles.refusAchat("mur_avant", 1e12, achats, 0, JOUEUR, JOUEUR)).to.equal("deja_achete")
+		end)
+
+		it("garde jouable une ancienne sauvegarde : étage 1 acheté avant que le mur avant existe", function()
+			local achats = tousLesAchats()
+			achats.mur_avant = nil
+			expect(Regles.boutonVisible("mur_avant", achats, 1)).to.equal(true)
+			expect(Regles.refusAchat("etage_1", 1e12, achats, 1, JOUEUR, JOUEUR)).to.equal("deja_achete")
+			expect(Regles.boutonVisible("mur_gauche_etage_1", achats, 1)).to.equal(false)
+			achats.atelier_androides = true
+			expect(Regles.boutonVisible("mur_gauche_etage_1", achats, 1)).to.equal(true)
+		end)
+
+		it("débloque les murs de l'étage 1 un à un, après l'étage acheté et leurs prérequis", function()
+			local achats = tousLesAchats()
+			local etage = Reglages.ETAGES[1].achats
+			for _, id in { "mur_gauche_etage_1", "mur_droit_etage_1", "mur_fond_etage_1", "mur_avant_etage_1" } do
+				expect(Regles.boutonVisible(id, achats, 0)).to.equal(false) -- l'étage n'est pas acheté
+				expect(Regles.refusAchat(id, 1e12, achats, 0, JOUEUR, JOUEUR)).to.equal("prerequis_manquant")
+				expect(Regles.boutonVisible(id, achats, 1)).to.equal(false) -- ses prérequis ne sont pas faits
+				for _, achat in etage do
+					if achat.id == id then
+						break
+					end
+					achats[achat.id] = true
+				end
+				expect(Regles.boutonVisible(id, achats, 1)).to.equal(true)
+				expect(Regles.refusAchat(id, 1e12, achats, 1, JOUEUR, JOUEUR)).never.to.be.ok()
+			end
+		end)
+
 		it("est complet quand tous ses achats sont faits", function()
 			expect(Regles.etageComplet(0, tousLesAchats())).to.equal(true)
 			expect(Regles.etageComplet(1, tousLesAchats())).to.equal(false)
 			expect(Regles.etageComplet(1, tousLesAchats(1))).to.equal(true)
-		end)
-	end)
-
-	describe("Gain hors ligne", function()
-		local HEURE = 3600
-
-		it("vaut 36 000 pour 10/s pendant 6 h (plafond de 4 h)", function()
-			expect(Regles.gainHorsLigne(10, 1000, 1000 + 6 * HEURE)).to.equal(36000)
-		end)
-
-		it("vaut 25 % du revenu sous le plafond", function()
-			expect(Regles.gainHorsLigne(10, 1000, 1000 + HEURE)).to.equal(9000)
-			expect(Regles.gainHorsLigne(10, 1000, 1000 + 4 * HEURE)).to.equal(36000)
-		end)
-
-		it("vaut 0 pour une durée négative ou nulle", function()
-			expect(Regles.gainHorsLigne(10, 5000, 1000)).to.equal(0)
-			expect(Regles.gainHorsLigne(10, 1000, 1000)).to.equal(0)
-		end)
-
-		it("vaut 0 pour un joueur jamais parti", function()
-			expect(Regles.gainHorsLigne(10, 0, 1800000000)).to.equal(0)
-		end)
-
-		it("vaut 0 pour un revenu nul ou négatif", function()
-			expect(Regles.gainHorsLigne(0, 1000, 5000)).to.equal(0)
-			expect(Regles.gainHorsLigne(-5, 1000, 5000)).to.equal(0)
 		end)
 	end)
 end

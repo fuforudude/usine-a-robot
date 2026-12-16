@@ -2,6 +2,7 @@
 return function()
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local MiseEnPageCombat = require(ReplicatedStorage.Partage.MiseEnPageCombat)
+	local MiseEnPage = require(ReplicatedStorage.Partage.MiseEnPage)
 
 	-- Zones de ScreenGui (fenêtre moins la barre du haut, 58 px sur téléphone) : 705 x 280 est celle du Galaxy A06 (705 x 338).
 	local ECRANS = {
@@ -155,6 +156,62 @@ return function()
 				end
 			end
 		)
+	end)
+
+	describe("petits gains (niveau 1 : « 8 »)", function()
+		local Textes = require(game:GetService("StarterPlayer").StarterPlayerScripts.Client.Interface.Textes)
+		local Nombres = require(ReplicatedStorage.Partage.Nombres)
+		local EquipeCombat = require(ReplicatedStorage.Partage.EquipeCombat)
+		local PETITS = { 0, 4, 8, 10, 15, 100 } -- argent d'une 1re victoire : revenu x secondes du niveau, tout petit au début
+		local GRAND = 999999
+
+		it("la case d'argent de l'écran de fin donne aux petits nombres au moins la taille du plus grand", function()
+			for _, e in ECRANS do
+				local f = MiseEnPageCombat.fin(e[1], e[2], true)
+				local caseL = math.floor((f.interieur.l - 2 * MiseEnPageCombat.ECART) / 3)
+				-- Case : marges 6 et 4 px ; zone du chiffre : 66 % x 58 % ; texte de 12 à 30 px (FinCombat.creerCase).
+				local l, h = 0.66 * (caseL - 12), 0.58 * (f.hauteurGains - 8)
+				local grand = MiseEnPage.tailleTexte("+" .. Nombres.abreger(GRAND), l, h, 30)
+				for _, argent in PETITS do
+					local texte = "+" .. Nombres.abreger(math.floor(argent))
+					local taille = MiseEnPage.tailleTexte(texte, l, h, 30)
+					expect(taille >= 12).to.equal(true)
+					expect(taille >= grand).to.equal(true)
+				end
+			end
+		end)
+
+		it("les petits nombres s'écrivent entiers, sans décimale ni suffixe", function()
+			expect(Nombres.abreger(8)).to.equal("8")
+			expect(Nombres.abreger(7.9)).to.equal("7") -- jamais plus que le joueur n'aura
+			expect(Nombres.abreger(0)).to.equal("0")
+			expect("+" .. Nombres.abreger(math.floor(10))).to.equal("+10")
+		end)
+
+		it("la ligne de gains de l'aperçu tient sur une ligne de 10 px au moins, sur tous les écrans", function()
+			local combat = { niveauMax = 0, trophees = 0, pieces = 0, ameliorations = {} }
+			local apercu = EquipeCombat.apercu(1, combat, 1) -- revenu de 1 par seconde : 8 d'argent au niveau 1
+			expect(apercu.premiere).to.equal(true)
+			expect(apercu.gains.argent).to.equal(8)
+			local ligne = string.format(
+				Textes.gainsPremiere,
+				Nombres.abreger(apercu.gains.argent),
+				apercu.gains.trophees,
+				apercu.gains.pieces
+			)
+			expect(string.find(ligne, "+8,", 1, true) ~= nil).to.equal(true)
+			local rejoue = EquipeCombat.apercu(1, { niveauMax = 1, trophees = 10, pieces = 0, ameliorations = {} }, 1)
+			local ligneRejouee = string.format(Textes.gainsRejouer, rejoue.gains.pieces)
+			for _, e in ECRANS do
+				local c = MiseEnPageCombat.choix(e[1], e[2])
+				-- Le détail porte deux lignes (ennemis, gains) de 10 px au moins.
+				expect(c.hauteurDetail >= 2 * MiseEnPageCombat.TEXTE_MIN * 1.2).to.equal(true)
+				for _, texte in { ligne, ligneRejouee } do
+					local taille = MiseEnPage.tailleTexte(texte, c.droite.l, c.hauteurDetail / 2, 14)
+					expect(taille >= MiseEnPageCombat.TEXTE_MIN).to.equal(true)
+				end
+			end
+		end)
 	end)
 
 	describe("noms des robots sur les cartes", function()

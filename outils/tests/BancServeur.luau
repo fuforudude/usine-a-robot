@@ -12,7 +12,7 @@ local LATENCE = 0.05 -- s par appel au faux DataStore
 
 -- Lues d'avance : fs.readFile rend la main à Lune, ce qu'un fil du banc ne doit jamais faire.
 local sources = { [PROFILE_STORE] = fs.readFile(PROFILE_STORE) }
-for _, dossier in { "src/partage/", "src/serveur/" } do
+for _, dossier in { "src/partage/", "src/serveur/", "outils/qa/" } do
 	for _, fichier in fs.readDir(dossier) do
 		if string.match(fichier, "%.luau$") then
 			sources[dossier .. fichier] = fs.readFile(dossier .. fichier)
@@ -35,7 +35,7 @@ end
 local Banc = {}
 
 --- options.sansCarte : pas de parcelles ; options.sansEtages : parcelles sans étages (World ne les a pas construits) ;
---- options.base : contenu du DataStore { [clé] = données }.
+--- options.sansCollecteur : parcelles sans modèle Collecteur ; options.base : contenu du DataStore { [clé] = données }.
 function Banc.nouveau(options)
 	options = options or {}
 	local banc = {
@@ -48,6 +48,7 @@ function Banc.nouveau(options)
 		boutons = {}, -- [parcelle][id] : gardés ici, car masqués ils quittent la carte (étages compris)
 		batiments = {},
 		etages = {}, -- [parcelle][numéro] : structure de l'étage
+		plaques = {}, -- [parcelle] : plaque du collecteur (tag PlaqueCollecteur)
 	}
 
 	-- Temps simulé -----------------------------------------------------------------------------------------------------
@@ -169,6 +170,12 @@ function Banc.nouveau(options)
 		function i.SetAttribute(_, cle, valeur)
 			i.attributs[cle] = valeur
 		end
+		function i.GetAttribute(_, cle)
+			return i.attributs[cle]
+		end
+		function i.Destroy()
+			p.Parent = nil
+		end
 		function i.FindFirstAncestorOfClass(_, c)
 			local ancetre = i.Parent
 			while ancetre and ancetre.ClassName ~= c do
@@ -185,7 +192,11 @@ function Banc.nouveau(options)
 			return nil
 		end
 		function i.IsDescendantOf(_, cible)
-			return i.Parent == cible
+			local ancetre = i.Parent
+			while ancetre and ancetre ~= cible do
+				ancetre = ancetre.Parent
+			end
+			return ancetre ~= nil
 		end
 		if classe == "RemoteEvent" then
 			i.OnServerEvent = signal()
@@ -252,12 +263,34 @@ function Banc.nouveau(options)
 	}
 	local rien = function() end
 	banc.Heartbeat = signal()
+	-- Tags : posés par banc.taguer, jamais retirés.
+	local tagues, ajouts = {}, {}
+	local function ajoutDe(tag)
+		ajouts[tag] = ajouts[tag] or signal()
+		return ajouts[tag]
+	end
+	function banc.taguer(objet, tag)
+		tagues[tag] = tagues[tag] or {}
+		table.insert(tagues[tag], objet)
+		ajoutDe(tag):Fire(objet)
+	end
 	local fermetures = {}
 	local services = {
 		Players = Players,
 		Workspace = Workspace,
 		ReplicatedStorage = ReplicatedStorage,
-		ServerScriptService = { ServerPackages = { ProfileStore = PROFILE_STORE } },
+		ServerScriptService = { Serveur = serveur, ServerPackages = { ProfileStore = PROFILE_STORE } },
+		CollectionService = {
+			GetTagged = function(_, tag)
+				return table.clone(tagues[tag] or {})
+			end,
+			GetInstanceAddedSignal = function(_, tag)
+				return ajoutDe(tag)
+			end,
+			GetInstanceRemovedSignal = function()
+				return signal()
+			end,
+		},
 		RunService = {
 			IsServer = function()
 				return true
@@ -296,41 +329,65 @@ function Banc.nouveau(options)
 	}
 
 	local cache = {}
+	local function environnement(script, chemin)
+		local env = {
+			game = jeu,
+			require = banc.charger,
+			script = script or { Parent = serveur, Name = chemin },
+			task = task,
+			os = {
+				clock = function()
+					return temps
+				end,
+				time = function()
+					return EPOQUE + math.floor(temps) + banc.decalage
+				end,
+			},
+			print = rien,
+			coroutine = setmetatable({ resume = reprendre }, { __index = coroutine }),
+			warn = function(...)
+				table.insert(banc.avertissements, table.concat({ ... }, " "))
+			end,
+			Vector3 = roblox.Vector3,
+			CFrame = roblox.CFrame,
+			Instance = {
+				new = function(classe)
+					return instance(classe, classe)
+				end,
+			},
+		}
+		return setmetatable(env, { __index = _G })
+	end
 	--- Un module du jeu, par son chemin (chargé une fois par banc).
 	function banc.charger(chemin, script)
 		if cache[chemin] == nil then
-			local env = {
-				game = jeu,
-				require = banc.charger,
-				script = script or { Parent = serveur, Name = chemin },
-				task = task,
-				os = {
-					clock = function()
-						return temps
-					end,
-					time = function()
-						return EPOQUE + math.floor(temps) + banc.decalage
-					end,
-				},
-				print = rien,
-				coroutine = setmetatable({ resume = reprendre }, { __index = coroutine }),
-				warn = function(...)
-					table.insert(banc.avertissements, table.concat({ ... }, " "))
-				end,
-				Vector3 = roblox.Vector3,
-				CFrame = roblox.CFrame,
-				Instance = {
-					new = function(classe)
-						return instance(classe, classe)
-					end,
-				},
-			}
 			cache[chemin] = luau.load(sources[chemin], {
 				debugName = chemin,
-				environment = setmetatable(env, { __index = _G }),
+				environment = environnement(script, chemin),
 			})() or true
 		end
 		return cache[chemin]
+	end
+	--- Lance un script d'outils/qa dans un fil du banc, comme execute_luau le ferait côté serveur, en remplaçant sa ligne
+	--- « local COMMANDE = … » par `commande` (code Luau). Rend { fini, resultat, erreur } ; `fini` passe à true quand le
+	--- script a rendu la main, après banc.avancer() si le script attend.
+	function banc.outil(chemin, commande)
+		local sortie = { fini = false }
+		local source = string.gsub(sources[chemin], "local COMMANDE = [^\n]*", function()
+			return "local COMMANDE = " .. commande
+		end, 1)
+		task.spawn(function()
+			local ok, resultat = pcall(function()
+				return luau.load(source, { debugName = chemin, environment = environnement(nil, chemin) })()
+			end)
+			sortie.fini = true
+			if ok then
+				sortie.resultat = resultat
+			else
+				sortie.erreur = tostring(resultat)
+			end
+		end)
+		return sortie
 	end
 	function banc.module(nom)
 		return banc.charger(serveur[nom])
@@ -411,6 +468,18 @@ function Banc.nouveau(options)
 
 	-- Carte ------------------------------------------------------------------------------------------------------------
 	local Disposition = banc.charger("src/partage/Disposition.luau")
+	--- Pose le modèle Collecteur de la parcelle n, près de sa vente (World le construit) ; rend sa plaque.
+	function banc.poserCollecteur(n)
+		local collecteur = instance("Model", "Collecteur", banc.parcelles[n])
+		local plaque = instance("Part", "Plaque", collecteur)
+		local p = Disposition.versMonde(n, { x = 30, y = 0, z = 44 })
+		plaque.Position = roblox.Vector3.new(p.x, p.y, p.z)
+		plaque.CFrame = roblox.CFrame.new(plaque.Position)
+		plaque.Size = roblox.Vector3.new(5.6, 0.35, 4.4) -- celle de outils/monde/Parcelles.luau
+		banc.plaques[n] = plaque
+		banc.taguer(plaque, Disposition.TAGS.plaqueCollecteur)
+		return plaque
+	end
 	local monde = instance("Folder", "Monde", Workspace)
 	if not options.sansCarte then
 		local dossier = instance("Model", "Parcelles", monde)
@@ -443,6 +512,9 @@ function Banc.nouveau(options)
 						banc.batiments[n][id] = instance("Model", id, batiments)
 					end
 				end
+			end
+			if not options.sansCollecteur then
+				banc.poserCollecteur(n)
 			end
 		end
 	end

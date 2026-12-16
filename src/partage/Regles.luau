@@ -18,11 +18,11 @@ export type Combat = {
 export type Profil = {
 	version: number,
 	argent: number, -- jamais arrondi : seul l'affichage arrondit (vers le bas)
+	collecteur: number, -- ventes de robots pas encore ramassées (plaque du collecteur) ; sans limite
 	achats: Achats, -- contient toujours l'achat offert ; achats des étages compris
 	etages: number, -- nombre d'étages achetés
 	combat: Combat,
-	dernierDepart: number, -- os.time() du serveur au dernier départ, 0 = jamais parti
-	revenu: number, -- revenuParSeconde au dernier départ, base du gain hors ligne
+	dernierDepart: number, -- ancien champ (gains hors ligne, supprimés) : gardé tel quel, jamais lu
 	renaissances: number?, -- ancien champ (version 1) : gardé tel quel, jamais lu
 }
 
@@ -191,21 +191,12 @@ function Regles.profilNeuf(): Profil
 	return {
 		version = Reglages.DONNEES.version,
 		argent = 0,
+		collecteur = 0,
 		achats = achats,
 		etages = 0,
 		combat = { niveauMax = 0, trophees = 0, pieces = 0, ameliorations = {} },
 		dernierDepart = 0,
-		revenu = Regles.revenuParSeconde(achats),
 	}
-end
-
---- Gain d'absence, à verser une seule fois. Instants en os.time() du serveur ; jamais parti ou durée négative : 0.
-function Regles.gainHorsLigne(revenu: number, dernierDepart: number, maintenant: number): number
-	if dernierDepart <= 0 then
-		return 0
-	end
-	local duree = math.clamp(maintenant - dernierDepart, 0, Reglages.HORS_LIGNE.plafond)
-	return math.max(0, revenu) * Reglages.HORS_LIGNE.part * duree
 end
 
 return Regles

@@ -3,9 +3,9 @@
 -- Un écran qui plante n'entraîne pas les autres : chaque étape est protégée et l'erreur est écrite dans la console.
 local Chargement = require(script.Chargement)
 local Combats = require(script.Combats)
+local EcranCollecteur = require(script.EcranCollecteur)
 local Etat = require(script.Etat)
 local EtiquettesMonde = require(script.EtiquettesMonde)
-local GainsHorsLigne = require(script.GainsHorsLigne)
 local Hud = require(script.Hud)
 local Notifications = require(script.Notifications)
 local Textes = require(script.Textes)
@@ -24,7 +24,6 @@ end
 local function montrerJeu()
 	Chargement.cacher()
 	proteger("Hud", Hud.afficher)
-	proteger("GainsHorsLigne", GainsHorsLigne.afficher)
 	proteger("Combats", Combats.afficher)
 end
 
@@ -37,8 +36,8 @@ function Interface.demarrer()
 	proteger("Notifications", Notifications.monter)
 	proteger("Chargement", Chargement.monter)
 	proteger("Hud", Hud.monter)
-	proteger("GainsHorsLigne", GainsHorsLigne.monter)
 	proteger("EtiquettesMonde", EtiquettesMonde.monter)
+	proteger("EcranCollecteur", EcranCollecteur.monter)
 	proteger("Combats", Combats.monter)
 
 	Notifications.afficher()
@@ -49,7 +48,7 @@ function Interface.demarrer()
 			montrerJeu()
 		end
 	end)
-	-- Les remotes en dernier : tous les écrans écoutent déjà quand le premier état ou le gain arrive.
+	-- Les remotes en dernier : tous les écrans écoutent déjà quand le premier état arrive.
 	Etat.demarrer(function(raison)
 		warn(`[Interface] serveur injoignable : {raison}`)
 		Chargement.echec(Textes.connexionImpossible)
@@ -67,8 +66,8 @@ function Interface.detruire()
 		desabonner = nil
 	end
 	proteger("Combats", Combats.detruire)
+	proteger("EcranCollecteur", EcranCollecteur.detruire)
 	EtiquettesMonde.detruire()
-	GainsHorsLigne.detruire()
 	Hud.detruire()
 	Chargement.detruire()
 	Notifications.detruire()
