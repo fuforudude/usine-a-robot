@@ -17,6 +17,9 @@ function monde() {
   const travail = join(dossier, "travail");
   git(dossier, "init", "--bare", "-b", "main", origin);
   git(dossier, "clone", origin, travail);
+  // Identité locale au dépôt de test : integrer() fait ses propres commits de fusion, sans passer par IDENTITE.
+  git(travail, "config", "user.name", "t");
+  git(travail, "config", "user.email", "t@t");
   git(travail, "checkout", "-b", "main");
   writeFileSync(join(travail, "a.txt"), "a\n");
   writeFileSync(join(travail, "commun.txt"), "commun\n");
