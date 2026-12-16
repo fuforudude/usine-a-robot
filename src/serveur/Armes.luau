@@ -1,6 +1,7 @@
 --!strict
 -- Armes et combat entre joueurs (spec 2026-12-16-armes-course-portail) : porte-armes (ProximityPrompt, l'arme va dans
--- le Backpack), coups validés (remote Attaquer), mort (tout l'argent passe au tueur), apparition protégée (ForceField),
+-- le Backpack), coups validés (remote Attaquer), mort ou départ moins de delaiVol après un coup (tout l'argent passe à
+-- son auteur, Armes.partir appelé par Joueurs avant la sauvegarde), apparition protégée (ForceField),
 -- portail de sécurité (groupes de collision, et renvoi des intrus par le serveur). Règles : partage/ReglesArmes.
 -- L'inventaire se vide à la mort sans code : Roblox recrée le Backpack à chaque apparition.
 -- Combats d'arène : inchangés ; un joueur sur sa tribune reste attaquable, mais aucune arme n'atteint une autre arène.
@@ -26,6 +27,8 @@ local PORTAIL = "portail_securite"
 local MARGE_PRISE = 4 -- studs de plus que le ProximityPrompt : le personnage a pu bouger pendant l'aller-retour réseau
 
 local derniersCoups: { [Player]: number } = {}
+local marques: { [Player]: ReglesArmes.Marque } = {} -- dernier coup reçu, par victime
+local champs: { Instance } = {} -- champs de force des portails : traversables par les coups (spec)
 local equipes: { [Instance]: boolean } = {} -- bâtiments (porte-armes, portail) déjà branchés
 
 local Armes = {}
@@ -144,8 +147,9 @@ local function brancherPortail(batiment: Instance)
 		return
 	end
 	equipes[batiment] = true
-	champ.CanCollide = true
+	champ.CanCollide = true -- solide, donc touché par un rayon malgré CanQuery = false : exclu des coups (champs)
 	champ.CollisionGroup = groupeChamp(numero)
+	table.insert(champs, champ)
 end
 
 local function brancher(batiment: Instance)
@@ -162,18 +166,31 @@ end
 
 -- Combat --------------------------------------------------------------------------------------------------------------
 
-local function tuer(tueur: Player, victime: Player)
-	local profilTueur, profilVictime = Donnees.obtenir(tueur), Donnees.obtenir(victime)
-	if not profilTueur or not profilVictime then
+-- La victime meurt (coup, Reset, chute) ou part : son argent va à l'auteur de son dernier coup s'il est récent. Une
+-- seule fois par mort ou départ : la marque est effacée.
+local function solder(victime: Player, depart: boolean)
+	local marque = marques[victime]
+	marques[victime] = nil
+	local tueur: Player? = ReglesArmes.beneficiaire(victime, marque, os.clock())
+	local profilTueur = if tueur then Donnees.obtenir(tueur) else nil
+	local profilVictime = Donnees.obtenir(victime)
+	if not tueur or not profilTueur or not profilVictime then
 		return
 	end
 	-- Aucune attente entre la lecture et les deux écritures.
 	local montant = ReglesArmes.butin(tueur, victime, profilVictime.argent)
+	if montant == 0 then
+		return
+	end
 	profilVictime.argent -= montant
 	profilTueur.argent += montant
 	Usine.envoyerEtat(tueur)
-	Usine.envoyerEtat(victime)
 	local somme = Nombres.abreger(montant)
+	if depart then
+		message(tueur, `{victime.DisplayName} a fui le combat : tu prends son argent, +{somme}.`, "succes")
+		return
+	end
+	Usine.envoyerEtat(victime)
 	message(tueur, `Tu as vaincu {victime.DisplayName} et pris son argent : +{somme}.`, "succes")
 	message(
 		victime,
@@ -206,7 +223,7 @@ local function attaquer(joueur: Player, visee: unknown)
 	end
 
 	local candidats: { ReglesArmes.Candidat } = {}
-	local exclus: { Instance } = {}
+	local exclus: { Instance } = table.clone(champs)
 	for _, autre in Players:GetPlayers() do
 		local sien = autre.Character
 		if sien then
@@ -234,13 +251,28 @@ local function attaquer(joueur: Player, visee: unknown)
 	if not victime or not humanoide then
 		return
 	end
-	humanoide:TakeDamage(arme.degats)
-	if humanoide.Health <= 0 then
-		tuer(joueur, victime)
-	end
+	marques[victime] = { attaquant = joueur, quand = maintenant }
+	humanoide:TakeDamage(arme.degats) -- une mort passe par Died (solder), comme un Reset ou une chute
 end
 
 -- Apparition et portail -----------------------------------------------------------------------------------------------
+
+-- Le groupe de collision d'une partie du personnage : celui du propriétaire de sa parcelle actuelle (il passe son champ
+-- de force), Default sans parcelle.
+local function regler(joueur: Player, partie: Instance)
+	if partie:IsA("BasePart") then
+		local numero = joueur:GetAttribute(ATTRIBUTS.parcelle)
+		partie.CollisionGroup = if typeof(numero) == "number" then groupeProprietaire(numero) else "Default"
+	end
+end
+
+local function reglerPersonnage(joueur: Player, personnage: Model?)
+	if personnage then
+		for _, partie in personnage:GetDescendants() do
+			regler(joueur, partie)
+		end
+	end
+end
 
 local function apparaitre(joueur: Player, personnage: Model)
 	local protection = Instance.new("ForceField")
@@ -250,29 +282,27 @@ local function apparaitre(joueur: Player, personnage: Model)
 			protection:Destroy()
 		end
 	end)
-	local numero = joueur:GetAttribute(ATTRIBUTS.parcelle)
-	if typeof(numero) == "number" then
-		local groupe = groupeProprietaire(numero)
-		local function regler(partie: Instance)
-			if partie:IsA("BasePart") then
-				partie.CollisionGroup = groupe
-			end
-		end
-		for _, partie in personnage:GetDescendants() do
-			regler(partie)
-		end
-		personnage.DescendantAdded:Connect(regler) -- déconnecté à la destruction du personnage
-	end
+	reglerPersonnage(joueur, personnage)
+	personnage.DescendantAdded:Connect(function(partie) -- déconnecté à la destruction du personnage
+		regler(joueur, partie)
+	end)
 	local humanoide = personnage:WaitForChild("Humanoid", 10)
 	if humanoide and humanoide:IsA("Humanoid") then
 		humanoide.MaxHealth = JOUEURS.vie
 		humanoide.Health = JOUEURS.vie
+		humanoide.Died:Connect(function()
+			solder(joueur, false)
+		end)
 	end
 end
 
 local function arriver(joueur: Player)
 	joueur.CharacterAdded:Connect(function(personnage)
 		apparaitre(joueur, personnage)
+	end)
+	-- Parcelle attribuée (ou changée) après l'apparition, personnage déjà là au démarrage.
+	joueur:GetAttributeChangedSignal(ATTRIBUTS.parcelle):Connect(function()
+		reglerPersonnage(joueur, joueur.Character)
 	end)
 	if joueur.Character then
 		task.spawn(apparaitre, joueur, joueur.Character)
@@ -337,10 +367,19 @@ function Armes.demarrer()
 	for _, joueur in Players:GetPlayers() do
 		arriver(joueur)
 	end
-	Players.PlayerRemoving:Connect(function(joueur)
-		derniersCoups[joueur] = nil
-	end)
 	task.spawn(surveillerPortails)
+end
+
+--- Départ d'un joueur, appelé par Joueurs AVANT la libération de son profil : son argent va à l'auteur d'un coup récent,
+--- et ses propres coups ne rapportent plus rien.
+function Armes.partir(joueur: Player)
+	solder(joueur, true)
+	derniersCoups[joueur] = nil
+	for victime, marque in marques do
+		if marque.attaquant == joueur then
+			marques[victime] = nil
+		end
+	end
 end
 
 return Armes

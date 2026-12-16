@@ -7,6 +7,8 @@ local Reglages = require(ReplicatedStorage.Partage.Reglages)
 
 -- Un personnage visé possible. `joueur` : de quoi le reconnaître (le Player côté serveur).
 export type Candidat = { joueur: any, position: Vector3, vivant: boolean, protege: boolean }
+-- Le dernier coup reçu par une victime : son auteur et l'instant (horloge du serveur).
+export type Marque = { attaquant: any, quand: number }
 
 local ReglesArmes = {}
 
@@ -32,7 +34,7 @@ function ReglesArmes.coupPermis(dernier: number?, maintenant: number, arme: Regl
 end
 
 --- Le candidat touché par un coup de cette arme tiré de `origine` vers `visee`, ou nil : vivant, non protégé, pas
---- l'attaquant, à portée, dans l'angle de visée (corps à corps ou tir) et, pour un tir à distance, en vue
+--- l'attaquant, à portée, dans l'angle de visée (corps à corps ou tir) et en vue, quelle que soit l'arme
 --- (`visible(position)` : rien de solide entre l'origine et lui). Le plus proche de l'axe de visée l'emporte.
 function ReglesArmes.cible(
 	attaquant: any,
@@ -62,7 +64,7 @@ function ReglesArmes.cible(
 			continue
 		end
 		local angle = math.acos(math.clamp(axe:Dot(vers / distance), -1, 1))
-		if angle <= angleMax and angle < meilleur and (not arme.distance or visible(candidat.position)) then
+		if angle <= angleMax and angle < meilleur and visible(candidat.position) then
 			choisi, meilleur = candidat, angle
 		end
 	end
@@ -76,6 +78,15 @@ function ReglesArmes.butin(tueur: any, victime: any, argent: number): number
 		return 0
 	end
 	return argent
+end
+
+--- À qui va l'argent d'une victime qui meurt (de toute cause) ou quitte le serveur à `maintenant` : à l'auteur de son
+--- dernier coup (`marque`) si ce coup date de Reglages.JOUEURS.delaiVol secondes au plus, jamais à elle-même.
+function ReglesArmes.beneficiaire(victime: any, marque: Marque?, maintenant: number): any?
+	if not marque or marque.attaquant == victime or not (maintenant - marque.quand <= Reglages.JOUEURS.delaiVol) then
+		return nil
+	end
+	return marque.attaquant
 end
 
 --- Un point (repère de la parcelle) est-il à l'intérieur de la base (Disposition.INTERIEUR) ?

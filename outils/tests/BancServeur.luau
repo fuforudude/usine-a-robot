@@ -146,6 +146,9 @@ function Banc.nouveau(options)
 				return i.enfants[cle]
 			end,
 			__newindex = function(p, cle, valeur)
+				if cle == "Health" and classe == "Humanoid" and valeur <= 0 and (i.Health or 0) > 0 then
+					i.Died:Fire() -- coup, Reset ou chute : comme Roblox, une fois par vie
+				end
 				if cle == "Parent" then
 					if i.Parent then
 						i.Parent.enfants[i.Name] = nil
@@ -167,8 +170,17 @@ function Banc.nouveau(options)
 		function i.GetFullName()
 			return i.Name
 		end
+		local changements = {}
 		function i.SetAttribute(_, cle, valeur)
+			local avant = i.attributs[cle]
 			i.attributs[cle] = valeur
+			if changements[cle] and avant ~= valeur then
+				changements[cle]:Fire()
+			end
+		end
+		function i.GetAttributeChangedSignal(_, cle)
+			changements[cle] = changements[cle] or signal()
+			return changements[cle]
 		end
 		function i.GetAttribute(_, cle)
 			return i.attributs[cle]
@@ -225,6 +237,7 @@ function Banc.nouveau(options)
 			return ancetre ~= nil
 		end
 		if classe == "Humanoid" then
+			i.Died = signal()
 			function i.TakeDamage(_, degats)
 				p.Health = math.max(0, p.Health - degats)
 			end
@@ -257,7 +270,8 @@ function Banc.nouveau(options)
 	local ReplicatedStorage = instance("ReplicatedStorage", "ReplicatedStorage")
 	banc.Workspace, banc.Players = Workspace, Players
 	banc.obstacle = false -- Workspace:Raycast touche-t-il quelque chose (un mur entre deux joueurs) ?
-	Workspace.Raycast = function()
+	Workspace.Raycast = function(_, _origine, _direction, parametres)
+		banc.parametresRayon = parametres -- les derniers RaycastParams, pour vérifier ce qui est exclu
 		return if banc.obstacle then {} else nil
 	end
 	Workspace.GetServerTimeNow = function()
