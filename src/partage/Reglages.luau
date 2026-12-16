@@ -19,11 +19,6 @@ local Reglages = {}
 
 Reglages.PARCELLES = 6 -- parcelles par serveur, donc joueurs au plus
 
-Reglages.HORS_LIGNE = {
-	part = 0.25, -- part du revenu théorique versée pendant l'absence
-	plafond = 4 * 3600, -- s d'absence comptées au plus
-}
-
 Reglages.TAPIS = {
 	vitesse = 10, -- studs/s : fixe à la fois la date de vente (serveur) et l'animation (client)
 }
@@ -183,7 +178,7 @@ export type Ennemi = { type: string, force: number, boss: boolean }
 
 export type NiveauCombat = {
 	ennemis: { Ennemi }, -- au plus #Disposition.ARENE.ennemis ; le boss se met en premier (emplacement central)
-	secondes: number, -- 1re victoire : argent = revenu par seconde de l'usine x secondes
+	secondes: number, -- 1re victoire : argent = revenu par seconde de l'usine x secondes (environ un achat)
 	trophees: number, -- 1re victoire seulement
 	pieces: number, -- pièces de combat de la 1re victoire ; rejouer en donne une part (COMBAT.partRejouer)
 }
@@ -201,52 +196,50 @@ local function niveau(ennemis: { Ennemi }, secondes: number, trophees: number, p
 end
 
 -- Les niveaux, de plus en plus durs ; un boss aux niveaux 5 et 10. En ajouter = une entrée de plus.
+-- `secondes` : la 1re victoire rapporte environ l'achat que le joueur s'apprête à faire quand le niveau devient
+-- accessible (calibré par « Gains des combats » dans tests/partage/Equilibrage.spec.luau : si les prix ou le rythme
+-- des achats changent, ce test dit lesquelles refaire).
 local NIVEAUX: { NiveauCombat } = {
-	niveau(
-		{ ennemi("presse_boulons", 0.6), ennemi("presse_boulons", 0.6), ennemi("presse_boulons", 0.6) },
-		120,
-		10,
-		10
-	),
-	niveau({ ennemi("presse_engrenages", 1), ennemi("presse_boulons", 1), ennemi("atelier_cables", 1) }, 120, 15, 15),
+	niveau({ ennemi("presse_boulons", 0.6), ennemi("presse_boulons", 0.6), ennemi("presse_boulons", 0.6) }, 8, 10, 10),
+	niveau({ ennemi("presse_engrenages", 1), ennemi("presse_boulons", 1), ennemi("atelier_cables", 1) }, 12, 15, 15),
 	niveau(
 		{ ennemi("atelier_moteurs", 1.25), ennemi("atelier_cables", 1.25), ennemi("atelier_moteurs", 1.25) },
-		150,
+		12,
 		20,
 		20
 	),
 	niveau(
 		{ ennemi("atelier_batteries", 1.25), ennemi("atelier_capteurs", 1.25), ennemi("atelier_batteries", 1.25) },
-		150,
+		15,
 		25,
 		25
 	),
-	niveau({ boss("atelier_capteurs", 1.25) }, 240, 50, 50),
+	niveau({ boss("atelier_capteurs", 1.25) }, 15, 50, 50),
 	niveau(
 		{ ennemi("atelier_chassis", 1.25), ennemi("atelier_bras", 1.25), ennemi("atelier_chassis", 1.25) },
-		180,
+		14,
 		30,
 		35
 	),
 	niveau(
 		{ ennemi("atelier_cerveaux", 1.25), ennemi("atelier_chassis", 1.25), ennemi("atelier_cerveaux", 1.25) },
-		180,
+		12,
 		35,
 		40
 	),
 	niveau(
 		{ ennemi("chaine_robots", 1.25), ennemi("atelier_cerveaux", 1.25), ennemi("chaine_robots", 1.25) },
-		210,
+		23,
 		40,
 		45
 	),
 	niveau(
 		{ ennemi("atelier_drones", 1.25), ennemi("atelier_androides", 1.25), ennemi("atelier_drones", 1.25) },
-		210,
+		16,
 		45,
 		50
 	),
-	niveau({ boss("atelier_mechas", 1), ennemi("atelier_titans", 1), ennemi("atelier_titans", 1) }, 300, 100, 100),
+	niveau({ boss("atelier_mechas", 1), ennemi("atelier_titans", 1), ennemi("atelier_titans", 1) }, 13, 100, 100),
 }
 
 Reglages.COMBAT = {

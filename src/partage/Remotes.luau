@@ -14,8 +14,6 @@
 --     Tapis d'un étage : Disposition.chaine(etage).tapis ; pointTapis / longueurTapis prennent l'étage en second argument.
 --     Quand le bâtiment d'un générateur disparaît (départ du joueur : signal de retrait du tag
 --     Disposition.TAGS.batiment), le client efface ses pièces encore en route.
--- - GainHorsLigne(montant: number, duree: number), au joueur seul, une fois après son premier EtatJoueur, si montant >= 1.
---     montant : argent déjà versé (compris dans EtatJoueur) ; duree : secondes d'absence réelles, avant plafond.
 -- - Message(texte: string, genre: GenreMessage), au joueur seul : texte français prêt à afficher, quelques secondes.
 -- - Combat(deroule: ReglesCombat.Deroule), au joueur seul, juste après un lancement accepté. Le combat est déjà
 --     entièrement calculé et ses gains déjà crédités (l'EtatJoueur qui suit les contient) : le client le joue. Au même
@@ -62,17 +60,9 @@ export type EtatJoueur = {
 
 export type GenreMessage = "info" | "succes" | "erreur"
 
-export type Nom =
-	"EtatJoueur"
-	| "NaissancePiece"
-	| "GainHorsLigne"
-	| "Message"
-	| "Combat"
-	| "LancerCombat"
-	| "AmeliorerRobot"
+export type Nom = "EtatJoueur" | "NaissancePiece" | "Message" | "Combat" | "LancerCombat" | "AmeliorerRobot"
 
-local NOMS: { Nom } =
-	{ "EtatJoueur", "NaissancePiece", "GainHorsLigne", "Message", "Combat", "LancerCombat", "AmeliorerRobot" }
+local NOMS: { Nom } = { "EtatJoueur", "NaissancePiece", "Message", "Combat", "LancerCombat", "AmeliorerRobot" }
 local DELAI = 30 -- s d'attente côté client
 
 local Remotes = {}

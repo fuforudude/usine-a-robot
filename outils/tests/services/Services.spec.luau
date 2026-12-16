@@ -190,7 +190,6 @@ return function()
 			b.partir(joueur)
 			b.avancer(1)
 			expect(profil(b, joueur)).never.to.be.ok()
-			expect(b.base.Joueur_1.Data.dernierDepart >= b.maintenant() - 2).to.equal(true)
 			expect(profil(b, arrive(b)).argent >= 777).to.equal(true)
 		end)
 
@@ -217,24 +216,22 @@ return function()
 			expect(b.base.Joueur_1.Data.argent).to.equal(argent)
 		end)
 
-		essai("périodique : datée, pour qu'un crash ne fasse pas repayer l'absence", function(b)
+		essai("périodique : le collecteur est sauvegardé", function(b)
 			local joueur = arrive(b)
 			b.avancer(400)
 			b.Heartbeat:Fire() -- la boucle de ProfileStore
 			b.avancer(1)
 			expect(profil(b, joueur)).to.be.ok()
 			expect(b.base.Joueur_1.Data.collecteur > 0).to.equal(true)
-			expect(b.base.Joueur_1.Data.dernierDepart >= b.maintenant() - 2).to.equal(true)
 		end)
 
-		essai("à la fermeture du serveur, tout est rendu et daté", function(b)
+		essai("à la fermeture du serveur, tout est rendu", function(b)
 			local joueur = arrive(b)
 			b.avancer(100)
 			b.fermer()
 			expect(joueur.renvoi).to.be.ok()
 			expect(profil(b, joueur)).never.to.be.ok()
 			expect(b.base.Joueur_1.MetaData.ActiveSession).never.to.be.ok()
-			expect(b.base.Joueur_1.Data.dernierDepart >= b.maintenant() - 6).to.equal(true)
 		end)
 
 		essai("une session prise par un autre serveur n'est pas écrasée", function(b)
@@ -280,32 +277,15 @@ return function()
 		end, { base = { Joueur_1 = avant } })
 	end)
 
-	describe("Gain d'absence", function()
-		essai("est versé une seule fois, et annoncé après l'état", function(b)
+	describe("Absence", function()
+		essai("ne rapporte rien : argent inchangé, ancien champ dernierDepart laissé tel quel", function(b)
 			b.base.Joueur_1.Data.dernierDepart = b.maintenant() - 3600
+			local ancien = b.base.Joueur_1.Data.dernierDepart
 			local joueur = arrive(b)
-			local panneaux = b.recus("GainHorsLigne", joueur)
-			expect(#panneaux).to.equal(1)
-			-- Sauvegarde v1 : son revenu (renaissance comprise) est oublié, recalculé depuis les achats.
-			local revenu = Regles.revenuParSeconde(sauvegarde().achats)
-			expect(panneaux[1][3]).to.equal(revenu * Reglages.HORS_LIGNE.part * panneaux[1][4])
-			expect(profil(b, joueur).argent).to.equal(100 + panneaux[1][3]) -- au compte, pas au collecteur
-			expect(profil(b, joueur).collecteur).to.equal(0)
-			expect(b.recus("EtatJoueur", joueur)[1][3].argent).to.equal(100 + panneaux[1][3])
+			expect(profil(b, joueur).argent).to.equal(100)
 			b.partir(joueur)
-			b.avancer(0.1)
-			local retour = arrive(b)
-			expect(#b.recus("GainHorsLigne", retour) <= 1).to.equal(true)
-			expect(profil(b, retour).argent < 100 + panneaux[1][3] + 5).to.equal(true)
-		end, { base = { Joueur_1 = sauvegarde() } })
-
-		essai("de moins de 1 : crédité, sans panneau", function(b)
-			b.base.Joueur_1.Data.dernierDepart = b.maintenant() - 1
-			b.base.Joueur_1.Data.revenu = 1
-			local joueur = arrive(b)
-			expect(profil(b, joueur).argent > 100).to.equal(true)
-			expect(profil(b, joueur).argent < 101).to.equal(true)
-			expect(#b.recus("GainHorsLigne", joueur)).to.equal(0)
+			b.avancer(1)
+			expect(b.base.Joueur_1.Data.dernierDepart).to.equal(ancien)
 		end, { base = { Joueur_1 = sauvegarde() } })
 	end)
 

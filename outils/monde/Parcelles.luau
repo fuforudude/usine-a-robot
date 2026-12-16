@@ -555,9 +555,9 @@ return function(R, Disposition, Reglages)
 	local function collecteur(poser, accent)
 		local TOLE = { materiau = MATERIAU.DiamondPlate }
 		poser("Cadre", { 6.4, 0.2, 5.2 }, { 0, 0.1, -1.8 }, SOMBRE, TOLE)
-		local plaque = poser("Plaque", { 5.6, 0.35, 4.4 }, { 0, 0.175, -1.8 }, OR, { reflet = 0.15 })
+		local plaque = poser(NOMS.plaque, { 5.6, 0.35, 4.4 }, { 0, 0.175, -1.8 }, OR, { reflet = 0.15 })
 		plaque.CanTouch = true
-		plaque:AddTag("PlaqueCollecteur")
+		plaque:AddTag(TAGS.plaqueCollecteur)
 		poser(
 			"Symbole",
 			{ 2.6, 0.08, 2.6 },
@@ -587,7 +587,7 @@ return function(R, Disposition, Reglages)
 		poser("Tuyau", { 0.5, 1.1, 1.1 }, { 3.05, 3, 2.8 }, ACIER, { axe = "X" })
 
 		poser("Moniteur", { 5.6, 3.2, 0.7 }, { 0, 6.2, 2.8 }, SOMBRE)
-		poser("Ecran", { 5, 2.6, 0.2 }, { 0, 6.2, 2.35 }, rgb(18, 22, 30), { materiau = MATERIAU.SmoothPlastic })
+		poser(NOMS.ecran, { 5, 2.6, 0.2 }, { 0, 6.2, 2.35 }, rgb(18, 22, 30), { materiau = MATERIAU.SmoothPlastic })
 		poser("Piece", { 2, 2, 0.5 }, { 0, 8.8, 2.8 }, OR, { axe = "Z", reflet = 0.2 })
 	end
 
@@ -1165,7 +1165,7 @@ return function(R, Disposition, Reglages)
 		)
 		tapis(nouveau("Model", NOMS.tapis, parcelle), repere, accent)
 		vente(poseur(nouveau("Model", NOMS.vente, parcelle), Disposition.VENTE), accent)
-		collecteur(poseur(nouveau("Model", "Collecteur", parcelle), Disposition.COLLECTEUR), accent)
+		collecteur(poseur(nouveau("Model", NOMS.collecteur, parcelle), Disposition.COLLECTEUR), accent)
 		local e = Disposition.ENSEIGNE
 		poseur(parcelle, e)(NOMS.enseigne, { e.taille.x, e.taille.y, e.taille.z }, { 0, e.taille.y / 2, 0 }, accent)
 
