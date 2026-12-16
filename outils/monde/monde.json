@@ -34,5 +34,11 @@
     "sortie": "monde/Arenes.rbxm",
     "auteur": "claude",
     "note": "Les 6 arènes de combat (une par parcelle), au-dessus du vide hors de la carte, d'après Disposition.ARENES et ARENE."
+  },
+  "Armes": {
+    "generateur": "outils/monde/Armes.luau",
+    "sortie": "monde/Armes.rbxm",
+    "auteur": "claude",
+    "note": "Les 5 armes (Tool nommé par l'id d'achat, Handle et pièces soudées), pour ServerStorage.Armes, d'après Reglages ; Parcelles en pose une copie agrandie sur chaque porte-arme."
   }
 }

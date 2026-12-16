@@ -22,6 +22,8 @@ local TOLERANCE = 0.01
 -- de l'antenne en cône évasé).
 -- Étage à pleine largeur (2026-12-16) : 6 988 comptées (+6 : murs du bas jusqu'au plancher et plancher de l'étage sur
 -- toute l'emprise, en agrandissant les pièces ; piliers des pans tous les 30 à 45 studs).
+-- Armes (2026-12-16) : 6 988 comptées (cinq porte-armes de 7 pièces et le champ de force du portail, 36 par parcelle, à
+-- la place des cinq décors de la rangée de droite, 37 par parcelle). Les Tools (ServerStorage.Armes) ne comptent pas.
 local BUDGET = 7000
 -- Peinture au sol : plaques plates dont le dessus est à y <= 0,4 (couches du sol de Parcelles.luau, jusqu'à 0,36).
 local SOL_PEINT = 0.4
@@ -457,7 +459,12 @@ local CHAINES = {}
 for n = 0, #Disposition.ETAGES do
 	table.insert(CHAINES, { etage = n, chaine = Disposition.chaine(n) })
 end
-local nombreBoutons, nombreBatiments = 0, 0
+local nombreBoutons, nombreBatiments, nombreArmes = 0, 0, 0
+for _, achat in Reglages.ACHATS do
+	if achat.effet.genre == "arme" then
+		nombreArmes += 1
+	end
+end
 for _, c in CHAINES do
 	for _ in c.chaine.boutons do
 		nombreBoutons += 1
@@ -787,6 +794,23 @@ for numero, plan in Disposition.PARCELLES do
 					zoneLibre(batiment, repere, zone, ou)
 				elseif id == "portail" then
 					zoneLibre(batiment, repere, { x1 = -6, x2 = 6, y1 = 0, y2 = 9, z1 = -52, z2 = -50 }, ou)
+				elseif genre == "arme" then
+					-- Porte-arme : son présentoir, où Gameplay crée le ProximityPrompt.
+					local presentoir = enfant(batiment, NOMS.porteArme, "Part", ou)
+					if presentoir then
+						etiquettes(presentoir, `{ou}.{NOMS.porteArme}`, { [ATTRIBUTS.achatId] = id }, TAGS.porteArme)
+					end
+				elseif id == "portail_securite" then
+					-- Le champ de force bouche toute la porte (CHAMP_FORCE) ; Gameplay le rend solide.
+					local champ = enfant(batiment, NOMS.champForce, "Part", ou)
+					if champ then
+						etiquettes(champ, `{ou}.{NOMS.champForce}`, {}, TAGS.champForce)
+						exacte(champ, repere, Disposition.CHAMP_FORCE, `{ou}.{NOMS.champForce}`)
+						verifier(
+							not champ.CanQuery and champ.Transparency > 0,
+							`{ou}.{NOMS.champForce} : CanQuery ou opaque`
+						)
+					end
 				end
 			end
 		end
@@ -933,7 +957,11 @@ local function controlerMursEtHauteur(parcelle, repere, nom)
 			continue
 		end
 		local b = boitePiece(piece, repere)
-		for _, zone in zones do
+		for i, zone in zones do
+			-- Porte libre, sauf le champ de force du portail de sécurité, fait pour la boucher (zones[1] : la porte).
+			if i == 1 and piece.Name == NOMS.champForce and piece:HasTag(TAGS.champForce) then
+				continue
+			end
 			if b.y2 > zone.boite.y1 + SOL_PEINT + TOLERANCE then
 				verifier(not seTouchent(zone.boite, b), `{nom} : {piece:GetFullName()} bouche {zone.nom}`)
 			end
@@ -1124,6 +1152,56 @@ end
 local piecesRobots = controlerRobots("Robots", false)
 local piecesCorrompus = controlerRobots(NOMS.robotsCorrompus, true)
 
+-- Les armes (construction Armes, ServerStorage.Armes, spec 2026-12-16-armes-course-portail) : un Tool par arme, nommé
+-- par son id, avec sa Part « Handle » ; toute autre pièce est rangée sous le Handle et soudée à lui (WeldConstraint dans
+-- la pièce). Ni script ni pièce ancrée, rien ne collisionne, ne reçoit Touched ni de requête ; au plus 5 pièces (copiées
+-- sur les porte-armes).
+do
+	local CLASSES_ARME = { Folder = true, Tool = true, Part = true, WeldConstraint = true }
+	local racines = roblox.deserializeModel(fs.readFile(`{DOSSIER}/{NOMS.armes}.rbxm`))
+	local racine = racines[1]
+	if
+		verifier(
+			#racines == 1 and racine.Name == NOMS.armes and racine.ClassName == "Folder",
+			`{NOMS.armes}.rbxm : une seule racine, le dossier « {NOMS.armes} »`
+		)
+	then
+		verifier(#racine:GetChildren() == nombreArmes, `{NOMS.armes} : {#racine:GetChildren()} armes`)
+		for _, achat in Reglages.ACHATS do
+			local outil = if achat.effet.genre == "arme" then enfant(racine, achat.id, "Tool", NOMS.armes) else nil
+			local handle = outil and enfant(outil, "Handle", "Part", `{NOMS.armes}.{achat.id}`)
+			if not handle then
+				continue
+			end
+			verifier(
+				outil.RequiresHandle and #outil:GetChildren() == 1,
+				`{NOMS.armes}.{achat.id} : Handle seul attendu`
+			)
+			local pieces = 0
+			for _, d in outil:GetDescendants() do
+				local ou = d:GetFullName()
+				verifier(CLASSES_ARME[d.ClassName], `{ou} : classe {d.ClassName} non prévue`)
+				if d:IsA("BasePart") then
+					pieces += 1
+					verifier(
+						not d.Anchored and not d.CanCollide and not d.CanTouch and not d.CanQuery,
+						`{ou} : ancré ou solide`
+					)
+					verifier(d.Massless, `{ou} : alourdit le personnage`)
+					if d ~= handle then
+						local soudure = d:FindFirstChildOfClass("WeldConstraint")
+						verifier(
+							d.Parent == handle and soudure and soudure.Part0 == handle and soudure.Part1 == d,
+							`{ou} : pas soudée au Handle`
+						)
+					end
+				end
+			end
+			verifier(pieces <= 5, `{NOMS.armes}.{achat.id} : {pieces} pièces`)
+		end
+	end
+end
+
 -- La carte : le bâtiment de l'arène a une seule entrée, une part sur la place, taguée EntreeArene, avec un
 -- ProximityPrompt actif (spec 2026-12-15-combats).
 local entrees = {}
@@ -1256,6 +1334,8 @@ for tag, attendu in
 		[TAGS.batiment] = Reglages.PARCELLES * nombreBatiments,
 		[TAGS.etage] = Reglages.PARCELLES * #Disposition.ETAGES,
 		[TAGS.entreeArene] = 1,
+		[TAGS.porteArme] = Reglages.PARCELLES * nombreArmes,
+		[TAGS.champForce] = Reglages.PARCELLES,
 	}
 do
 	verifier(tags[tag] == attendu, `tag {tag} : {tags[tag] or 0} au lieu de {attendu}`)

@@ -2,7 +2,8 @@
   "name": "usine-a-robots",
   "globIgnorePaths": [
     "monde/Robots.rbxm",
-    "monde/RobotsCorrompus.rbxm"
+    "monde/RobotsCorrompus.rbxm",
+    "monde/Armes.rbxm"
   ],
   "tree": {
     "$className": "DataModel",
@@ -70,6 +71,9 @@
     "ServerStorage": {
       "Bibliotheque": {
         "$path": "bibliotheque"
+      },
+      "Armes": {
+        "$path": "monde/Armes.rbxm"
       }
     }
   }
