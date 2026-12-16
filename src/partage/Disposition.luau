@@ -255,8 +255,9 @@ Disposition.VENTE = { position = point(20, 0, 45), taille = point(10, 8, 6), lac
 local BOUCHE = 0.2 -- studs
 local DEMI_ROBOT = 1.2 -- studs : un robot tient dans 2,4 studs (contrat World)
 
--- Posée sur le mur avant (même axe, dessus du mur à y = 12) : devant le mur elle serait cachée depuis la place.
-Disposition.ENSEIGNE = { position = point(-20, 12, -51), taille = point(12, 8, 2), lacet = 0 } :: Emplacement
+-- Posée sur le mur avant (même axe, dessus du mur à y = 12) : devant le mur elle serait cachée depuis la place. Son haut
+-- est à y = 19, la hauteur utile du rez-de-chaussée (hauteurUtile(0)).
+Disposition.ENSEIGNE = { position = point(-20, 12, -51), taille = point(12, 7, 2), lacet = 0 } :: Emplacement
 
 -- Le propriétaire y apparaît, tourné vers son usine. y est la hauteur du HumanoidRootPart ; taille : zone laissée libre.
 Disposition.APPARITION = { position = point(0, 3, -42), taille = point(6, 0, 6), lacet = 180 } :: Emplacement
@@ -337,15 +338,16 @@ local function decor(id: string, x: number, z: number, taille: Point, xBouton: n
 	bouton(id, xBouton, zBouton)
 end
 
--- Le portail laisse passer les joueurs : libre de x = -6 à 6 et de y = 0 à 9.
-decor("portail", 0, -51, point(20, 14, 2), 8, -44)
+-- Le portail laisse passer les joueurs : libre de x = -6 à 6 et de y = 0 à 9. Son bouton et celui du mur avant sont à
+-- 4 studs du couloir de la porte (x = -6 à 6) : un joueur qui entre par le bord de la porte ne les foule pas.
+decor("portail", 0, -51, point(20, 14, 2), 12, -44)
 decor("mur_gauche", -43, 0, point(2, 12, 100), -36, -26)
 decor("mur_droit", 43, 0, point(2, 12, 100), 28, -36)
 decor("mur_fond", 0, 51, point(84, 12, 2), 3, 44)
 -- Mur avant : ferme l'entrée comme le mur du fond ferme l'autre bout, le portail dans son ouverture (x = -10 à 10, la
 -- largeur du portail, sur toute la hauteur) : il y a donc deux pans de mur, de x = -42 à -10 et de 10 à 42. Le bouton
 -- est du côté gauche du passage, face à celui du portail ; le chemin de l'apparition reste libre.
-decor("mur_avant", 0, -51, point(84, 12, 2), -8, -44)
+decor("mur_avant", 0, -51, point(84, 12, 2), -12, -44)
 BATIMENTS.mur_avant.ouverture = {
 	position = point(0, 0, -51),
 	taille = point(20, 14, 2),
@@ -446,8 +448,14 @@ end
 
 --- Hauteur utile de cet étage (0 : rez-de-chaussée) : du sol de l'étage jusque sous le plancher de l'étage du dessus. Un
 --- décor de l'étage tient dedans, et un mur ne la dépasse pas. Le dernier étage n'a rien au-dessus : même hauteur que
---- l'étage du dessous (un étage de plus, posé plus haut, aurait ce pas-là).
+--- l'étage du dessous (un étage de plus, posé plus haut, aurait ce pas-là). Erreur pour un étage sans plan, et pour le
+--- rez-de-chaussée quand ETAGES est vide (rien n'y fixe de plafond).
 function Disposition.hauteurUtile(etage: number): number
+	-- Sans cette garde, un étage sans plan (ou le bas sans étage au-dessus) redescendrait sans fin.
+	local connu = if etage == 0 then ETAGES[1] elseif etage > 0 then ETAGES[etage] else nil
+	if not connu then
+		error(`hauteur utile inconnue : étage {etage} sans plan dans Disposition.ETAGES`)
+	end
 	local dessus = ETAGES[etage + 1]
 	if dessus then
 		return dessus.plancher.position.y - (if etage == 0 then 0 else ETAGES[etage].hauteur)

@@ -240,9 +240,45 @@ return function()
 			end
 		end)
 
+		it(
+			"n'a aucun bouton dans le couloir d'entrée : de la porte à l'apparition, 3 studs de marge de chaque côté",
+			function()
+				-- Le joueur entre n'importe où dans la largeur de la porte, puis traverse l'apparition : rien à fouler
+				-- sans le vouloir. Au-delà commence l'usine (boutons des améliorateurs devant le tapis), où il va exprès.
+				local MARGE = 3
+				local a = Disposition.APPARITION
+				local couloir = {
+					nom = "couloir d'entrée",
+					x1 = PORTE.position.x - PORTE.taille.x / 2 - MARGE,
+					x2 = PORTE.position.x + PORTE.taille.x / 2 + MARGE,
+					z1 = PORTE.position.z - PORTE.taille.z / 2,
+					z2 = a.position.z + a.taille.z / 2,
+				}
+				local boutons = {}
+				for id, b in Disposition.BOUTONS do
+					table.insert(boutons, rectangle(`bouton {id}`, b.position, b.taille))
+				end
+				table.insert(
+					boutons,
+					rectangle(
+						"bouton etage_1",
+						Disposition.bouton("etage_1").position,
+						Disposition.bouton("etage_1").taille
+					)
+				)
+				for _, r in boutons do
+					if seTouchent(r, couloir) then
+						error(`{r.nom} est dans le couloir d'entrée`)
+					end
+				end
+			end
+		)
+
 		it("pose l'enseigne sur le mur : visible de la place, elle ne se cache pas derrière lui", function()
 			local e = Disposition.ENSEIGNE
 			expect(e.position.y >= mur.taille.y).to.equal(true)
+			-- et sous le plancher de l'étage 1, comme tout le bas
+			expect(e.position.y + e.taille.y <= Disposition.hauteurUtile(0)).to.equal(true)
 		end)
 	end)
 
@@ -257,6 +293,22 @@ return function()
 			expect(Disposition.hauteurUtile(#Disposition.ETAGES)).to.equal(
 				Disposition.hauteurUtile(#Disposition.ETAGES - 1)
 			)
+		end)
+
+		it("refuse un étage sans plan au lieu de redescendre sans fin", function()
+			for _, etage in { -1, 0.5, #Disposition.ETAGES + 1 } do
+				expect(pcall(Disposition.hauteurUtile, etage)).to.equal(false)
+			end
+			-- sans aucun étage, le rez-de-chaussée n'a pas de plafond : erreur aussi
+			local etages = Disposition.ETAGES
+			local sauves = table.clone(etages)
+			table.clear(etages)
+			local ok = pcall(Disposition.hauteurUtile, 0)
+			for i, plan in sauves do
+				etages[i] = plan
+			end
+			expect(ok).to.equal(false)
+			expect(Disposition.hauteurUtile(0)).to.equal(Disposition.ETAGES[1].plancher.position.y)
 		end)
 
 		it("contient tous les bâtiments, murs et décors, du rez-de-chaussée et de l'étage 1", function()

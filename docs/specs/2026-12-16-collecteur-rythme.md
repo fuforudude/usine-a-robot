@@ -69,4 +69,5 @@ Conséquence assumée : le collecteur étant sans limite, un joueur qui reste co
 - **Porte** (`Disposition.PORTE`) : passage libre x = -6 à 6, y = 0 à 9, dans l'axe de la place et de l'apparition ; le chemin apparition -> plaque (5,2 s à pied) coupe le mur à x = -1,2.
 - **Enseigne** : montée sur le mur avant (y = 12, z = -51), sinon le mur la cache depuis la place. Poteaux du cadre à refaire par World.
 - **Hauteur utile** (`Disposition.hauteurUtile(étage)`) : 19 studs au rez-de-chaussée (sous le plancher de l'étage 1) ; l'étage 1, dernier, reprend 19.
+- **Retouches après revue et QA (2026-12-16)** : enseigne ramenée à 12 x 7 (haut à y = 19) ; boutons `mur_avant` (-12, -44) et `portail` (12, -44), à 4 studs du couloir de la porte (test : aucun bouton de la porte à l'apparition, 3 studs de marge) ; garde-corps de l'étage 1 prolongé derrière le palier et l'escalier, dans l'épaisseur du mur du fond ; parabole de l'antenne en cône évasé tourné vers le ciel ; `hauteurUtile` refuse un étage sans plan. `controler.luau` contrôle aussi la hauteur des pièces posées directement sous la parcelle (l'enseigne).
 

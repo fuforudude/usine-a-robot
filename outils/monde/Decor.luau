@@ -113,7 +113,7 @@ return function(R, Disposition)
 		{ "Baril", -0.8, 48 },
 		{ "Baril", 2.6, 48 },
 		{ "Cone", -7.6, -48.3 }, -- devant le portail (z de -52 à -50), sans le toucher
-		{ "Cone", -14.6, -45.2 },
+		{ "Cone", -13.4, -48.6 }, -- contre le mur avant, derrière le bouton du mur (z de -46 à -42)
 	}
 	for _, plan in Disposition.PARCELLES do
 		local p = plan.position
