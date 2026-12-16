@@ -74,7 +74,11 @@ if (!seulementCartes) {
 	reussir("Format (StyLua)", "stylua", ["--check", "src", "tests", "outils"]);
 	reussir("Lint (Selene)", "selene", ["src"]);
 	reussir("Types Luau (luau-lsp)", node, ["outils/analyser-types.mjs"]);
-	reussir("Tests de l'outil de publication (Node)", node, ["--test", "outils/publier.test.mjs"]);
+	reussir("Tests des outils de publication et d'intégration (Node)", node, [
+		"--test",
+		"outils/publier.test.mjs",
+		"outils/integrer.test.mjs",
+	]);
 	reussir("Tests des règles (Lune)", ...lune("outils/tests/lancer-specs.luau"));
 }
 

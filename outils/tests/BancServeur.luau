@@ -12,7 +12,7 @@ local LATENCE = 0.05 -- s par appel au faux DataStore
 
 -- Lues d'avance : fs.readFile rend la main à Lune, ce qu'un fil du banc ne doit jamais faire.
 local sources = { [PROFILE_STORE] = fs.readFile(PROFILE_STORE) }
-for _, dossier in { "src/partage/", "src/serveur/" } do
+for _, dossier in { "src/partage/", "src/serveur/", "outils/qa/" } do
 	for _, fichier in fs.readDir(dossier) do
 		if string.match(fichier, "%.luau$") then
 			sources[dossier .. fichier] = fs.readFile(dossier .. fichier)
@@ -170,6 +170,12 @@ function Banc.nouveau(options)
 		function i.SetAttribute(_, cle, valeur)
 			i.attributs[cle] = valeur
 		end
+		function i.GetAttribute(_, cle)
+			return i.attributs[cle]
+		end
+		function i.Destroy()
+			p.Parent = nil
+		end
 		function i.FindFirstAncestorOfClass(_, c)
 			local ancetre = i.Parent
 			while ancetre and ancetre.ClassName ~= c do
@@ -273,7 +279,7 @@ function Banc.nouveau(options)
 		Players = Players,
 		Workspace = Workspace,
 		ReplicatedStorage = ReplicatedStorage,
-		ServerScriptService = { ServerPackages = { ProfileStore = PROFILE_STORE } },
+		ServerScriptService = { Serveur = serveur, ServerPackages = { ProfileStore = PROFILE_STORE } },
 		CollectionService = {
 			GetTagged = function(_, tag)
 				return table.clone(tagues[tag] or {})
@@ -323,41 +329,65 @@ function Banc.nouveau(options)
 	}
 
 	local cache = {}
+	local function environnement(script, chemin)
+		local env = {
+			game = jeu,
+			require = banc.charger,
+			script = script or { Parent = serveur, Name = chemin },
+			task = task,
+			os = {
+				clock = function()
+					return temps
+				end,
+				time = function()
+					return EPOQUE + math.floor(temps) + banc.decalage
+				end,
+			},
+			print = rien,
+			coroutine = setmetatable({ resume = reprendre }, { __index = coroutine }),
+			warn = function(...)
+				table.insert(banc.avertissements, table.concat({ ... }, " "))
+			end,
+			Vector3 = roblox.Vector3,
+			CFrame = roblox.CFrame,
+			Instance = {
+				new = function(classe)
+					return instance(classe, classe)
+				end,
+			},
+		}
+		return setmetatable(env, { __index = _G })
+	end
 	--- Un module du jeu, par son chemin (chargé une fois par banc).
 	function banc.charger(chemin, script)
 		if cache[chemin] == nil then
-			local env = {
-				game = jeu,
-				require = banc.charger,
-				script = script or { Parent = serveur, Name = chemin },
-				task = task,
-				os = {
-					clock = function()
-						return temps
-					end,
-					time = function()
-						return EPOQUE + math.floor(temps) + banc.decalage
-					end,
-				},
-				print = rien,
-				coroutine = setmetatable({ resume = reprendre }, { __index = coroutine }),
-				warn = function(...)
-					table.insert(banc.avertissements, table.concat({ ... }, " "))
-				end,
-				Vector3 = roblox.Vector3,
-				CFrame = roblox.CFrame,
-				Instance = {
-					new = function(classe)
-						return instance(classe, classe)
-					end,
-				},
-			}
 			cache[chemin] = luau.load(sources[chemin], {
 				debugName = chemin,
-				environment = setmetatable(env, { __index = _G }),
+				environment = environnement(script, chemin),
 			})() or true
 		end
 		return cache[chemin]
+	end
+	--- Lance un script d'outils/qa dans un fil du banc, comme execute_luau le ferait côté serveur, en remplaçant sa ligne
+	--- « local COMMANDE = … » par `commande` (code Luau). Rend { fini, resultat, erreur } ; `fini` passe à true quand le
+	--- script a rendu la main, après banc.avancer() si le script attend.
+	function banc.outil(chemin, commande)
+		local sortie = { fini = false }
+		local source = string.gsub(sources[chemin], "local COMMANDE = [^\n]*", function()
+			return "local COMMANDE = " .. commande
+		end, 1)
+		task.spawn(function()
+			local ok, resultat = pcall(function()
+				return luau.load(source, { debugName = chemin, environment = environnement(nil, chemin) })()
+			end)
+			sortie.fini = true
+			if ok then
+				sortie.resultat = resultat
+			else
+				sortie.erreur = tostring(resultat)
+			end
+		end)
+		return sortie
 	end
 	function banc.module(nom)
 		return banc.charger(serveur[nom])
