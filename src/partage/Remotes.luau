@@ -44,7 +44,7 @@
 --     (ReglesArmes.cible : vivante, sans ForceField, pas soi, à portée, dans l'angle de visée, en vue pour un tir) et
 --     les dégâts (Reglages). Ignoré sans réponse : visée pas un Vector3 fini, pas d'arme en main, personnage mort, coup
 --     plus rapproché que 1 / cadence. Frapper retire sa propre protection d'apparition. Un coup mortel fait passer
---     tout l'argent de la victime au tueur : EtatJoueur et Message aux deux.
+--     25 % de l'argent de la victime (Reglages.JOUEURS.partVol) au tueur : EtatJoueur et Message aux deux.
 -- Prendre une arme : aucun RemoteEvent, le serveur écoute le ProximityPrompt de chaque porte-arme (Disposition).
 -- Les achats (machines, portes, décors et étages) ne passent par aucun RemoteEvent : le serveur écoute Touched sur
 -- les boutons. De même pour vider le collecteur : le serveur écoute Touched sur la plaque (tag PlaqueCollecteur).

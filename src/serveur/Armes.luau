@@ -1,6 +1,6 @@
 --!strict
 -- Armes et combat entre joueurs (spec 2026-12-16-armes-course-portail) : porte-armes (ProximityPrompt, l'arme va dans
--- le Backpack), coups validés (remote Attaquer), mort ou départ moins de delaiVol après un coup (tout l'argent passe à
+-- le Backpack), coups validés (remote Attaquer), mort ou départ moins de delaiVol après un coup (une part de l'argent passe à
 -- son auteur, Armes.partir appelé par Joueurs avant la sauvegarde), apparition protégée (ForceField),
 -- portail de sécurité (groupes de collision, et renvoi des intrus par le serveur). Règles : partage/ReglesArmes.
 -- L'inventaire se vide à la mort sans code : Roblox recrée le Backpack à chaque apparition.
@@ -187,14 +187,14 @@ local function solder(victime: Player, depart: boolean)
 	Usine.envoyerEtat(tueur)
 	local somme = Nombres.abreger(montant)
 	if depart then
-		message(tueur, `{victime.DisplayName} a fui le combat : tu prends son argent, +{somme}.`, "succes")
+		message(tueur, `{victime.DisplayName} a fui le combat : tu prends une part de son argent, +{somme}.`, "succes")
 		return
 	end
 	Usine.envoyerEtat(victime)
-	message(tueur, `Tu as vaincu {victime.DisplayName} et pris son argent : +{somme}.`, "succes")
+	message(tueur, `Tu as vaincu {victime.DisplayName} et pris une part de son argent : +{somme}.`, "succes")
 	message(
 		victime,
-		`{tueur.DisplayName} t'a vaincu et a pris ton argent : -{somme}. Ton collecteur est intact.`,
+		`{tueur.DisplayName} t'a vaincu et a pris une part de ton argent : -{somme}. Ton collecteur est intact.`,
 		"erreur"
 	)
 end

@@ -131,7 +131,7 @@ return function()
 
 	describe("Mort", function()
 		essai(
-			"tout l'argent de la victime passe au tueur, message aux deux, collecteur de la victime intact",
+			"25 % de l'argent de la victime passent au tueur, message aux deux, collecteur de la victime intact",
 			function(b)
 				local tueur, victime, _, racine = duel(b)
 				profil(b, tueur).argent = 40
@@ -141,11 +141,11 @@ return function()
 				armer(b, tueur, "cuve")
 				b.envoyer(tueur, "Attaquer", racine.Position)
 				expect(vie(victime)).to.equal(0)
-				expect(profil(b, tueur).argent).to.equal(540)
-				expect(profil(b, victime).argent).to.equal(0)
+				expect(profil(b, tueur).argent).to.equal(165)
+				expect(profil(b, victime).argent).to.equal(375)
 				expect(profil(b, victime).collecteur).to.equal(70)
-				expect(dernier(b, "EtatJoueur", tueur)[3].argent).to.equal(540)
-				expect(dernier(b, "EtatJoueur", victime)[3].argent).to.equal(0)
+				expect(dernier(b, "EtatJoueur", tueur)[3].argent).to.equal(165)
+				expect(dernier(b, "EtatJoueur", victime)[3].argent).to.equal(375)
 				expect(dernier(b, "Message", tueur)[4]).to.equal("succes")
 				expect(dernier(b, "Message", victime)[4]).to.equal("erreur")
 			end
@@ -160,13 +160,13 @@ return function()
 			profil(b, victime).argent = 30
 			b.avancer(2)
 			b.envoyer(tueur, "Attaquer", racine.Position)
-			expect(profil(b, tueur).argent).to.equal(500)
+			expect(profil(b, tueur).argent).to.equal(125)
 			expect(profil(b, victime).argent).to.equal(30)
 		end)
 
-		essai("pas de message quand la victime n'a pas d'argent", function(b)
+		essai("pas de message quand la part volée vaut 0 (argent nul ou trop petit)", function(b)
 			local tueur, victime, _, racine = duel(b)
-			profil(b, victime).argent = 0
+			profil(b, victime).argent = 3
 			victime.Character.Humanoid.Health = 10
 			armer(b, tueur, "cuve")
 			b.envoyer(tueur, "Attaquer", racine.Position)
@@ -199,8 +199,8 @@ return function()
 			b.avancer(DELAI - 1)
 			victime.Character.Humanoid:TakeDamage(1000)
 			b.avancer(0)
-			expect(profil(b, tueur).argent).to.equal(540)
-			expect(profil(b, victime).argent).to.equal(0)
+			expect(profil(b, tueur).argent).to.equal(165)
+			expect(profil(b, victime).argent).to.equal(375)
 			expect(dernier(b, "Message", tueur)[4]).to.equal("succes")
 			expect(dernier(b, "Message", victime)[4]).to.equal("erreur")
 		end)
@@ -210,11 +210,11 @@ return function()
 			b.avancer(2)
 			victime.Character.Humanoid.Health = 0
 			b.avancer(0)
-			expect(profil(b, tueur).argent).to.equal(540)
+			expect(profil(b, tueur).argent).to.equal(165)
 			profil(b, victime).argent = 30 -- gagné depuis : ni la même mort ni le départ ne le reprennent
 			b.partir(victime)
 			b.avancer(0)
-			expect(profil(b, tueur).argent).to.equal(540)
+			expect(profil(b, tueur).argent).to.equal(165)
 		end)
 
 		essai("départ du serveur dans le délai : l'argent va au dernier attaquant, avant la sauvegarde", function(b)
@@ -222,8 +222,8 @@ return function()
 			b.avancer(2)
 			b.partir(victime)
 			b.avancer(5)
-			expect(profil(b, tueur).argent).to.equal(540)
-			expect(b.base[`Joueur_{victime.UserId}`].Data.argent).to.equal(0)
+			expect(profil(b, tueur).argent).to.equal(165)
+			expect(b.base[`Joueur_{victime.UserId}`].Data.argent).to.equal(375)
 			expect(dernier(b, "Message", tueur)[4]).to.equal("succes")
 		end)
 

@@ -9,6 +9,7 @@ local Combats = require(script.Combats)
 local Donnees = require(script.Donnees)
 local Joueurs = require(script.Joueurs)
 local Parcelles = require(script.Parcelles)
+local Qa = require(script.Qa)
 local Usine = require(script.Usine)
 
 Remotes.obtenir("EtatJoueur") -- crée tous les RemoteEvent, que les clients attendent
@@ -18,3 +19,4 @@ Usine.demarrer()
 Combats.demarrer()
 Armes.demarrer()
 Joueurs.demarrer()
+Qa.demarrer() -- pont de QA : seulement dans Studio

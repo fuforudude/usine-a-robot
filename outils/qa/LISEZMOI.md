@@ -1,14 +1,32 @@
 # Préparer un état de jeu pour la QA
 
-`outils/qa/qa.luau` lit et règle le profil d'un joueur dans Studio, pose la parcelle dans un état nommé, simule une ancienne
-sauvegarde et remet tout comme avant. Il passe par les vrais services (`Donnees`, `Usine`, `Parcelles`, `Combats`) et le
-vrai `ProfileStore`. Il est hors de `src/` : ni `default.project.json` ni `rojo build` ne l'incluent. Les specs de
-`outils/tests/services/Qa.spec.luau` le font tourner sous Lune.
+Les actions de QA lisent et règlent le profil d'un joueur dans Studio, posent la parcelle dans un état nommé, simulent une
+ancienne sauvegarde et remettent tout comme avant. Elles passent par les vrais services (`Donnees`, `Usine`, `Parcelles`,
+`Combats`) et le vrai `ProfileStore`, **dans la VM du jeu** : un script d'`execute_luau` qui ferait `require` des modules en
+reçoit ses propres copies (`Parcelles.numero` et `Donnees.obtenir` vides, `leaderstats` détruit pour de bon).
+
+## Le pont
+`src/serveur/Qa.luau` (code des actions) crée, **seulement si `RunService:IsStudio()`**, une `BindableFunction` `PontQa` dans
+`ServerStorage` (jamais visible des clients). Sur un serveur publié, `Qa.demarrer()` ne fait rien : le pont n'existe pas.
+`outils/qa/qa.luau` n'est plus que le petit script qui appelle le pont. Pas de `loadstring`. Les specs de
+`outils/tests/services/Qa.spec.luau` font tourner le tout sous Lune.
 
 ## Lancer
 `execute_luau`, test en jeu (mode Play), contexte serveur, **après l'arrivée du joueur**. Texte à passer : tout le contenu de
-`qa.luau`, dont on remplace **seulement la ligne 5** `local COMMANDE = { action = "lire" }`. La sortie est un texte : le
-profil après l'action. Une erreur commence par `[qa]`.
+`outils/qa/qa.luau`, dont on remplace **seulement la ligne 4** `local COMMANDE = { action = "lire" }`. Exemple :
+```lua
+local COMMANDE = { action = "etat", nom = "rez_complet", argent = 500 }
+
+local pont = game:GetService("ServerStorage"):FindFirstChild("PontQa")
+	or error("[qa] pont absent : lancer le test en jeu (Play) dans Studio, côté serveur", 0)
+local reponse = pont:Invoke(COMMANDE)
+if not reponse.ok then
+	error(reponse.texte, 0)
+end
+return reponse.texte
+```
+La sortie est un texte : le profil après l'action. Une erreur commence par `[qa]`. « pont absent » : pas en mode Play, ou
+contexte client, ou joueur pas encore arrivé (le pont est créé au démarrage du serveur).
 
 ## Commandes (la table `COMMANDE`)
 | COMMANDE | Effet |
@@ -33,6 +51,7 @@ depuis sa vraie sauvegarde. À faire avant d'arrêter le test si le joueur doit 
 restaurer ne casse rien : le mock n'existe qu'en mémoire.
 
 ## Limites
-- Rien de tout cela n'a été essayé dans Studio : seulement sous Lune, sur le faux Roblox. Si `lire` répond « profil pas chargé
-  (ou module Donnees non partagé) », `execute_luau` ne partage pas les modules avec les scripts du jeu : le dire.
+- Le pont n'a pas été essayé dans Studio : seulement sous Lune, sur le faux Roblox (y compris « hors Studio, pas de pont »).
+  Si `Invoke` lève une erreur au lieu de rendre `{ ok, texte }`, ou si `PontQa` reste introuvable en Play, le dire.
+- La commande traverse le pont par copie : que des valeurs simples (nombres, textes, tables), pas de fonctions.
 - Les pièces en vol et un combat en cours sont perdus au rechargement (comme au départ d'un joueur).
