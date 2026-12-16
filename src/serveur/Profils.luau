@@ -17,6 +17,11 @@ local MIGRATIONS: Migrations = {
 		donnees.combat = { niveauMax = 0, trophees = 0, pieces = 0, ameliorations = {} }
 		return donnees
 	end,
+	-- 2 -> 3 : les ventes de robots passent par le collecteur, vide au départ.
+	[2] = function(donnees)
+		donnees.collecteur = 0
+		return donnees
+	end,
 }
 
 local Profils = {}
@@ -90,6 +95,7 @@ function Profils.lire(brut: any): (Profil?, RefusLecture?)
 		not donnees
 		or not combat
 		or not nombreValable(donnees.argent)
+		or not nombreValable(donnees.collecteur)
 		or not entierValable(donnees.etages)
 		or typeof(donnees.achats) ~= "table"
 	then
@@ -105,6 +111,7 @@ function Profils.lire(brut: any): (Profil?, RefusLecture?)
 	return {
 		version = Reglages.DONNEES.version,
 		argent = donnees.argent,
+		collecteur = donnees.collecteur,
 		achats = achats,
 		etages = donnees.etages,
 		combat = combat,
@@ -129,6 +136,14 @@ function Profils.arriver(profil: Profil, maintenant: number): (number, number)
 	profil.argent += gain
 	Profils.dater(profil, maintenant)
 	return gain, duree
+end
+
+--- Fait passer tout le collecteur dans l'argent, sans attente ; rend le montant versé (0 si le collecteur était vide).
+function Profils.vider(profil: Profil): number
+	local montant = profil.collecteur
+	profil.argent += montant
+	profil.collecteur = 0
+	return montant
 end
 
 --- Vérifie, débite et marque l'achat (ou l'étage) sans aucune attente entre les trois ; rend la raison du refus, ou nil.

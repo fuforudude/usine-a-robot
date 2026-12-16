@@ -126,7 +126,7 @@ return function()
 			function()
 				local brut = sauvegarde()
 				local profil = Profils.lire(brut)
-				expect(profil.version).to.equal(2)
+				expect(profil.version).to.equal(Reglages.DONNEES.version)
 				expect(profil.argent).to.equal(12.5)
 				expect(profil.achats.presse_engrenages).to.equal(true)
 				expect(profil.dernierDepart).to.equal(5000)
@@ -189,6 +189,63 @@ return function()
 
 		it("garde un étage au-delà de ceux du jeu (il peut y revenir)", function()
 			expect(Profils.lire(sauvegarde2("etages", 7)).etages).to.equal(7)
+		end)
+	end)
+
+	describe("Version 3 : collecteur", function()
+		it("migre les versions 1 et 2 avec un collecteur vide, sans toucher à l'argent", function()
+			for _, brut in { sauvegarde(), sauvegarde2() } do
+				local profil = Profils.lire(brut)
+				expect(profil.version).to.equal(3)
+				expect(profil.collecteur).to.equal(0)
+				expect(profil.argent).to.equal(brut.argent)
+				expect(brut.collecteur).never.to.be.ok() -- la sauvegarde lue est intacte
+			end
+		end)
+
+		it("donne un collecteur vide à un nouveau joueur", function()
+			expect(Regles.profilNeuf().collecteur).to.equal(0)
+		end)
+
+		it("retrouve le montant du collecteur au retour", function()
+			local brut = sauvegarde2()
+			brut.version, brut.collecteur = 3, 1234.5
+			expect(Profils.lire(brut).collecteur).to.equal(1234.5)
+		end)
+
+		it("refuse une version 3 dont le collecteur est abîmé", function()
+			for _, valeur in { "abc", -1, 0 / 0, math.huge } do
+				local brut = sauvegarde2()
+				brut.version, brut.collecteur = 3, valeur
+				expect(refus(brut)).to.equal("illisible")
+			end
+			local sans = sauvegarde2()
+			sans.version = 3
+			expect(refus(sans)).to.equal("illisible")
+		end)
+	end)
+
+	describe("Vidage du collecteur", function()
+		it("fait passer tout le collecteur dans l'argent et rend le montant", function()
+			local profil = Regles.profilNeuf()
+			profil.argent, profil.collecteur = 10, 32.5
+			expect(Profils.vider(profil)).to.equal(32.5)
+			expect(profil.argent).to.equal(42.5)
+			expect(profil.collecteur).to.equal(0)
+		end)
+
+		it("ne fait rien d'un collecteur vide", function()
+			local profil = Regles.profilNeuf()
+			profil.argent = 10
+			expect(Profils.vider(profil)).to.equal(0)
+			expect(profil.argent).to.equal(10)
+		end)
+
+		it("ne laisse pas acheter avec l'argent du collecteur", function()
+			local profil = Regles.profilNeuf()
+			profil.collecteur = 1e9
+			expect(Profils.acheter(profil, "presse_engrenages", JOUEUR, JOUEUR)).to.equal("trop_pauvre")
+			expect(profil.collecteur).to.equal(1e9)
 		end)
 	end)
 

@@ -33,7 +33,12 @@ Reglages.ETAT = {
 }
 
 Reglages.DONNEES = {
-	version = 2, -- version du profil sauvegardé (2 : étages et combats, renaissance retirée)
+	version = 3, -- version du profil sauvegardé (2 : étages et combats, renaissance retirée ; 3 : collecteur)
+}
+
+Reglages.COLLECTEUR = {
+	antiRebond = 1, -- s au moins entre deux vidages du collecteur par un même joueur (la plaque touche plusieurs fois)
+	portee = 12, -- studs au plus entre le personnage et le centre de la plaque : un faux contact à distance est ignoré
 }
 
 local function generateur(
