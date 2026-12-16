@@ -41,6 +41,11 @@
 --       Batiments : Folder
 --         <id d'achat> : Model, tag « Batiment », attributs AchatId : string et Parcelle : number.
 --             Toutes ses parts Anchored et CanTouch = false. Il contient tout ce qui doit disparaître avec lui.
+--       Collecteur : Model près de la vente du rez-de-chaussée (spec 2026-12-16-collecteur-rythme), toujours visible :
+--         Plaque : Part, tag « PlaqueCollecteur », Anchored, CanTouch = true. Gameplay écoute son Touched : le
+--             propriétaire vivant qui la touche vide son collecteur dans son argent. Une plaque hors d'une parcelle est
+--             ignorée ; un collecteur absent (carte pas encore à jour) n'est pas une erreur.
+--         Ecran : Part qui reçoit l'affichage du montant (UI, côté client : EtatJoueur.collecteur).
 --   Aucun script dans la carte. Le point d'apparition d'une parcelle n'a pas d'instance : Gameplay place le personnage
 --   avec APPARITION. Les pièces n'existent pas côté serveur : chaque client les crée et les anime chez lui.
 --   Player (posé par Gameplay) : attribut Parcelle : number (1 à 6), absent tant qu'aucune parcelle n'est attribuée.
@@ -125,6 +130,9 @@ Disposition.NOMS = {
 	arenes = "Arenes",
 	prefixeArene = "Arene", -- suivi du numéro de la parcelle
 	robotsCorrompus = "RobotsCorrompus", -- ReplicatedStorage : version ennemie de chaque robot, mêmes noms
+	collecteur = "Collecteur",
+	plaque = "Plaque",
+	ecran = "Ecran",
 }
 
 Disposition.ATTRIBUTS = {
@@ -141,6 +149,7 @@ Disposition.TAGS = {
 	batiment = "Batiment",
 	etage = "Etage",
 	entreeArene = "EntreeArene", -- part du bâtiment arène (place centrale) avec un ProximityPrompt : ouvre l'écran des combats
+	plaqueCollecteur = "PlaqueCollecteur", -- plaque du collecteur d'une parcelle : la toucher le vide (serveur)
 }
 
 local function point(x: number, y: number, z: number): Point

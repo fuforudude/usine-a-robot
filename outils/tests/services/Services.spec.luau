@@ -86,9 +86,9 @@ return function()
 			local suivant = arrive(b, 2)
 			-- Première vente du suivant au plus tôt : une période, puis le trajet.
 			b.avancer(1 + b.charger("src/partage/Regles.luau").dureeTrajet("presse_boulons") - 0.5)
-			expect(profil(b, suivant).argent).to.equal(0)
+			expect(profil(b, suivant).collecteur).to.equal(0)
 			b.avancer(1)
-			expect(profil(b, suivant).argent).to.equal(1)
+			expect(profil(b, suivant).collecteur).to.equal(1)
 		end)
 
 		essai("un 7e joueur est renvoyé sans chargement, les six autres restent", function(b)
@@ -223,7 +223,7 @@ return function()
 			b.Heartbeat:Fire() -- la boucle de ProfileStore
 			b.avancer(1)
 			expect(profil(b, joueur)).to.be.ok()
-			expect(b.base.Joueur_1.Data.argent > 0).to.equal(true)
+			expect(b.base.Joueur_1.Data.collecteur > 0).to.equal(true)
 			expect(b.base.Joueur_1.Data.dernierDepart >= b.maintenant() - 2).to.equal(true)
 		end)
 
@@ -289,7 +289,8 @@ return function()
 			-- Sauvegarde v1 : son revenu (renaissance comprise) est oublié, recalculé depuis les achats.
 			local revenu = Regles.revenuParSeconde(sauvegarde().achats)
 			expect(panneaux[1][3]).to.equal(revenu * Reglages.HORS_LIGNE.part * panneaux[1][4])
-			expect(profil(b, joueur).argent).to.equal(100 + panneaux[1][3])
+			expect(profil(b, joueur).argent).to.equal(100 + panneaux[1][3]) -- au compte, pas au collecteur
+			expect(profil(b, joueur).collecteur).to.equal(0)
 			expect(b.recus("EtatJoueur", joueur)[1][3].argent).to.equal(100 + panneaux[1][3])
 			b.partir(joueur)
 			b.avancer(0.1)
@@ -344,88 +345,111 @@ return function()
 		end)
 	end)
 
-	describe("Achat automatique", function()
-		local PRIX = Reglages.PAR_ID.presse_engrenages.prix
-
-		-- Joueur trop pauvre, debout sur le bouton de la presse à engrenages.
-		local function attendre(b)
-			local joueur = arrive(b)
+	describe("Collecteur", function()
+		-- Joueur chargé, debout près de son usine, après une première vente : son collecteur n'est pas vide.
+		local function avecVente(b, id)
+			local joueur = arrive(b, id)
 			local racine = b.apparaitre(joueur, Vector3.new(0, 3, 0))
-			b.toucher(racine, b.boutons[1].presse_engrenages)
-			b.avancer(0)
-			expect(profil(b, joueur).achats.presse_engrenages).never.to.be.ok()
+			b.avancer(15)
+			expect(profil(b, joueur).collecteur > 0).to.equal(true)
 			return joueur, racine
 		end
 
-		essai("rester sur le bouton achète dès que c'est payable, une seule fois", function(b)
-			local joueur = attendre(b)
-			for _ = 1, 600 do
-				b.avancer(0.1)
-				if profil(b, joueur).achats.presse_engrenages then
-					break
-				end
-				expect(profil(b, joueur).argent < PRIX).to.equal(true)
+		essai(
+			"le propriétaire sur la plaque vide tout le collecteur dans son compte, état envoyé tout de suite",
+			function(b)
+				local joueur, racine = avecVente(b)
+				local montant = profil(b, joueur).collecteur
+				local envois = #b.recus("EtatJoueur", joueur)
+				b.toucher(racine, b.plaques[1])
+				b.avancer(0)
+				expect(profil(b, joueur).argent).to.equal(montant)
+				expect(profil(b, joueur).collecteur).to.equal(0)
+				expect(#b.recus("EtatJoueur", joueur)).to.equal(envois + 1)
+				local etat = dernier(b, "EtatJoueur", joueur)[3]
+				expect(etat.argent).to.equal(montant)
+				expect(etat.collecteur).to.equal(0)
 			end
-			expect(profil(b, joueur).achats.presse_engrenages).to.equal(true)
-			expect(profil(b, joueur).argent).to.equal(0) -- des pièces de 1, prix exact
-			expect(b.batiments[1].presse_engrenages.Parent).to.be.ok()
-			b.avancer(5)
-			expect(profil(b, joueur).argent > 0).to.equal(true) -- pas de second débit
+		)
+
+		essai("un autre joueur sur la plaque ne prend rien et ne vide rien", function(b)
+			local joueur = avecVente(b)
+			local voisin, racineVoisin = avecVente(b, 2)
+			local montant = profil(b, joueur).collecteur
+			b.toucher(racineVoisin, b.plaques[1])
+			b.avancer(0)
+			expect(profil(b, joueur).collecteur >= montant).to.equal(true)
+			expect(profil(b, joueur).argent).to.equal(0)
+			expect(profil(b, voisin).argent).to.equal(0)
+			expect(profil(b, voisin).collecteur > 0).to.equal(true) -- son propre collecteur reste aussi
 		end)
 
-		essai("parti du bouton : pas d'achat, puis achat s'il y revient", function(b)
-			local joueur, racine = attendre(b)
-			racine.Position = b.boutons[1].presse_engrenages.Position + Vector3.new(6, 3, 0)
-			b.avancer(60)
-			expect(profil(b, joueur).argent > PRIX).to.equal(true)
+		essai("refuse un contact de loin, d'un mort ou d'un objet", function(b)
+			local joueur, racine = avecVente(b)
+			local plaque = b.plaques[1]
+			racine.Position = plaque.Position + Vector3.new(30, 0, 0)
+			plaque.Touched:Fire(racine)
+			plaque.Touched:Fire(b.instance("Part", "caillou", b.Workspace))
+			b.avancer(0)
+			joueur.Character.Humanoid.Health = 0
+			b.toucher(racine, plaque)
+			b.avancer(0)
+			expect(profil(b, joueur).argent).to.equal(0)
+			expect(profil(b, joueur).collecteur > 0).to.equal(true)
+		end)
+
+		essai("anti-rebond : un second contact trop rapproché ne vide rien", function(b)
+			local joueur, racine = avecVente(b)
+			b.toucher(racine, b.plaques[1])
+			b.avancer(0)
+			local argent = profil(b, joueur).argent
+			profil(b, joueur).collecteur = 50
+			b.toucher(racine, b.plaques[1])
+			b.avancer(0)
+			expect(profil(b, joueur).collecteur).to.equal(50)
+			b.avancer(Reglages.COLLECTEUR.antiRebond)
+			local collecteur = profil(b, joueur).collecteur
+			b.toucher(racine, b.plaques[1])
+			b.avancer(0)
+			expect(profil(b, joueur).argent).to.equal(argent + collecteur)
+			expect(profil(b, joueur).collecteur).to.equal(0)
+		end)
+
+		essai("ne laisse rien acheter avant d'avoir vidé le collecteur", function(b)
+			local joueur, racine = avecVente(b)
+			profil(b, joueur).collecteur = 1e6
+			b.toucher(racine, b.boutons[1].presse_engrenages)
+			b.avancer(0)
 			expect(profil(b, joueur).achats.presse_engrenages).never.to.be.ok()
+			b.toucher(racine, b.plaques[1])
+			b.avancer(0)
 			b.toucher(racine, b.boutons[1].presse_engrenages)
 			b.avancer(0)
 			expect(profil(b, joueur).achats.presse_engrenages).to.equal(true)
 		end)
 
-		essai("mort sur le bouton, ou sans personnage : pas d'achat", function(b)
-			local joueur = attendre(b)
-			joueur.Character.Humanoid.Health = 0
-			b.avancer(60)
-			joueur.Character = nil
-			b.avancer(5)
-			expect(profil(b, joueur).argent > PRIX).to.equal(true)
-			expect(profil(b, joueur).achats.presse_engrenages).never.to.be.ok()
-		end)
-
-		essai("parti du jeu : pas d'achat", function(b)
-			local joueur = attendre(b)
-			b.avancer(5)
+		essai("quitter puis revenir rend le collecteur avec le même montant", function(b)
+			local joueur = avecVente(b)
+			profil(b, joueur).collecteur = 1234.5
 			b.partir(joueur)
-			b.avancer(60)
-			expect(b.base.Joueur_1.Data.achats.presse_engrenages).never.to.be.ok()
-		end)
-
-		essai("sur le bouton d'un autre : pas d'achat, pour personne", function(b)
-			local joueur, voisin = arrive(b), arrive(b, 2)
-			local racine = b.apparaitre(voisin, Vector3.new(0, 3, 0))
-			b.toucher(racine, b.boutons[1].presse_engrenages)
-			b.avancer(60)
-			expect(profil(b, joueur).achats.presse_engrenages).never.to.be.ok()
-			expect(profil(b, voisin).achats.presse_engrenages).never.to.be.ok()
-		end)
-
-		essai("parcelle réattribuée pendant l'attente : ni le suivant ni l'ancien n'achète", function(b)
-			local ancien = attendre(b)
-			b.partir(ancien)
 			b.avancer(1)
-			local suivant = arrive(b, 2)
-			expect(suivant.attributs.Parcelle).to.equal(1)
-			local retour = arrive(b, 1)
-			expect(retour.attributs.Parcelle).to.equal(2)
-			local racine = b.apparaitre(retour, Vector3.new(0, 3, 0))
-			racine.Position = b.boutons[1].presse_engrenages.Position + Vector3.new(0, 3, 0) -- son ancien bouton
-			b.avancer(60)
-			for _, joueur in { suivant, retour } do
-				expect(profil(b, joueur).argent > PRIX).to.equal(true)
-				expect(profil(b, joueur).achats.presse_engrenages).never.to.be.ok()
-			end
+			expect(b.base.Joueur_1.Data.collecteur).to.equal(1234.5)
+			local retour = arrive(b)
+			expect(profil(b, retour).collecteur).to.equal(1234.5)
+			expect(b.recus("EtatJoueur", retour)[1][3].collecteur).to.equal(1234.5)
+		end)
+
+		it("sans modèle Collecteur : aucune erreur, puis la plaque posée plus tard marche", function()
+			local b = Banc.nouveau({ sansCollecteur = true })
+			local joueur, racine = avecVente(b)
+			expect(#b.avertissements).to.equal(0)
+			b.poserCollecteur(1)
+			b.avancer(0)
+			b.toucher(racine, b.plaques[1])
+			b.avancer(0)
+			expect(profil(b, joueur).argent > 0).to.equal(true)
+			expect(profil(b, joueur).collecteur).to.equal(0)
+			expect(b.erreurs[1]).never.to.be.ok()
 		end)
 	end)
 
@@ -439,9 +463,11 @@ return function()
 			expect(math.abs(naissance[5] - b.Workspace.GetServerTimeNow()) < 0.5).to.equal(true)
 			local trajet = b.charger("src/partage/Regles.luau").dureeTrajet("presse_boulons")
 			b.avancer(trajet - 0.7)
-			expect(profil(b, joueur).argent).to.equal(0)
+			expect(profil(b, joueur).collecteur).to.equal(0)
 			b.avancer(0.8)
-			expect(profil(b, joueur).argent).to.equal(1)
+			expect(profil(b, joueur).collecteur).to.equal(1)
+			expect(profil(b, joueur).argent).to.equal(0) -- la vente va au collecteur, pas au compte
+			expect(dernier(b, "EtatJoueur", joueur)[3].collecteur).to.equal(1)
 		end)
 
 		essai("regroupe les états dus aux ventes", function(b)
@@ -459,11 +485,11 @@ return function()
 			local achats = profil(b, joueur).achats
 			profil(b, joueur).achats = nil
 			b.avancer(20)
-			expect(profil(b, voisin).argent > 0).to.equal(true)
+			expect(profil(b, voisin).collecteur > 0).to.equal(true)
 			expect(#b.avertissements).to.equal(1)
 			profil(b, joueur).achats = achats
 			b.avancer(60) -- la production reprend d'elle-même et rattrape : ni perte, ni double paiement
-			expect(profil(b, joueur).argent).to.equal(profil(b, voisin).argent)
+			expect(profil(b, joueur).collecteur).to.equal(profil(b, voisin).collecteur)
 			expect(#b.avertissements).to.equal(1)
 		end)
 	end)
@@ -503,9 +529,9 @@ return function()
 			expect(b.boutons[1].circuits_dores.Parent).never.to.be.ok()
 			expect(b.batiments[1].chaine_robots.Parent).to.be.ok()
 			expect(dernier(b, "EtatJoueur", joueur)[3].etages).to.equal(1)
-			local argent = profil(b, joueur).argent
+			local collecteur = profil(b, joueur).collecteur
 			b.avancer(20) -- plus long qu'un trajet complet
-			expect(profil(b, joueur).argent > argent).to.equal(true)
+			expect(profil(b, joueur).collecteur > collecteur).to.equal(true)
 		end)
 
 		essai("ses machines s'achètent comme en bas, et leurs robots naissent pour tous", function(b)
@@ -535,7 +561,7 @@ return function()
 			b.partir(joueur)
 			b.avancer(1)
 			expect(b.base.Joueur_1.Data.etages).to.equal(1)
-			expect(b.base.Joueur_1.Data.version).to.equal(2)
+			expect(b.base.Joueur_1.Data.version).to.equal(3)
 			local retour = arrive(b)
 			expect(profil(b, retour).etages).to.equal(1)
 			expect(b.etages[1][1].Parent).to.be.ok()
@@ -592,7 +618,7 @@ return function()
 				expect(combat.niveauMax).to.equal(1)
 				expect(combat.trophees).to.equal(Reglages.COMBAT.niveaux[1].trophees)
 				expect(combat.pieces).to.equal(Reglages.COMBAT.niveaux[1].pieces)
-				expect(profil(b, joueur).argent > argent).to.equal(true)
+				expect(profil(b, joueur).argent > argent).to.equal(true) -- au compte : les ventes, elles, vont au collecteur
 				expect(dernier(b, "EtatJoueur", joueur)[3].combat.niveauMax).to.equal(1)
 				-- Gains annoncés à la fin : le tableau des scores n'avance qu'après deroule.duree, ventes comprises.
 				expect(joueur.leaderstats["Trophées"].Value).to.equal(0)

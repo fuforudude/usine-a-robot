@@ -35,7 +35,7 @@ end
 local Banc = {}
 
 --- options.sansCarte : pas de parcelles ; options.sansEtages : parcelles sans étages (World ne les a pas construits) ;
---- options.base : contenu du DataStore { [clé] = données }.
+--- options.sansCollecteur : parcelles sans modèle Collecteur ; options.base : contenu du DataStore { [clé] = données }.
 function Banc.nouveau(options)
 	options = options or {}
 	local banc = {
@@ -48,6 +48,7 @@ function Banc.nouveau(options)
 		boutons = {}, -- [parcelle][id] : gardés ici, car masqués ils quittent la carte (étages compris)
 		batiments = {},
 		etages = {}, -- [parcelle][numéro] : structure de l'étage
+		plaques = {}, -- [parcelle] : plaque du collecteur (tag PlaqueCollecteur)
 	}
 
 	-- Temps simulé -----------------------------------------------------------------------------------------------------
@@ -185,7 +186,11 @@ function Banc.nouveau(options)
 			return nil
 		end
 		function i.IsDescendantOf(_, cible)
-			return i.Parent == cible
+			local ancetre = i.Parent
+			while ancetre and ancetre ~= cible do
+				ancetre = ancetre.Parent
+			end
+			return ancetre ~= nil
 		end
 		if classe == "RemoteEvent" then
 			i.OnServerEvent = signal()
@@ -252,12 +257,34 @@ function Banc.nouveau(options)
 	}
 	local rien = function() end
 	banc.Heartbeat = signal()
+	-- Tags : posés par banc.taguer, jamais retirés.
+	local tagues, ajouts = {}, {}
+	local function ajoutDe(tag)
+		ajouts[tag] = ajouts[tag] or signal()
+		return ajouts[tag]
+	end
+	function banc.taguer(objet, tag)
+		tagues[tag] = tagues[tag] or {}
+		table.insert(tagues[tag], objet)
+		ajoutDe(tag):Fire(objet)
+	end
 	local fermetures = {}
 	local services = {
 		Players = Players,
 		Workspace = Workspace,
 		ReplicatedStorage = ReplicatedStorage,
 		ServerScriptService = { ServerPackages = { ProfileStore = PROFILE_STORE } },
+		CollectionService = {
+			GetTagged = function(_, tag)
+				return table.clone(tagues[tag] or {})
+			end,
+			GetInstanceAddedSignal = function(_, tag)
+				return ajoutDe(tag)
+			end,
+			GetInstanceRemovedSignal = function()
+				return signal()
+			end,
+		},
 		RunService = {
 			IsServer = function()
 				return true
@@ -411,6 +438,16 @@ function Banc.nouveau(options)
 
 	-- Carte ------------------------------------------------------------------------------------------------------------
 	local Disposition = banc.charger("src/partage/Disposition.luau")
+	--- Pose le modèle Collecteur de la parcelle n, près de sa vente (World le construit) ; rend sa plaque.
+	function banc.poserCollecteur(n)
+		local collecteur = instance("Model", "Collecteur", banc.parcelles[n])
+		local plaque = instance("Part", "Plaque", collecteur)
+		local p = Disposition.versMonde(n, { x = 30, y = 0, z = 44 })
+		plaque.Position = roblox.Vector3.new(p.x, p.y, p.z)
+		banc.plaques[n] = plaque
+		banc.taguer(plaque, Disposition.TAGS.plaqueCollecteur)
+		return plaque
+	end
 	local monde = instance("Folder", "Monde", Workspace)
 	if not options.sansCarte then
 		local dossier = instance("Model", "Parcelles", monde)
@@ -443,6 +480,9 @@ function Banc.nouveau(options)
 						banc.batiments[n][id] = instance("Model", id, batiments)
 					end
 				end
+			end
+			if not options.sansCollecteur then
+				banc.poserCollecteur(n)
 			end
 		end
 	end

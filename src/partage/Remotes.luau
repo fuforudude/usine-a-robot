@@ -8,9 +8,9 @@
 -- - NaissancePiece(parcelle: number, trajet: string, depart: number), à tous (FireAllClients).
 --     parcelle : 1 à 6 ; trajet : identifiant du générateur, la pièce part de Disposition.departTapis(trajet) et va à la
 --     bouche de la vente de son étage (Disposition.distanceVente(etage), etage = Reglages.ETAGE_DE[trajet]) ; depart :
---     workspace:GetServerTimeNow() à la naissance. Durée : Regles.dureeTrajet(trajet) : le serveur crédite à depart +
---     durée, et le robot disparaît à cet instant. Purement visuel : la vente est calculée par le serveur ; à pleine
---     production, plusieurs robots proches peuvent n'en faire qu'un à l'écran (badge « ×N »).
+--     workspace:GetServerTimeNow() à la naissance. Durée : Regles.dureeTrajet(trajet) : le serveur crédite le collecteur
+--     du propriétaire à depart + durée, et le robot disparaît à cet instant. Purement visuel : la vente est calculée par
+--     le serveur ; chaque robot fabriqué est affiché (dans la limite du client), quitte à en chevaucher un autre.
 --     Tapis d'un étage : Disposition.chaine(etage).tapis ; pointTapis / longueurTapis prennent l'étage en second argument.
 --     Quand le bâtiment d'un générateur disparaît (départ du joueur : signal de retrait du tag
 --     Disposition.TAGS.batiment), le client efface ses pièces encore en route.
@@ -42,7 +42,7 @@
 -- - AmeliorerRobot(type: string). type : un type de robot débloqué ; coût ReglesCombat.coutAmelioration(niveau
 --     actuel) en pièces de combat. Succès : EtatJoueur ; pièces insuffisantes ou robot verrouillé : un Message.
 -- Les achats (machines, portes, décors et étages) ne passent par aucun RemoteEvent : le serveur écoute Touched sur
--- les boutons.
+-- les boutons. De même pour vider le collecteur : le serveur écoute Touched sur la plaque (tag PlaqueCollecteur).
 --
 -- TABLEAU DES SCORES : Player.leaderstats (Folder, posé par Gameplay au chargement) : IntValue « Étages » et
 -- « Trophées », tenues à jour à chaque EtatJoueur.
@@ -51,7 +51,9 @@ local RunService = game:GetService("RunService")
 local Regles = require(ReplicatedStorage.Partage.Regles)
 
 export type EtatJoueur = {
-	argent: number, -- à afficher arrondi vers le bas
+	argent: number, -- à afficher arrondi vers le bas ; seul l'argent sert aux achats
+	collecteur: number, -- ventes de robots à ramasser sur la plaque du collecteur ; à afficher arrondi vers le bas. Un
+	-- vidage envoie aussitôt un état où collecteur vaut 0 et où l'argent a gagné exactement le montant vidé.
 	revenu: number, -- revenu théorique par seconde, tous étages additionnés
 	etages: number, -- étages achetés ; bouton de l'étage suivant visible si Regles.boutonVisible(id, achats, etages)
 	achats: { [string]: boolean }, -- types de robots débloqués : ReglesCombat.debloque(type, achats)

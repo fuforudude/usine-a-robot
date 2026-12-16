@@ -12,7 +12,7 @@ local Usine = require(script.Usine)
 
 Remotes.obtenir("EtatJoueur") -- crée tous les RemoteEvent, que les clients attendent
 Donnees.demarrer()
-Parcelles.demarrer(Usine.contact)
+Parcelles.demarrer(Usine.contact, Usine.vider)
 Usine.demarrer()
 Combats.demarrer()
 Joueurs.demarrer()

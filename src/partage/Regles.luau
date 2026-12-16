@@ -18,6 +18,7 @@ export type Combat = {
 export type Profil = {
 	version: number,
 	argent: number, -- jamais arrondi : seul l'affichage arrondit (vers le bas)
+	collecteur: number, -- ventes de robots pas encore ramassées (plaque du collecteur) ; sans limite
 	achats: Achats, -- contient toujours l'achat offert ; achats des étages compris
 	etages: number, -- nombre d'étages achetés
 	combat: Combat,
@@ -191,6 +192,7 @@ function Regles.profilNeuf(): Profil
 	return {
 		version = Reglages.DONNEES.version,
 		argent = 0,
+		collecteur = 0,
 		achats = achats,
 		etages = 0,
 		combat = { niveauMax = 0, trophees = 0, pieces = 0, ameliorations = {} },

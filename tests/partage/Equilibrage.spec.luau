@@ -1,5 +1,5 @@
--- Simulation d'une partie, avec la production du serveur (Chaine) : l'ordre d'achat prévu (celui du catalogue), puis de
--- mauvais ordres, qui doivent rester bornés ; puis l'étage 1 (spec 2026-12-15-etages).
+-- Simulation d'une partie, avec la production du serveur (Chaine) et le collecteur (spec 2026-12-16-collecteur-rythme) :
+-- l'ordre d'achat prévu (celui du catalogue, puis chaque étage), puis de mauvais ordres, qui doivent rester bornés.
 return function()
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local ServerScriptService = game:GetService("ServerScriptService")
@@ -8,24 +8,35 @@ return function()
 	local Chaine = require(ServerScriptService.Serveur.Chaine)
 
 	local PAS = 0.1 -- s simulées par itération
-	local MARCHE = 4 -- s au moins entre deux achats, le temps d'aller au bouton suivant
+	local MARCHE = 4 -- s au moins entre deux achats, le temps d'aller d'un bouton au suivant
+	local TRAJET_PLAQUE = 6 -- s de marche entre la plaque du collecteur et un bouton du rez-de-chaussée
+	local TRAJET_ETAGE = 4 -- s de plus par étage à monter (escaliers)
+	local ATTENTE_MAX = 30 -- s au plus entre deux achats en jouant activement (spec, critère 4)
 	local LIMITE_MAUVAIS_ORDRE = 2 * 3600 -- s
 
+	-- Étage où se trouve le bouton : celui de l'achat, ou celui du dessous pour un bouton d'étage.
+	local function etageDuBouton(id)
+		local numero = Reglages.ETAGE_PAR_ID[id]
+		return if numero then numero - 1 else Reglages.ETAGE_DE[id]
+	end
+
 	-- Le joueur choisit un bouton visible par `choisir(visibles, achats)` (visibles : dans l'ordre du catalogue, puis le
-	-- bouton d'étage, de la forme { id, prix }) et épargne jusqu'à le payer, jusqu'à finir l'étage `dernier` (0 :
-	-- rez-de-chaussée). Rend la durée en secondes jusqu'au dernier achat, la plus longue attente, les achats faits et
-	-- l'instant de l'achat de l'étage 1 (nil s'il n'a pas eu lieu).
+	-- bouton d'étage, de la forme { id, prix }) jusqu'à finir l'étage `dernier` (0 : rez-de-chaussée). Il joue
+	-- activement : si son argent suffit, il va droit au bouton (MARCHE) ; sinon il va à la plaque du collecteur, la vide
+	-- dès que argent + collecteur paient l'achat, puis va au bouton. Les ventes vont au collecteur, jamais à l'argent.
+	-- Rend la durée en secondes jusqu'au dernier achat, la plus longue attente entre deux achats (la première comptée
+	-- depuis le début de la partie), les achats faits, l'instant de l'achat de chaque étage et la liste des attentes.
 	local function simuler(choisir, dernier)
-		local argent, temps, dernierAchat, pireAttente = 0, 0, 0, 0
+		local argent, collecteur, temps, dernierAchat, pireAttente = 0, 0, 0, 0, 0
 		local achats, etages = Regles.achatsDeDepart(), 0
 		local chaine = Chaine.neuve()
-		local iteration, cible, achatEtage = 0, nil, nil
+		local iteration, cible, achatsEtages, attentes = 0, nil, {}, {}
+		local arriveePlaque, achatPrevu = nil, nil
 		while etages < (dernier or 0) or not Regles.etageComplet(dernier or 0, achats) do
 			iteration += 1
 			temps = iteration * PAS
 			assert(temps < 12 * 3600, "la simulation ne finit pas en 12 h")
-			local gain = Chaine.avancer(chaine, achats, temps)
-			argent += gain
+			collecteur += Chaine.avancer(chaine, achats, temps)
 			if not cible then
 				local visibles = {}
 				for _, achat in Reglages.CATALOGUE do
@@ -39,22 +50,33 @@ return function()
 					end
 				end
 				cible = choisir(visibles, achats)
+				if argent >= cible.prix then
+					achatPrevu = dernierAchat + MARCHE
+				else
+					arriveePlaque = dernierAchat + TRAJET_PLAQUE + TRAJET_ETAGE * etageDuBouton(cible.id)
+				end
 			end
-			local refus = Regles.refusAchat(cible.id, argent, achats, etages, 1, 1)
-			if temps - dernierAchat >= MARCHE and refus == nil then
+			if not achatPrevu and temps >= arriveePlaque and argent + collecteur >= cible.prix then
+				argent, collecteur = argent + collecteur, 0
+				achatPrevu = temps + TRAJET_PLAQUE + TRAJET_ETAGE * etageDuBouton(cible.id)
+			end
+			if achatPrevu and temps >= achatPrevu then
+				assert(Regles.refusAchat(cible.id, argent, achats, etages, 1, 1) == nil, cible.id)
 				argent -= cible.prix
-				if Reglages.ETAGE_PAR_ID[cible.id] then
-					etages = Reglages.ETAGE_PAR_ID[cible.id]
-					achatEtage = achatEtage or temps
+				local numero = Reglages.ETAGE_PAR_ID[cible.id]
+				if numero then
+					etages = numero
+					achatsEtages[numero] = temps
 				else
 					achats[cible.id] = true
 				end
+				table.insert(attentes, { id = cible.id, attente = temps - dernierAchat })
 				pireAttente = math.max(pireAttente, temps - dernierAchat)
 				dernierAchat = temps
-				cible = nil
+				cible, arriveePlaque, achatPrevu = nil, nil, nil
 			end
 		end
-		return temps, pireAttente, achats, achatEtage
+		return temps, pireAttente, achats, achatsEtages, attentes
 	end
 
 	-- Le visible de plus petite note (le premier du catalogue en cas d'égalité).
@@ -100,11 +122,30 @@ return function()
 	end
 
 	describe("Équilibrage", function()
-		it("finit le rez-de-chaussée dans l'ordre prévu entre 35 et 55 minutes, prêt pour l'étage 1", function()
+		it(
+			`en jouant activement, jamais plus de {ATTENTE_MAX} s entre deux achats, du premier bouton au dernier du dernier étage`,
+			function()
+				local dernier = #Reglages.ETAGES
+				local duree, pireAttente, achats, achatsEtages, attentes = simuler(ordrePrevu, dernier)
+				afficher(`ordre prévu, jusqu'à l'étage {dernier} complet`, duree, pireAttente)
+				for numero, instant in achatsEtages do
+					print(string.format("[Équilibrage] étage %d acheté à %.1f min", numero, instant / 60))
+				end
+				print(string.format("[Équilibrage] revenu final %.0f /s", Regles.revenuParSeconde(achats)))
+				for _, a in attentes do
+					if a.attente > ATTENTE_MAX then
+						error(`{a.id} : {a.attente} s d'attente`)
+					end
+				end
+				expect(pireAttente <= ATTENTE_MAX).to.equal(true)
+				expect(#attentes).to.equal(#Reglages.CATALOGUE - 1 + #Reglages.ETAGES) -- tout, sauf l'achat offert
+			end
+		)
+
+		it("finit le rez-de-chaussée dans l'ordre prévu, prêt pour l'étage 1", function()
 			local duree, pireAttente, achats = simuler(ordrePrevu)
-			afficher("ordre prévu", duree, pireAttente)
+			afficher("ordre prévu, rez-de-chaussée", duree, pireAttente)
 			expect(Regles.boutonVisible("etage_1", achats, 0)).to.equal(true)
-			expect(duree >= 35 * 60 and duree <= 55 * 60).to.equal(true)
 		end)
 
 		for nom, choisir in MAUVAIS_ORDRES do
@@ -121,7 +162,6 @@ return function()
 		for _, achat in Reglages.ACHATS do
 			tousBas[achat.id] = true
 		end
-		local revenuBas = Regles.revenuParSeconde(tousBas)
 
 		-- Production d'une machine de l'étage 1 quand toutes les portes de l'étage sont achetées.
 		local function production(id)
@@ -141,18 +181,6 @@ return function()
 				return sans
 			end)())
 
-		it("coûte environ 10 minutes du revenu d'un rez-de-chaussée complet (entre 9 et 11)", function()
-			local minutes = Reglages.ETAGES[1].prix / revenuBas / 60
-			print(
-				string.format(
-					"[Équilibrage] étage 1 : %.1f min de revenu du bas complet (%.0f /s)",
-					minutes,
-					revenuBas
-				)
-			)
-			expect(minutes >= 9 and minutes <= 11).to.equal(true)
-		end)
-
 		it(
 			"sa première machine produit plus que la chaîne de robots du bas, sa dernière environ 20 fois plus",
 			function()
@@ -171,19 +199,5 @@ return function()
 				expect(derniere / chaineRobots >= 18 and derniere / chaineRobots <= 22).to.equal(true)
 			end
 		)
-
-		it("se finit, dans l'ordre prévu, entre 30 et 50 minutes après son achat", function()
-			local duree, pireAttente, achats, achatEtage = simuler(ordrePrevu, 1)
-			afficher("étage 1, depuis son achat", duree - achatEtage, pireAttente)
-			print(
-				string.format(
-					"[Équilibrage] étage 1 acheté à %.1f min, revenu final %.0f /s",
-					achatEtage / 60,
-					Regles.revenuParSeconde(achats)
-				)
-			)
-			expect(Regles.etageComplet(1, achats)).to.equal(true)
-			expect(duree - achatEtage >= 30 * 60 and duree - achatEtage <= 50 * 60).to.equal(true)
-		end)
 	end)
 end
