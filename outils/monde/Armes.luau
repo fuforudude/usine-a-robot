@@ -53,13 +53,14 @@ return function(R, _Disposition, Reglages)
 			{ "Canon", { 0.4, 0.4, 1.6 }, { 0, 0.8, -3.4 }, ACIER, { axe = "Z" } },
 			{ "Cellule", { 0.3, 0.3, 3 }, { 0, 1.3, -0.9 }, CYAN, NEON },
 		},
-		-- Canon à plasma : fût violet cerclé d'or, large bouche et noyau de plasma lumineux.
+		-- Canon à plasma : fût violet cerclé d'or, large bouche et noyau de plasma lumineux. Au gabarit du fusil laser en
+		-- un peu plus massif (QA : plus gros, il cachait le personnage en vue à la troisième personne).
 		entrepot = {
 			{ "Handle", { 0.5, 1.2, 0.7 }, { 0, -0.2, 0.2 }, SOMBRE, GAINE },
-			{ "Fut", { 1.4, 1.4, 3.4 }, { 0, 1, -0.8 }, VIOLET, { axe = "Z" } },
-			{ "Bobine", { 1.7, 1.7, 0.5 }, { 0, 1, -0.3 }, OR, { axe = "Z" } },
-			{ "Bouche", { 1.9, 1.9, 0.7 }, { 0, 1, -2.75 }, SOMBRE, { axe = "Z" } },
-			{ "Noyau", { 1.3, 1.3, 1.3 }, { 0, 1, -3.05 }, ROSE, { boule = true, materiau = MATERIAU.Neon } },
+			{ "Fut", { 1, 1, 3.6 }, { 0, 0.8, -1 }, VIOLET, { axe = "Z" } },
+			{ "Bobine", { 1.2, 1.2, 0.4 }, { 0, 0.8, -0.3 }, OR, { axe = "Z" } },
+			{ "Bouche", { 1.3, 1.3, 0.5 }, { 0, 0.8, -2.9 }, SOMBRE, { axe = "Z" } },
+			{ "Noyau", { 0.9, 0.9, 0.9 }, { 0, 0.8, -3.15 }, ROSE, { boule = true, materiau = MATERIAU.Neon } },
 		},
 	}
 

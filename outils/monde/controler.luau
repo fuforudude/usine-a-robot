@@ -202,6 +202,8 @@ local CLASSES = {
 	SurfaceAppearance = true, -- teinte de l'Arbre (Decor.luau)
 	Bone = true, -- bouts des flèches du tapis (os imbriqués, voir Beam dans communs)
 	Beam = true, -- flèches qui défilent sur le tapis, sans script
+	SelectionBox = true, -- cadre lumineux du champ de force (portail de sécurité)
+	PathfindingModifier = true, -- le pathfinding traverse le champ de force (propriétaire, clic pour marcher)
 }
 
 -- Le décor d'une parcelle (dossier Decor, construction Decor) ne gêne rien de ce que le plan réserve, au rez-de-chaussée
