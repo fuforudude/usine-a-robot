@@ -1,7 +1,9 @@
 --!strict
 -- Messages courts du serveur (info, succès, erreur), empilés sous le HUD et effacés seuls après quelques secondes.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+local MiseEnPage = require(ReplicatedStorage.Partage.MiseEnPage)
 local Icones = require(script.Parent.Composants.Icones)
 local Etat = require(script.Parent.Etat)
 local Style = require(script.Parent.Style)
@@ -53,7 +55,8 @@ function Notifications.monter()
 	conteneur.Name = "Pile"
 	conteneur.BackgroundTransparency = 1
 	conteneur.AnchorPoint = Vector2.new(0.5, 0)
-	conteneur.Position = UDim2.fromScale(0.5, 0.17)
+	-- Sous la pastille du collecteur (MiseEnPage.pastille), qui s'ajoute sous le HUD.
+	conteneur.Position = UDim2.new(0.5, 0, MiseEnPage.NOTIFICATIONS.y, MiseEnPage.NOTIFICATIONS.decalage)
 	conteneur.Size = UDim2.fromScale(0.6, 0.4)
 	local limite = Instance.new("UISizeConstraint")
 	limite.MaxSize = Vector2.new(560, 400)

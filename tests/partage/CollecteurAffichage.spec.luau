@@ -1,0 +1,50 @@
+-- Collecteur côté affichage : lecture tolérante du montant, détection d'un vidage, format du « +X ».
+return function()
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local CollecteurAffichage = require(ReplicatedStorage.Partage.CollecteurAffichage)
+	local Nombres = require(ReplicatedStorage.Partage.Nombres)
+
+	describe("lire", function()
+		it("rend le montant du collecteur, arrondi vers le bas", function()
+			expect(CollecteurAffichage.lire({ collecteur = 1250 })).to.equal(1250)
+			expect(CollecteurAffichage.lire({ collecteur = 12.9 })).to.equal(12)
+		end)
+
+		it("donne 0 quand le champ est absent (serveur plus ancien) ou inutilisable", function()
+			expect(CollecteurAffichage.lire({})).to.equal(0)
+			expect(CollecteurAffichage.lire({ collecteur = "12" })).to.equal(0)
+			expect(CollecteurAffichage.lire({ collecteur = 0 / 0 })).to.equal(0)
+			expect(CollecteurAffichage.lire({ collecteur = math.huge })).to.equal(0)
+			expect(CollecteurAffichage.lire({ collecteur = -5 })).to.equal(0)
+			expect(CollecteurAffichage.lire(nil)).to.equal(0)
+			expect(CollecteurAffichage.lire(42)).to.equal(0)
+		end)
+	end)
+
+	describe("vidage", function()
+		it("rend le montant vidé quand le collecteur retombe à 0", function()
+			expect(CollecteurAffichage.vidage(1250, 0)).to.equal(1250)
+		end)
+
+		it("rend la baisse si une vente est arrivée dans le même état que le vidage", function()
+			expect(CollecteurAffichage.vidage(1250, 15)).to.equal(1235)
+		end)
+
+		it("ne dit rien au premier état, quand le collecteur monte, reste égal ou était déjà vide", function()
+			expect(CollecteurAffichage.vidage(nil, 0)).to.equal(nil)
+			expect(CollecteurAffichage.vidage(nil, 500)).to.equal(nil)
+			expect(CollecteurAffichage.vidage(100, 130)).to.equal(nil)
+			expect(CollecteurAffichage.vidage(100, 100)).to.equal(nil)
+			expect(CollecteurAffichage.vidage(0, 0)).to.equal(nil)
+		end)
+	end)
+
+	describe("formats", function()
+		-- Formats de Hud.luau (« +%s », serré) et d'EcranCollecteur.luau, recopiés : une spec de tests/ ne requiert pas src/client.
+		it("le « +X » et le montant ont le format de l'argent", function()
+			expect(string.format("+%s", Nombres.abreger(950, nil, true))).to.equal("+950")
+			expect(string.format("+%s", Nombres.abreger(12345, nil, true))).to.equal("+12,3k")
+			expect(Nombres.abreger(1500000)).to.equal("1,5 M")
+		end)
+	end)
+end

@@ -13,6 +13,11 @@ return {
 	parSeconde = "%s/s",
 	etages = "Étages",
 
+	-- Collecteur : pastille du HUD, écran du modèle de la parcelle, « +X » quand on le vide
+	collecteur = "Collecteur",
+	collecteurAstuce = "Marche sur la plaque",
+	gainCollecteur = "+%s",
+
 	-- Robots du tapis regroupés en lot : badge au-dessus du robot affiché
 	lot = "×%d",
 
