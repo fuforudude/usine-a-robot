@@ -4,7 +4,7 @@ Pointeur depuis `CLAUDE.md`. Historique et réglages restants : `docs/publicatio
 
 ## verifier.yml
 - `.github/workflows/verifier.yml` : check `verifier` sur chaque PR vers `main` (et appelé par `publier.yml`). Sans secret. Installe les outils de `rokit.toml` (action locale `.github/actions/outils`), `wally install`, la bibliothèque standard Roblox de Selene, puis lance `node outils/tout-verifier.mjs`.
-- `outils/tout-verifier.mjs` enchaîne et s'arrête au premier échec en disant lequel : `stylua --check src tests outils`, `selene src`, `node outils/analyser-types.mjs`, `node --test outils/publier.test.mjs`, tests Lune (`outils/tests/lancer-specs.luau`), génération de la carte et carte commitée = carte générée (déterministe : tout octet changé dans `monde/` est un échec, sauf si l'empreinte arrondie de `outils/monde/empreinte.luau` est identique, écart flottant entre machines accepté avec un avertissement), `outils/monde/controler.luau`, `rojo build`. Une quinzaine de secondes en local.
+- `outils/tout-verifier.mjs` enchaîne et s'arrête au premier échec en disant lequel : `stylua --check src tests outils`, `selene src`, `node outils/analyser-types.mjs`, `node --test outils/publier.test.mjs outils/integrer.test.mjs`, tests Lune (`outils/tests/lancer-specs.luau`), génération de la carte et carte commitée = carte générée (déterministe : tout octet changé dans `monde/` est un échec, sauf si l'empreinte arrondie de `outils/monde/empreinte.luau` est identique, écart flottant entre machines accepté avec un avertissement), `outils/monde/controler.luau`, `rojo build`. Une quinzaine de secondes en local.
 - Équivalent local : `lourd node outils/tout-verifier.mjs` (`--cartes` pour la seule partie carte).
 
 ## publier.yml

@@ -79,9 +79,6 @@ function Donnees.charger(joueur: Player): Profil?
 	end
 	profil:AddUserId(joueur.UserId) -- RGPD : permet de retrouver et d'effacer les données d'un joueur
 	profil.Data = propre
-	profil.OnSave:Connect(function()
-		Profils.dater(profil.Data, os.time())
-	end)
 	profil.OnSessionEnd:Connect(function()
 		enFermeture[cle] = true
 		if profils[joueur] == profil then -- pas un départ : autre serveur ou fermeture

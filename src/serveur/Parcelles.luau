@@ -1,6 +1,7 @@
 --!strict
 -- Les six parcelles : attribution, propriétaire affiché, apparition du personnage, boutons, bâtiments et étages montrés
--- ou masqués (contrat en tête de Disposition.luau). Ne connaît ni argent ni sauvegarde.
+-- ou masqués, plaques des collecteurs (contrat en tête de Disposition.luau). Ne connaît ni argent ni sauvegarde.
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -20,21 +21,27 @@ type Parcelle = {
 	batiments: { [string]: Instance },
 	etages: { [number]: Instance }, -- structure de chaque étage que la carte contient
 	proprietaire: Player?,
+	plaque: BasePart?, -- plaque du collecteur, si la carte en a une
 	suiviPersonnage: RBXScriptConnection?,
 }
 
 --- Contact validé d'un personnage vivant et proche. proprietaire : UserId, 0 si la parcelle est libre.
 export type SurContact = (joueur: Player, id: string, proprietaire: number) -> ()
+--- Contact validé du propriétaire, vivant et proche, avec la plaque du collecteur de sa parcelle.
+export type SurPlaque = (joueur: Player) -> ()
 
 local DELAI_CARTE = 30 -- s d'attente, au total, des instances de la carte
 local DELAI_PERSONNAGE = 10 -- s
 local PORTEE_BOUTON = 10 -- studs entre le personnage et le bouton : un faux contact à distance est ignoré
+local MARGE_PLAQUE = 1 -- studs autour de l'emprise de la plaque où le sondage compte encore le propriétaire dessus
+local HAUTEUR_PLAQUE = 8 -- studs au plus, au-dessus ou au-dessous de la plaque, de la racine du personnage
 
 local NOMS, ATTRIBUTS = Disposition.NOMS, Disposition.ATTRIBUTS
 
 local parcelles: { Parcelle } = {}
 local parJoueur: { [Player]: Parcelle } = {}
 local etagesAbsents: { [number]: boolean } = {} -- déjà signalés
+local plaques: { [Instance]: RBXScriptConnection } = {} -- plaques de collecteur écoutées
 
 local Parcelles = {}
 
@@ -51,21 +58,40 @@ local function attendre(parent: Instance, nom: string, limite: number): Instance
 	return enfant
 end
 
--- Position du personnage s'il est vivant et à portée du bouton.
-local function corpsProche(personnage: Model, bouton: BasePart): Vector3?
+-- La racine du personnage s'il est vivant, sinon nil.
+local function racineVivante(personnage: Model): BasePart?
 	local humanoide = personnage:FindFirstChildOfClass("Humanoid")
 	local racine = personnage:FindFirstChild("HumanoidRootPart")
 	if not humanoide or humanoide.Health <= 0 or not racine or not racine:IsA("BasePart") then
 		return nil
 	end
-	return if Validation.aPortee(racine.Position, bouton.Position, PORTEE_BOUTON) then racine.Position else nil
+	return racine
 end
 
--- Le joueur à qui appartient cette part, si son personnage est vivant et à portée du bouton.
-local function joueurEnContact(partie: BasePart, bouton: BasePart): Player?
+-- Le personnage est-il vivant et à `portee` de la cible ?
+local function corpsProche(personnage: Model, cible: BasePart, portee: number): boolean
+	local racine = racineVivante(personnage)
+	return racine ~= nil and Validation.aPortee(racine.Position, cible.Position, portee)
+end
+
+-- Le personnage est-il vivant et debout sur la plaque (son emprise, à MARGE_PLAQUE près) ?
+local function surLaPlaque(personnage: Model, plaque: BasePart): boolean
+	local racine = racineVivante(personnage)
+	if not racine then
+		return false
+	end
+	local relatif = plaque.CFrame:PointToObjectSpace(racine.Position)
+	local demi = plaque.Size / 2
+	return math.abs(relatif.X) <= demi.X + MARGE_PLAQUE
+		and math.abs(relatif.Z) <= demi.Z + MARGE_PLAQUE
+		and math.abs(relatif.Y) <= HAUTEUR_PLAQUE
+end
+
+-- Le joueur à qui appartient cette part, si son personnage est vivant et à `portee` de la cible touchée.
+local function joueurEnContact(partie: BasePart, cible: BasePart, portee: number): Player?
 	local personnage = partie:FindFirstAncestorOfClass("Model")
 	local joueur = if personnage then Players:GetPlayerFromCharacter(personnage) else nil
-	return if joueur and personnage and corpsProche(personnage, bouton) then joueur else nil
+	return if joueur and personnage and corpsProche(personnage, cible, portee) then joueur else nil
 end
 
 local function idProprietaire(parcelle: Parcelle): number
@@ -125,6 +151,7 @@ local function charger(numero: number, modele: Instance, limite: number): Parcel
 		batiments = {},
 		etages = {},
 		proprietaire = nil,
+		plaque = nil,
 		suiviPersonnage = nil,
 	}
 	for id in Disposition.BATIMENTS do
@@ -214,18 +241,6 @@ function Parcelles.numero(joueur: Player): number?
 	return if parcelle then parcelle.numero else nil
 end
 
---- Le personnage du joueur est-il, vivant, sur ce bouton montré de sa propre parcelle ?
-function Parcelles.estSurBouton(joueur: Player, id: string): boolean
-	local parcelle, personnage = parJoueur[joueur], joueur.Character
-	local bouton = if parcelle then parcelle.boutons[id] else nil
-	local emplacement = Disposition.bouton(id)
-	if not bouton or not bouton.Parent or not personnage or not emplacement then
-		return false
-	end
-	local corps = corpsProche(personnage, bouton)
-	return corps ~= nil and Validation.surBouton(corps, bouton.Position, emplacement.taille)
-end
-
 --- Montre les bâtiments achetés, les boutons proposés et les étages achetés, masque le reste.
 function Parcelles.afficher(joueur: Player, achats: Regles.Achats, etages: number)
 	local parcelle = parJoueur[joueur]
@@ -253,8 +268,63 @@ function Parcelles.deplacer(joueur: Player, cible: CFrame?)
 	end
 end
 
---- Attend la carte (erreur claire si elle est incomplète), masque tout, puis écoute les boutons.
-function Parcelles.demarrer(surContact: SurContact)
+-- Écoute une plaque de collecteur : seul le propriétaire de la parcelle qui la contient la déclenche.
+local function suivrePlaque(instance: Instance, surPlaque: SurPlaque)
+	if plaques[instance] or not instance:IsA("BasePart") then
+		return
+	end
+	local plaque = instance :: BasePart
+	local parcelle: Parcelle? = nil
+	for _, candidate in parcelles do
+		if plaque:IsDescendantOf(candidate.modele) then
+			parcelle = candidate
+		end
+	end
+	if not parcelle then
+		warn(`[Parcelles] plaque de collecteur hors d'une parcelle, ignorée : {plaque:GetFullName()}`)
+		return
+	end
+	local sienne = parcelle
+	sienne.plaque = plaque
+	plaques[plaque] = plaque.Touched:Connect(function(partie)
+		local joueur = joueurEnContact(partie, plaque, Reglages.COLLECTEUR.portee)
+		if joueur and sienne.proprietaire == joueur then
+			surPlaque(joueur)
+		end
+	end)
+end
+
+local function oublierPlaque(instance: Instance)
+	local connexion = plaques[instance]
+	if connexion then
+		connexion:Disconnect()
+		plaques[instance] = nil
+		for _, parcelle in parcelles do
+			if parcelle.plaque == instance then
+				parcelle.plaque = nil
+			end
+		end
+	end
+end
+
+-- Touched ne se redéclenche pas pour un joueur qui reste immobile sur la plaque : toutes les Reglages.COLLECTEUR.sondage
+-- secondes, le propriétaire de chaque parcelle est testé (6 parcelles au plus, un test de position chacune).
+local function sonder(surPlaque: SurPlaque)
+	while true do
+		task.wait(Reglages.COLLECTEUR.sondage)
+		for _, parcelle in parcelles do
+			local joueur, plaque = parcelle.proprietaire, parcelle.plaque
+			local personnage = if joueur then joueur.Character else nil
+			if joueur and plaque and personnage and surLaPlaque(personnage, plaque) then
+				task.spawn(surPlaque, joueur) -- une erreur du vidage n'arrête pas le sondage
+			end
+		end
+	end
+end
+
+--- Attend la carte (erreur claire si elle est incomplète), masque tout, puis écoute les boutons et les plaques des
+--- collecteurs (y compris celles posées plus tard ; aucune n'est exigée).
+function Parcelles.demarrer(surContact: SurContact, surPlaque: SurPlaque)
 	local limite = os.clock() + DELAI_CARTE
 	local dossier = attendre(attendre(Workspace, NOMS.monde, limite), NOMS.parcelles, limite)
 	for numero = 1, Reglages.PARCELLES do
@@ -262,7 +332,7 @@ function Parcelles.demarrer(surContact: SurContact)
 		masquer(parcelle)
 		for id, bouton in parcelle.boutons do
 			bouton.Touched:Connect(function(partie)
-				local joueur = joueurEnContact(partie, bouton)
+				local joueur = joueurEnContact(partie, bouton, PORTEE_BOUTON)
 				if joueur then
 					surContact(joueur, id, idProprietaire(parcelle))
 				end
@@ -270,6 +340,15 @@ function Parcelles.demarrer(surContact: SurContact)
 		end
 		table.insert(parcelles, parcelle)
 	end
+	local tag = Disposition.TAGS.plaqueCollecteur
+	CollectionService:GetInstanceAddedSignal(tag):Connect(function(instance)
+		suivrePlaque(instance, surPlaque)
+	end)
+	CollectionService:GetInstanceRemovedSignal(tag):Connect(oublierPlaque)
+	for _, instance in CollectionService:GetTagged(tag) do
+		suivrePlaque(instance, surPlaque)
+	end
+	task.spawn(sonder, surPlaque)
 end
 
 return Parcelles

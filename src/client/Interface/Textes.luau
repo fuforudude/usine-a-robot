@@ -13,8 +13,9 @@ return {
 	parSeconde = "%s/s",
 	etages = "Étages",
 
-	-- Robots du tapis regroupés en lot : badge au-dessus du robot affiché
-	lot = "×%d",
+	-- Collecteur : écran du modèle de la parcelle
+	collecteur = "Collecteur",
+	collecteurAstuce = "Marche sur la plaque",
 
 	-- Combats : choix de l'équipe
 	choixTitre = "Arène de combat",
@@ -65,13 +66,6 @@ return {
 	finRetour = "Tu retournes sur ta parcelle.",
 	finContinuer = "Continuer",
 	finAmeliorer = "Améliorer",
-
-	-- Gains hors ligne
-	horsLigneTitre = "Bon retour !",
-	horsLigneCorps = "Pendant ton absence (%s), ton usine a rapporté %s.",
-	horsLigneRegle = "Tu reçois %d %% de ton revenu, pour %s d'absence au plus.",
-	horsLignePlafonne = "Ton absence dépasse ce maximum : le surplus n'est pas compté.",
-	horsLigneFermer = "Super !",
 
 	-- Notifications (genre -> mot qui accompagne la couleur)
 	genreInfo = "Info",

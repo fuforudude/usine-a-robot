@@ -4,8 +4,8 @@ return function()
 	local Reglages = require(ReplicatedStorage.Partage.Reglages)
 
 	describe("Catalogue", function()
-		it("compte 30 achats payants et un seul offert, en premier", function()
-			expect(#Reglages.ACHATS).to.equal(31)
+		it("compte 31 achats payants et un seul offert, en premier", function()
+			expect(#Reglages.ACHATS).to.equal(32)
 			for rang, achat in Reglages.ACHATS do
 				expect(achat.prix == 0).to.equal(rang == 1)
 			end
@@ -14,7 +14,7 @@ return function()
 		it("a des identifiants uniques dans tout l'immeuble, en minuscules sans accent", function()
 			local vus = {}
 			for _, achat in Reglages.CATALOGUE do
-				expect(string.match(achat.id, "^[a-z_]+$")).to.be.ok()
+				expect(string.match(achat.id, "^[a-z_0-9]+$")).to.be.ok()
 				expect(vus[achat.id]).never.to.be.ok()
 				vus[achat.id] = true
 				expect(Reglages.PAR_ID[achat.id]).to.equal(achat)
@@ -116,10 +116,10 @@ return function()
 
 	describe("Étages", function()
 		it(
-			"l'étage 1 a 5 machines et 5 portes, payantes, à prix entiers croissants, dans l'ordre de leurs prérequis",
+			"l'étage 1 a 5 machines, 5 portes et 4 murs, payants, à prix entiers croissants, dans l'ordre de leurs prérequis",
 			function()
 				local etage = Reglages.ETAGES[1]
-				local genres = { generateur = 0, ameliorateur = 0 }
+				local genres = { generateur = 0, ameliorateur = 0, decor = 0 }
 				local precedent, faits = 0, {}
 				for rang, achat in etage.achats do
 					genres[achat.effet.genre] += 1
@@ -135,6 +135,7 @@ return function()
 				end
 				expect(genres.generateur).to.equal(5)
 				expect(genres.ameliorateur).to.equal(5)
+				expect(genres.decor).to.equal(4)
 			end
 		)
 
@@ -147,11 +148,73 @@ return function()
 		end)
 	end)
 
+	-- Les murs ajoutés (spec 2026-12-16-collecteur-rythme, « Décors et murs ») : l'ordre de déblocage.
+	describe("Les murs", function()
+		local function rang(liste, id)
+			for i, achat in liste do
+				if achat.id == id then
+					return i
+				end
+			end
+			return nil
+		end
+
+		it("ajoute le mur avant au rez-de-chaussée, après le mur du fond, comme un décor sans effet", function()
+			local achat = Reglages.PAR_ID.mur_avant
+			expect(achat).to.be.ok()
+			expect(Reglages.ETAGE_DE.mur_avant).to.equal(0)
+			expect(achat.effet.genre).to.equal("decor")
+			expect(achat.prerequis[1]).to.equal("mur_fond")
+			expect(rang(Reglages.ACHATS, "mur_avant")).to.equal(rang(Reglages.ACHATS, "mur_fond") + 1)
+		end)
+
+		it(
+			"ajoute les quatre murs de l'étage 1, gauche puis droite puis fond puis avant, après leurs prérequis",
+			function()
+				local etage = Reglages.ETAGES[1].achats
+				local ordre = { "mur_gauche_etage_1", "mur_droit_etage_1", "mur_fond_etage_1", "mur_avant_etage_1" }
+				local precedent = 0
+				for _, id in ordre do
+					local achat = Reglages.PAR_ID[id]
+					expect(achat).to.be.ok()
+					expect(Reglages.ETAGE_DE[id]).to.equal(1)
+					expect(achat.effet.genre).to.equal("decor")
+					expect(#achat.prerequis >= 1).to.equal(true)
+					expect(rang(etage, id) > precedent).to.equal(true)
+					precedent = rang(etage, id)
+				end
+				-- chaque mur suit le précédent : on enchaîne les quatre côtés, le dernier clôt l'étage
+				for i = 2, #ordre do
+					expect(table.find(Reglages.PAR_ID[ordre[i]].prerequis, ordre[i - 1])).to.be.ok()
+				end
+				expect(etage[#etage].id).to.equal("mur_avant_etage_1")
+			end
+		)
+
+		it("garde les achats d'étage 1 existants tels quels, avec leurs identifiants", function()
+			for _, id in
+				{
+					"atelier_drones",
+					"circuits_dores",
+					"atelier_androides",
+					"bouclier_plasma",
+					"atelier_mechas",
+					"turbo",
+					"atelier_titans",
+					"hologramme",
+					"forge_colosses",
+					"noyau_quantique",
+				}
+			do
+				expect(Reglages.ETAGE_DE[id]).to.equal(1)
+			end
+		end)
+	end)
+
 	it("porte les valeurs décidées dans la spec", function()
 		expect(Reglages.PARCELLES).to.equal(6)
 		expect(Reglages.RENAISSANCE).never.to.be.ok()
-		expect(Reglages.DONNEES.version).to.equal(2)
-		expect(Reglages.HORS_LIGNE.part).to.equal(0.25)
-		expect(Reglages.HORS_LIGNE.plafond).to.equal(14400)
+		expect(Reglages.DONNEES.version).to.equal(3)
+		expect(Reglages.HORS_LIGNE).never.to.be.ok()
 	end)
 end
