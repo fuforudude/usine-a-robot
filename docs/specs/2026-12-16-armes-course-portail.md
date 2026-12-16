@@ -59,3 +59,8 @@ Hypothèse à confirmer : « les déco à gauche » = la rangée de 5 décors le
 - Fuite du vol (Reset, chute dans le vide, départ du serveur) : le serveur retient le dernier attaquant et l'heure de son coup ; toute mort ou tout départ dans les 10 s qui suivent verse l'argent à cet attaquant. Option écartée : retirer le bouton Réinitialiser (contournable, ne couvre ni la chute ni le départ).
 - Le corps à corps exige aussi la ligne de vue (on ne frappe plus à travers un mur).
 - Limite connue, non corrigée : un plantage du serveur entre les deux sauvegardes peut dupliquer l'argent volé.
+
+## Après la QA (2026-12-16)
+- Vol : le tueur prend **25 %** du compte de la victime (et non plus tout). Option écartée : tout le compte (un kill valait plus que toutes les armes à l'étage 1). La règle du dernier attaquant (10 s) s'applique avec ces 25 %.
+- Temps pour tuer (1,25 s au canon à 4 s à la clé) et 5 s de protection : gardés pour l'essai à plusieurs.
+- Retouches : canon à plasma trop gros en main, champ de force du portail presque invisible, accès à l'escalier gêné par les limons.
