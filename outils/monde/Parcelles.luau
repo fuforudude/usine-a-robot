@@ -487,18 +487,29 @@ return function(R, Disposition, Reglages)
 	end
 
 	-- Portail de sécurité (Disposition.CHAMP_FORCE, la porte) : une seule Part, le champ de force qui bouche toute la
-	-- porte. Matière ForceField (reflets qui ondulent), cyan, une lueur de chaque côté. Traversable dans le fichier :
-	-- Gameplay le rend solide et lui donne son groupe de collision (seul le propriétaire passe).
+	-- porte. Voile cyan lumineux et translucide (Neon), cadre lumineux (SelectionBox) et une lueur : il se voit de la
+	-- place comme une barrière (QA : en ForceField, la porte paraissait vide). Traversable dans le fichier : Gameplay le
+	-- rend solide et lui donne son groupe de collision (seul le propriétaire passe). PathfindingModifier : le
+	-- pathfinding ignore les groupes de collision, il passe donc au travers (clic pour marcher du propriétaire).
 	function decors.portail_securite(poser, _accent, taille)
 		local champ = poser(NOMS.champForce, { taille.x, taille.y, taille.z }, { 0, taille.y / 2, 0 }, CYAN, {
-			materiau = MATERIAU.ForceField,
-			transparence = 0.15,
+			materiau = MATERIAU.Neon,
+			transparence = 0.6,
 			traversable = true,
 		})
 		champ:AddTag(TAGS.champForce)
 		local lueur = R.Instance.new("PointLight")
 		lueur.Color, lueur.Brightness, lueur.Range = CYAN, 2, 12
 		lueur.Parent = champ
+		-- Adornee : son parent, qui existe avant lui quand rojo serve le crée (piège des Ref, CLAUDE.md).
+		local cadre = R.Instance.new("SelectionBox")
+		cadre.Adornee = champ
+		cadre.Color3, cadre.LineThickness = CYAN, 0.2
+		cadre.SurfaceColor3, cadre.SurfaceTransparency = CYAN, 1
+		cadre.Parent = champ
+		local passage = R.Instance.new("PathfindingModifier")
+		passage.PassThrough = true
+		passage.Parent = champ
 	end
 
 	-- Porte-armes (spec 2026-12-16-armes-course-portail) : à l'emplacement d'un ancien décor, un présentoir mural. Socle
@@ -970,25 +981,31 @@ return function(R, Disposition, Reglages)
 				materiau = MATERIAU.DiamondPlate,
 			})
 		end
-		-- Limons : sur la ligne des nez de marche, raccourcis pour tenir dans l'encombrement de l'escalier.
+		-- Limons : sous la ligne des nez de marche (leur dessus l'affleure, sous chaque marche), pour qu'on monte aussi par
+		-- le côté quand le mur bouche le pied de l'escalier (QA) ; du sol au haut, dans l'encombrement de l'escalier.
+		-- Ligne des nez : nez(z) = h / 2 - z * h / longueur ; le limon est 0,6 / cos sous elle, à la verticale.
 		local pente = math.atan2(h, longueur)
-		local l = (h - 1.2 * math.cos(pente)) / math.sin(pente)
+		local sin, cos = math.sin(pente), math.cos(pente)
+		local sous = 0.6 / cos
+		local bas, haut = 0.6 * cos + sous, h - 0.6 * sin * h / longueur -- nez aux deux bouts du limon
+		local milieu = (bas + haut) / 2
 		for _, cote in { -1, 1 } do
 			poser(
 				"Limon",
-				{ 0.4, 1.2, l },
-				{ cote * (largeur / 2 - 0.2), h / 2, 0 },
+				{ 0.4, 1.2, (haut - bas) / sin },
+				{ cote * (largeur / 2 - 0.2), milieu - sous, (h / 2 - milieu) * longueur / h },
 				SOMBRE,
 				{ angles = { math.deg(pente), 0, 0 } }
 			)
 		end
-		-- Main courante à 3 studs au-dessus des nez de marche, sur quatre poteaux.
+		-- Main courante à 3 studs au-dessus des nez de marche, sur quatre poteaux, du premier (0,3) au haut (-0,45) : les
+		-- premières marches restent libres par le côté, sans s'y cogner la tête.
 		local x = -(largeur / 2 - 0.2)
-		local lMain = longueur * 0.9 / math.cos(pente)
+		local zMain = -0.075 * longueur
 		poserGardeCorps(
 			"MainCourante",
-			{ 0.3, 0.3, lMain },
-			{ x, h / 2 + 3, 0 },
+			{ 0.3, 0.3, longueur * 0.75 / cos },
+			{ x, h / 2 - zMain * h / longueur + 3, zMain },
 			JAUNE,
 			{ angles = { math.deg(pente), 0, 0 } }
 		)
