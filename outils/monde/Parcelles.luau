@@ -428,14 +428,16 @@ return function(R, Disposition, Reglages)
 				poser("Lisere", { 3.7, 0.8, 2 }, { x, y, 0 }, if i == 1 then JAUNE else SOMBRE, PEINTURE)
 			end
 		end
-		poser("Linteau", { 20, 2.4, 1.8 }, { 0, 10.4, 0 }, accent)
-		engrenage(poser, { 0, 11.8, 0 }, 4.2, 1.4, OR)
+		-- Linteau sombre jusqu'au haut du portail (y = 14), où l'enseigne (couleur de la parcelle) prend le relais : pas de
+		-- jour sous elle. L'engrenage dépasse de sa face côté place (-Z), dans l'épaisseur du portail.
+		poser("Linteau", { 20, 4.8, 1.6 }, { 0, 11.6, 0.2 }, SOMBRE)
+		engrenage(poser, { 0, 11.6, -0.3 }, 4.2, 1, OR)
 	end
 
 	-- Un pan de mur de `longueur`, centré à `d` le long du mur : soubassement de béton, plinthe, vitrage, bandeau à la
-	-- couleur de la parcelle, piliers tous les 30 studs environ (bouts compris). Épaisseurs proportionnelles à celle du
-	-- mur (2 en bas, 1 à l'étage).
-	local function pan(poser, accent, selonX, longueur, d, epaisseur)
+	-- couleur de la parcelle, piliers tous les 30 à 45 studs (bouts compris). Épaisseurs proportionnelles à celle du
+	-- mur (2 en bas, 1 à l'étage) ; le vitrage prend la hauteur du mur (19 en bas, 12 à l'étage), sans pièce de plus.
+	local function pan(poser, accent, selonX, longueur, d, epaisseur, hauteur)
 		local k = epaisseur / 2
 		local function bande(nom, l, h, e, p, y, couleur, options)
 			local t = if selonX then { l, h, e } else { e, h, l }
@@ -443,19 +445,20 @@ return function(R, Disposition, Reglages)
 		end
 		bande("Bas", longueur - 1, 4, 1.4 * k, d, 2, BLANC, { materiau = MATERIAU.Concrete })
 		bande("Plinthe", longueur - 1, 0.6, 1.6 * k, d, 0.3, accent)
-		bande("Vitre", longueur - 1, 5.5, 0.5 * k, d, 6.75, VERRE, { transparence = 0.5 })
-		bande("Haut", longueur - 1, 1.5, 1.4 * k, d, 10.25, BLANC)
-		bande("Bandeau", longueur, 1, 2 * k, d, 11.5, accent)
-		local intervalles = math.max(1, math.round(longueur / 30))
+		local vitre = hauteur - 6.5
+		bande("Vitre", longueur - 1, vitre, 0.5 * k, d, 4 + vitre / 2, VERRE, { transparence = 0.5 })
+		bande("Haut", longueur - 1, 1.5, 1.4 * k, d, hauteur - 1.75, BLANC)
+		bande("Bandeau", longueur, 1, 2 * k, d, hauteur - 0.5, accent)
+		local intervalles = math.max(1, math.floor(longueur / 30))
 		for i = 0, intervalles do
 			local p = d + (longueur - 2) * (i / intervalles - 0.5)
-			bande("Pilier", 2, 11.1, 2 * k, p, 5.55, SOMBRE) -- finit dans le bandeau
+			bande("Pilier", 2, hauteur - 0.9, 2 * k, p, (hauteur - 0.9) / 2, SOMBRE) -- finit dans le bandeau
 		end
 	end
 
 	local function mur(poser, accent, taille)
 		local selonX = taille.x > taille.z
-		pan(poser, accent, selonX, math.max(taille.x, taille.z), 0, math.min(taille.x, taille.z))
+		pan(poser, accent, selonX, math.max(taille.x, taille.z), 0, math.min(taille.x, taille.z), taille.y)
 	end
 	decors.mur_gauche, decors.mur_droit, decors.mur_fond = mur, mur, mur
 	decors.mur_gauche_etage_1, decors.mur_droit_etage_1 = mur, mur
@@ -467,7 +470,7 @@ return function(R, Disposition, Reglages)
 		local demi, trou = taille.x / 2, o.taille.x / 2
 		for _, sens in { -1, 1 } do
 			local longueur = demi - trou
-			pan(poser, accent, true, longueur, sens * (trou + longueur / 2), taille.z)
+			pan(poser, accent, true, longueur, sens * (trou + longueur / 2), taille.z, taille.y)
 		end
 	end
 
@@ -871,11 +874,11 @@ return function(R, Disposition, Reglages)
 			lumiere.Parent = lampe
 		end
 
-		-- Support de l'enseigne, posée sur le mur avant (Disposition.ENSEIGNE) : deux poteaux du sol jusque sous le plafond de
-		-- l'étage et une traverse, collés derrière elle côté usine (hors du mur). Elle tient même avant l'achat du mur, et
-		-- reste une seule Part (le nom y est affiché).
+		-- Support de l'enseigne, au-dessus du portail (Disposition.ENSEIGNE) : deux poteaux du sol jusque sous la poutre de
+		-- rive de l'étage (un stud sous le plancher) et une traverse, collés derrière elle côté usine (hors du mur). Elle tient
+		-- même avant l'achat du portail, et reste une seule Part (le nom y est affiché).
 		local e = Disposition.ENSEIGNE
-		local dos, haut = e.position.z + e.taille.z / 2, Disposition.hauteurUtile(0)
+		local dos, haut = e.position.z + e.taille.z / 2, Disposition.hauteurUtile(0) - 1
 		for _, sens in { -1, 1 } do
 			local x = e.position.x + sens * (e.taille.x / 2 - 2)
 			poser("Poteau", { 1.2, haut, 1.4 }, { x, haut / 2, dos + 0.7 }, SOMBRE)
@@ -929,13 +932,13 @@ return function(R, Disposition, Reglages)
 		{ -41, -30 },
 		{ -41, 0 },
 		{ -41, 28 },
-		{ 30.2, -19 },
-		{ 30.2, 12 },
-		{ 30.2, 29 },
-		{ -32, -47.2 },
-		{ 20, -47.2 },
-		{ 5.5, 48.8 },
-		{ 28, 48.8 },
+		{ 41, -19 },
+		{ 41, 13 },
+		{ 41, 27 },
+		{ -32, -49 },
+		{ 20, -49 },
+		{ 5.5, 49 },
+		{ 28, 49 },
 	}
 	local REGLETTES = { { -30, -26 }, { -30, 14 }, { -3, -26 }, { -3, 14 }, { 22, -26 }, { 22, 14 } }
 
