@@ -245,6 +245,12 @@ Disposition.ENSEIGNE = { position = point(-20, 0, -50), taille = point(12, 8, 2)
 -- Le propriétaire y apparaît, tourné vers son usine. y est la hauteur du HumanoidRootPart ; taille : zone laissée libre.
 Disposition.APPARITION = { position = point(0, 3, -42), taille = point(6, 0, 6), lacet = 180 } :: Emplacement
 
+-- Collecteur (spec 2026-12-16-collecteur-rythme) : Model « Collecteur » de la parcelle, à gauche de la vente, dans le U
+-- du tapis, toujours visible. Il contient une Part « Plaque » au sol, devant (côté -Z), tag « PlaqueCollecteur »,
+-- CanCollide et CanTouch : Gameplay écoute son Touched. Et une Part « Ecran », debout au-dessus du coffre : UI y affiche
+-- le montant (SurfaceGui côté client, face avant : Front, tournée vers -Z, l'entrée de la parcelle).
+Disposition.COLLECTEUR = { position = point(11.3, 0, 41.5), taille = point(6.6, 10, 9), lacet = 0 } :: Emplacement
+
 -- Une parcelle : boutons et bâtiments, par identifiant d'achat -------------------------------------------------------
 
 local BOUTONS: { [string]: Emplacement } = {}

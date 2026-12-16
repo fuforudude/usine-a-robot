@@ -548,6 +548,49 @@ return function(R, Disposition, Reglages)
 		poser("Or", { 4.4, 4.4, 1 }, { 0, 5.8, -1 }, OR, { axe = "Z", reflet = 0.2 })
 	end
 
+	-- Collecteur (Disposition.COLLECTEUR) : coffre-fort de tôle où s'entasse l'argent des ventes, hublot sur l'or, fente
+	-- lumineuse, tuyau vers la vente, moniteur et pièce d'or au-dessus. Devant, au sol, la plaque dorée à fouler pour le
+	-- vider. Noms et tag : contrat de la spec 2026-12-16-collecteur-rythme (Gameplay : tag de Plaque ; UI : Ecran, face
+	-- Front, tournée vers -Z). Dessus étagés pour couchesDistinctes (cadre 0,2 ; plaque 0,35 ; symbole 0,43).
+	local function collecteur(poser, accent)
+		local TOLE = { materiau = MATERIAU.DiamondPlate }
+		poser("Cadre", { 6.4, 0.2, 5.2 }, { 0, 0.1, -1.8 }, SOMBRE, TOLE)
+		local plaque = poser("Plaque", { 5.6, 0.35, 4.4 }, { 0, 0.175, -1.8 }, OR, { reflet = 0.15 })
+		plaque.CanTouch = true
+		plaque:AddTag("PlaqueCollecteur")
+		poser(
+			"Symbole",
+			{ 2.6, 0.08, 2.6 },
+			{ 0, 0.39, -1.8 },
+			rgb(255, 232, 140),
+			{ axe = "Y", materiau = MATERIAU.Neon, traversable = true }
+		)
+		for _, x in { -2.95, 2.95 } do
+			poser("Borne", { 0.6, 1.2, 0.6 }, { x, 0.6, -4.15 }, JAUNE, { axe = "Y" })
+		end
+
+		poser("Socle", { 6.4, 0.5, 3.6 }, { 0, 0.25, 2.7 }, SOMBRE, TOLE)
+		poser("Corps", { 5.6, 3.6, 3 }, { 0, 2.3, 2.8 }, accent)
+		for _, x in { -2.1, 2.1 } do
+			poser("Renfort", { 0.5, 3.8, 3.2 }, { x, 2.4, 2.8 }, SOMBRE) -- finit dans le couvercle
+		end
+		poser("Couvercle", { 6, 0.5, 3.4 }, { 0, 4.35, 2.8 }, SOMBRE, TOLE)
+		local fente = poser("Fente", { 2.4, 0.1, 0.5 }, { 0, 4.65, 1.75 }, JAUNE, NEON)
+		local lueur = R.Instance.new("PointLight")
+		lueur.Color = rgb(255, 214, 120)
+		lueur.Range = 10
+		lueur.Brightness = 1.2
+		lueur.Shadows = false
+		lueur.Parent = fente
+		poser("Tas", { 3.4, 1, 0.12 }, { 0, 2.2, 1.24 }, OR, { materiau = MATERIAU.Foil })
+		poser("Vitre", { 3.8, 1.4, 0.1 }, { 0, 2.2, 1.13 }, VERRE, { transparence = 0.45, traversable = true })
+		poser("Tuyau", { 0.5, 1.1, 1.1 }, { 3.05, 3, 2.8 }, ACIER, { axe = "X" })
+
+		poser("Moniteur", { 5.6, 3.2, 0.7 }, { 0, 6.2, 2.8 }, SOMBRE)
+		poser("Ecran", { 5, 2.6, 0.2 }, { 0, 6.2, 2.35 }, rgb(18, 22, 30), { materiau = MATERIAU.SmoothPlastic })
+		poser("Piece", { 2, 2, 0.5 }, { 0, 8.8, 2.8 }, OR, { axe = "Z", reflet = 0.2 })
+	end
+
 	-- Tapis roulant, de bas en haut : pieds, châssis (Troncon, couleur de la parcelle) traversé de rouleaux dont les bouts
 	-- dépassent sur les côtés, bande de caoutchouc (dessus à TAPIS.dessus), rebords d'acier, flèches qui défilent.
 	-- Châssis jointifs sans se recouvrir : les impairs vont jusqu'au bout des angles, les pairs s'y arrêtent.
@@ -1122,6 +1165,7 @@ return function(R, Disposition, Reglages)
 		)
 		tapis(nouveau("Model", NOMS.tapis, parcelle), repere, accent)
 		vente(poseur(nouveau("Model", NOMS.vente, parcelle), Disposition.VENTE), accent)
+		collecteur(poseur(nouveau("Model", "Collecteur", parcelle), Disposition.COLLECTEUR), accent)
 		local e = Disposition.ENSEIGNE
 		poseur(parcelle, e)(NOMS.enseigne, { e.taille.x, e.taille.y, e.taille.z }, { 0, e.taille.y / 2, 0 }, accent)
 
