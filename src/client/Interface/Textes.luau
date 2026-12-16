@@ -13,10 +13,9 @@ return {
 	parSeconde = "%s/s",
 	etages = "Étages",
 
-	-- Collecteur : pastille du HUD, écran du modèle de la parcelle, « +X » quand on le vide
+	-- Collecteur : écran du modèle de la parcelle
 	collecteur = "Collecteur",
 	collecteurAstuce = "Marche sur la plaque",
-	gainCollecteur = "+%s",
 
 	-- Combats : choix de l'équipe
 	choixTitre = "Arène de combat",
