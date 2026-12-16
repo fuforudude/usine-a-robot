@@ -1,0 +1,42 @@
+# Usine à Robots : collecteur, rythme des achats, chute des robots
+
+Statut : validée (2026-12-16)
+
+## Besoin du joueur
+En jouant, le joueur a toujours quelque chose à faire : un achat en vue toutes les 30 s environ, et un collecteur à aller vider. Les robots sortent des machines de façon vivante (ils tombent sur le tapis) et ne sont plus regroupés en lots « ×N ».
+
+## Décisions de l'utilisateur
+| Sujet | Options présentées | Choix |
+|---|---|---|
+| Gains hors ligne | Supprimer, petit bonus de retour, garder | Garder tel quel (25 % du revenu, 4 h au plus, versés directement au compte) |
+| Rythme | ~30 s, ~1 min, ~2 min entre deux achats | ~30 s au plus entre deux achats, en jouant |
+| Action active | Juste le rythme, collecteur à vider, bonus en cliquant | Collecteur à vider |
+| Capacité du collecteur | 30 s, 1 min, 3 min de revenu | Sans limite |
+| Vider le collecteur | Marcher dessus, invite « Collecter » | Marcher sur une plaque |
+| Place du collecteur | Près de la bouche jaune, à l'entrée | Près de la bouche jaune (point de vente) |
+| Gains des combats et hors ligne | Direct au compte, par le collecteur | Direct au compte : seules les ventes de robots passent par le collecteur |
+| Collecteur au départ du joueur | Sauvegardé, versé au compte, perdu | Sauvegardé : retrouvé au retour |
+| Naissance des robots | Tombent de la sortie, éjectés en arc, tombent du haut | Ils apparaissent à la sortie de la machine, un peu en hauteur, et tombent sur le tapis avec un petit rebond |
+| Lots « ×N » | — | Supprimés : un robot = un robot à l'écran ; tant pis s'ils se chevauchent à pleine production |
+
+Conséquence assumée : le collecteur étant sans limite, un joueur qui reste connecté sans jouer continue d'accumuler ; il doit seulement venir vider le collecteur pour dépenser.
+
+## Critères d'acceptation (jouables)
+1. Un robot vendu à la bouche jaune n'augmente plus l'argent du compte : son prix s'ajoute au collecteur de la parcelle, dont le montant est affiché sur le collecteur et dans le HUD.
+2. Le propriétaire qui marche sur la plaque du collecteur fait passer tout son contenu dans son compte (montant affiché brièvement) ; un autre joueur qui marche dessus ne prend rien et ne vide rien.
+3. Quitter puis revenir rend le collecteur avec le même montant ; les gains hors ligne et ceux des combats arrivent directement au compte, comme avant.
+4. En jouant activement (vider le collecteur dès qu'on peut acheter, acheter dès qu'on a l'argent), on n'attend jamais plus de 30 s environ entre deux achats, du premier bouton jusqu'au dernier de l'étage 1 (vérifié par la simulation d'équilibrage).
+5. Chaque robot apparaît à la sortie de sa machine, au-dessus du tapis, tombe avec un petit rebond puis suit le tapis ; l'argent compte toujours au moment où il disparaît dans la bouche jaune.
+6. Plus aucun badge « ×N » ni regroupement : chaque robot fabriqué est visible (dans la limite d'affichage existante de 2500).
+7. 60 images/s tenues avec 6 usines complètes.
+
+## Contrats (fixés ici pour travailler en parallèle)
+- Profil : champ `collecteur` (nombre, sauvegardé), ajouté par une migration (valeur 0).
+- `EtatJoueur` : champ `collecteur` envoyé au client avec le reste.
+- Monde : dans chaque parcelle, un modèle `Collecteur` près de la bouche jaune du rez-de-chaussée, avec une pièce `Plaque` (tag `PlaqueCollecteur`) et une pièce `Ecran` qui reçoit l'affichage du montant.
+- Le serveur seul crédite et vide le collecteur ; la plaque est vérifiée côté serveur (propriétaire de la parcelle, personnage vivant, anti-rebond).
+
+## Tâches
+1. **Gameplay** : ventes vers le collecteur, vidage par la plaque (serveur), profil et migration, `EtatJoueur.collecteur`, nouvel équilibrage à 30 s (prix des boutons et de l'étage, revenus, avec la simulation et ses tests), suppression des lots « ×N » (client), animation de chute à la naissance des robots sans décaler le moment de la vente. Présente les nouveaux chiffres d'équilibrage.
+2. **World** : modèle `Collecteur` détaillé près de la bouche jaune de chaque parcelle, `Plaque` et `Ecran` selon le contrat, contrôles de la carte.
+3. **UI** : montant du collecteur sur son `Ecran` et dans le HUD, retour visuel « +X » au vidage, lisible sur téléphone.
