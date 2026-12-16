@@ -63,47 +63,50 @@ local function decor(id: string, nom: string, prix: number, prerequis: { string 
 	return { id = id, nom = nom, prix = prix, prerequis = prerequis, effet = effet }
 end
 
--- Le catalogue, dans l'ordre d'achat prévu (celui que simule tests/partage/Equilibrage.spec.luau).
+-- Le catalogue, dans l'ordre d'achat prévu (celui que simule tests/partage/Equilibrage.spec.luau). Prix : en jouant
+-- activement (vider le collecteur dès qu'on peut payer, acheter dès qu'on a l'argent), environ 26 s d'attente avant
+-- chaque achat, 30 s au plus (spec 2026-12-16-collecteur-rythme) ; la simulation le vérifie. Changer un revenu ou un
+-- prix : relancer les tests, une attente au-delà de 30 s les fait échouer.
 local ACHATS: { Achat } = {
 	generateur("presse_boulons", "Presse à boulons", 0, 1, 1, {}),
-	generateur("presse_engrenages", "Presse à engrenages", 10, 4, 2, { "presse_boulons" }),
-	ameliorateur("polissage", "Polissage", 46, 1.25, { "presse_engrenages" }),
-	decor("portail", "Portail", 78, { "polissage" }),
-	generateur("atelier_cables", "Atelier de câbles", 98, 12, 2, { "presse_engrenages", "polissage" }),
-	ameliorateur("peinture", "Cabine de peinture", 350, 1.5, { "polissage" }),
-	generateur("atelier_moteurs", "Atelier de moteurs", 620, 30, 2, { "atelier_cables" }),
-	decor("mur_gauche", "Mur gauche", 1900, { "portail", "peinture", "atelier_moteurs" }),
-	ameliorateur("soudure", "Soudure", 2100, 1.25, { "peinture", "atelier_moteurs" }),
-	generateur("atelier_batteries", "Atelier de batteries", 3000, 70, 2, { "atelier_moteurs" }),
-	decor("mur_droit", "Mur droit", 8000, { "mur_gauche", "soudure", "atelier_batteries" }),
-	ameliorateur("vernis", "Vernis", 8800, 1.5, { "soudure" }),
-	generateur("atelier_capteurs", "Atelier de capteurs", 14000, 150, 2, { "atelier_batteries" }),
-	ameliorateur("calibrage", "Banc de calibrage", 35000, 1.25, { "vernis", "atelier_capteurs" }),
-	decor("bureau", "Bureau", 47000, { "mur_droit", "calibrage" }),
-	generateur("atelier_bras", "Atelier de bras", 50000, 330, 2, { "atelier_capteurs" }),
-	ameliorateur("programmation", "Programmation", 120000, 1.5, { "calibrage", "bureau" }),
-	decor("mur_fond", "Mur du fond", 190000, { "mur_droit", "programmation", "atelier_bras" }),
-	decor("cuve", "Cuve d'huile", 200000, { "programmation", "atelier_bras" }),
-	generateur("atelier_chassis", "Atelier de châssis", 210000, 750, 2, { "atelier_bras" }),
-	ameliorateur("chromage", "Chromage", 500000, 1.25, { "programmation", "atelier_chassis" }),
-	decor("antenne", "Antenne", 650000, { "bureau", "chromage" }),
-	generateur("atelier_cerveaux", "Atelier de cerveaux", 680000, 1700, 2, { "atelier_chassis" }),
-	ameliorateur("blindage", "Blindage", 1600000, 1.5, { "chromage", "atelier_cerveaux" }),
-	decor("cheminee", "Cheminée", 2500000, { "cuve", "blindage" }),
-	ameliorateur("emballage", "Emballage", 2600000, 1.25, { "blindage" }),
-	generateur("chaine_robots", "Chaîne de robots", 3400000, 4000, 2, { "atelier_cerveaux" }),
-	decor("panneaux_solaires", "Panneaux solaires", 8100000, { "antenne", "emballage", "chaine_robots" }),
-	ameliorateur("certification", "Certification", 8400000, 1.5, { "emballage", "chaine_robots" }),
-	decor("entrepot", "Entrepôt", 13000000, { "mur_fond", "certification" }),
-	decor("statue_robot", "Statue du robot", 14000000, { "entrepot", "certification" }),
+	generateur("presse_engrenages", "Presse à engrenages", 8, 4, 2, { "presse_boulons" }),
+	ameliorateur("polissage", "Polissage", 37, 1.25, { "presse_engrenages" }),
+	decor("portail", "Portail", 84, { "polissage" }),
+	generateur("atelier_cables", "Atelier de câbles", 97, 12, 2, { "presse_engrenages", "polissage" }),
+	ameliorateur("peinture", "Cabine de peinture", 120, 1.5, { "polissage" }),
+	generateur("atelier_moteurs", "Atelier de moteurs", 330, 30, 2, { "atelier_cables" }),
+	decor("mur_gauche", "Mur gauche", 550, { "portail", "peinture", "atelier_moteurs" }),
+	ameliorateur("soudure", "Soudure", 1100, 1.25, { "peinture", "atelier_moteurs" }),
+	generateur("atelier_batteries", "Atelier de batteries", 1200, 70, 2, { "atelier_moteurs" }),
+	decor("mur_droit", "Mur droit", 1600, { "mur_gauche", "soudure", "atelier_batteries" }),
+	ameliorateur("vernis", "Vernis", 3500, 1.5, { "soudure" }),
+	generateur("atelier_capteurs", "Atelier de capteurs", 3900, 150, 2, { "atelier_batteries" }),
+	ameliorateur("calibrage", "Banc de calibrage", 7500, 1.25, { "vernis", "atelier_capteurs" }),
+	decor("bureau", "Bureau", 13000, { "mur_droit", "calibrage" }),
+	generateur("atelier_bras", "Atelier de bras", 15000, 330, 2, { "atelier_capteurs" }),
+	ameliorateur("programmation", "Programmation", 19000, 1.5, { "calibrage", "bureau" }),
+	decor("mur_fond", "Mur du fond", 39000, { "mur_droit", "programmation", "atelier_bras" }),
+	decor("cuve", "Cuve d'huile", 51000, { "programmation", "atelier_bras" }),
+	generateur("atelier_chassis", "Atelier de châssis", 52000, 750, 2, { "atelier_bras" }),
+	ameliorateur("chromage", "Chromage", 66000, 1.25, { "programmation", "atelier_chassis" }),
+	decor("antenne", "Antenne", 120000, { "bureau", "chromage" }),
+	generateur("atelier_cerveaux", "Atelier de cerveaux", 140000, 1700, 2, { "atelier_chassis" }),
+	ameliorateur("blindage", "Blindage", 170000, 1.5, { "chromage", "atelier_cerveaux" }),
+	decor("cheminee", "Cheminée", 360000, { "cuve", "blindage" }),
+	ameliorateur("emballage", "Emballage", 490000, 1.25, { "blindage" }),
+	generateur("chaine_robots", "Chaîne de robots", 530000, 4000, 2, { "atelier_cerveaux" }),
+	decor("panneaux_solaires", "Panneaux solaires", 670000, { "antenne", "emballage", "chaine_robots" }),
+	ameliorateur("certification", "Certification", 1400000, 1.5, { "emballage", "chaine_robots" }),
+	decor("entrepot", "Entrepôt", 1500000, { "mur_fond", "certification" }),
+	decor("statue_robot", "Statue du robot", 2100000, { "entrepot", "certification" }),
 }
 Reglages.ACHATS = ACHATS
 
 -- Les étages, du premier au dernier. Ajouter un étage = une entrée ici (son prix et ses achats, identifiants nouveaux),
 -- son plan dans Disposition.ETAGES, et sa construction par World : rien d'autre à changer.
--- Prix de l'étage 1 : environ 10 min du revenu d'un rez-de-chaussée complet (81 666 /s). Ses machines, à étage
--- complet (5 portes) : la première produit plus que la chaîne de robots du bas (46 349 /s), la dernière environ 20 fois
--- plus. Valeurs simulées par tests/partage/Equilibrage.spec.luau.
+-- Prix de l'étage et de ses achats : même règle des 30 s que le rez-de-chaussée, vérifiée jusqu'au dernier étage. Ses
+-- machines, à étage complet (5 portes) : la première produit plus que la chaîne de robots du bas (46 349 /s), la
+-- dernière environ 20 fois plus. Valeurs simulées par tests/partage/Equilibrage.spec.luau.
 export type Etage = {
 	id: string, -- identifiant du bouton d'achat de l'étage, stable (comme un achat)
 	nom: string, -- affiché au joueur
@@ -115,18 +118,18 @@ local ETAGES: { Etage } = {
 	{
 		id = "etage_1",
 		nom = "Étage 1",
-		prix = 49000000,
+		prix = 2100000,
 		achats = {
-			generateur("atelier_drones", "Atelier de drones", 7300000, 25000, 2, {}),
-			ameliorateur("circuits_dores", "Circuits dorés", 11000000, 1.25, { "atelier_drones" }),
-			generateur("atelier_androides", "Atelier d'androïdes", 15000000, 51000, 2, { "circuits_dores" }),
-			ameliorateur("bouclier_plasma", "Bouclier plasma", 23000000, 1.5, { "atelier_androides" }),
-			generateur("atelier_mechas", "Atelier de mechas", 32000000, 103000, 2, { "bouclier_plasma" }),
-			ameliorateur("turbo", "Turbo", 60000000, 1.25, { "atelier_mechas" }),
-			generateur("atelier_titans", "Atelier de titans", 79000000, 210000, 2, { "turbo" }),
-			ameliorateur("hologramme", "Hologramme", 160000000, 1.5, { "atelier_titans" }),
-			generateur("forge_colosses", "Forge de colosses", 250000000, 420000, 2, { "hologramme" }),
-			ameliorateur("noyau_quantique", "Noyau quantique", 540000000, 1.25, { "forge_colosses" }),
+			generateur("atelier_drones", "Atelier de drones", 1800000, 25000, 2, {}),
+			ameliorateur("circuits_dores", "Circuits dorés", 2200000, 1.25, { "atelier_drones" }),
+			generateur("atelier_androides", "Atelier d'androïdes", 2400000, 51000, 2, { "circuits_dores" }),
+			ameliorateur("bouclier_plasma", "Bouclier plasma", 2600000, 1.5, { "atelier_androides" }),
+			generateur("atelier_mechas", "Atelier de mechas", 3500000, 103000, 2, { "bouclier_plasma" }),
+			ameliorateur("turbo", "Turbo", 3900000, 1.25, { "atelier_mechas" }),
+			generateur("atelier_titans", "Atelier de titans", 6600000, 210000, 2, { "turbo" }),
+			ameliorateur("hologramme", "Hologramme", 7600000, 1.5, { "atelier_titans" }),
+			generateur("forge_colosses", "Forge de colosses", 14000000, 420000, 2, { "hologramme" }),
+			ameliorateur("noyau_quantique", "Noyau quantique", 20000000, 1.25, { "forge_colosses" }),
 		},
 	},
 }
