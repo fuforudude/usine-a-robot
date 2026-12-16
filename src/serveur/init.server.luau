@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = require(ReplicatedStorage.Partage.Remotes)
+local Armes = require(script.Armes)
 local Combats = require(script.Combats)
 local Donnees = require(script.Donnees)
 local Joueurs = require(script.Joueurs)
@@ -15,4 +16,5 @@ Donnees.demarrer()
 Parcelles.demarrer(Usine.contact, Usine.vider)
 Usine.demarrer()
 Combats.demarrer()
+Armes.demarrer()
 Joueurs.demarrer()

@@ -39,6 +39,13 @@
 --     d'une demande bien formée : un Message « erreur ».
 -- - AmeliorerRobot(type: string). type : un type de robot débloqué ; coût ReglesCombat.coutAmelioration(niveau
 --     actuel) en pièces de combat. Succès : EtatJoueur ; pièces insuffisantes ou robot verrouillé : un Message.
+-- - Attaquer(visee: Vector3) (spec 2026-12-16-armes-course-portail) : un coup de l'arme tenue en main (Tool équipé,
+--     attribut Arme = id d'achat d'effet « arme »), vers ce point visé du monde. Le serveur choisit seul la cible
+--     (ReglesArmes.cible : vivante, sans ForceField, pas soi, à portée, dans l'angle de visée, en vue pour un tir) et
+--     les dégâts (Reglages). Ignoré sans réponse : visée pas un Vector3 fini, pas d'arme en main, personnage mort, coup
+--     plus rapproché que 1 / cadence. Frapper retire sa propre protection d'apparition. Un coup mortel fait passer
+--     tout l'argent de la victime au tueur : EtatJoueur et Message aux deux.
+-- Prendre une arme : aucun RemoteEvent, le serveur écoute le ProximityPrompt de chaque porte-arme (Disposition).
 -- Les achats (machines, portes, décors et étages) ne passent par aucun RemoteEvent : le serveur écoute Touched sur
 -- les boutons. De même pour vider le collecteur : le serveur écoute Touched sur la plaque (tag PlaqueCollecteur).
 --
@@ -60,9 +67,10 @@ export type EtatJoueur = {
 
 export type GenreMessage = "info" | "succes" | "erreur"
 
-export type Nom = "EtatJoueur" | "NaissancePiece" | "Message" | "Combat" | "LancerCombat" | "AmeliorerRobot"
+export type Nom = "EtatJoueur" | "NaissancePiece" | "Message" | "Combat" | "LancerCombat" | "AmeliorerRobot" | "Attaquer"
 
-local NOMS: { Nom } = { "EtatJoueur", "NaissancePiece", "Message", "Combat", "LancerCombat", "AmeliorerRobot" }
+local NOMS: { Nom } =
+	{ "EtatJoueur", "NaissancePiece", "Message", "Combat", "LancerCombat", "AmeliorerRobot", "Attaquer" }
 local DELAI = 30 -- s d'attente côté client
 
 local Remotes = {}

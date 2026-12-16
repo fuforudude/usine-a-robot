@@ -23,7 +23,7 @@ return function(R, Disposition, Reglages)
 
 	-- Couleur de chaque parcelle (enseigne, rails du tapis, vente, portail, murs).
 	local ACCENTS = { ROUGE, BLEU, VERT, ORANGE, VIOLET, CYAN }
-	local COULEUR_BOUTON = { generateur = VERT, ameliorateur = JAUNE, decor = CYAN, etage = VIOLET }
+	local COULEUR_BOUTON = { generateur = VERT, ameliorateur = JAUNE, decor = CYAN, etage = VIOLET, arme = ROUGE }
 
 	-- Une pièce du repère donné. options : axe ("X", "Y", "Z" : cylindre, taille donnée telle qu'on la voit), boule, biseau,
 	-- angles (degrés), materiau, transparence, reflet, traversable.
@@ -486,81 +486,75 @@ return function(R, Disposition, Reglages)
 		poser("ToitEtage", { 8, 0.7, 7 }, { 0, 13.15, 0 }, accent)
 	end
 
-	function decors.cuve(poser)
-		poser("Pieds", { 7, 2, 1 }, { 0, 1, 0 }, SOMBRE)
-		poser("Pieds", { 1, 2, 7 }, { 0, 1, 0 }, SOMBRE)
-		poser("Reservoir", { 7.4, 7.6, 7.4 }, { 0, 5.8, 0 }, VERT, { axe = "Y" })
-		poser("Dome", { 4.6, 4.6, 4.6 }, { 0, 9.6, 0 }, ACIER, { boule = true })
-		for _, y in { 2.6, 9 } do
-			poser("Cerclage", { 7.9, 0.6, 7.9 }, { 0, y, 0 }, SOMBRE, { axe = "Y" })
-		end
-		poser("Jauge", { 0.4, 5, 0.8 }, { -3.75, 5.8, 0 }, JAUNE, NEON)
-		poser("Tuyau", { 0.8, 9, 0.8 }, { 3.1, 4.5, 3.1 }, ACIER, { axe = "Y" })
-		poser("Vanne", { 1.6, 0.3, 1.6 }, { 3.1, 3, 3.1 }, ROUGE, { axe = "Y", traversable = true })
+	-- Portail de sécurité (Disposition.CHAMP_FORCE, la porte) : une seule Part, le champ de force qui bouche toute la
+	-- porte. Matière ForceField (reflets qui ondulent), cyan, une lueur de chaque côté. Traversable dans le fichier :
+	-- Gameplay le rend solide et lui donne son groupe de collision (seul le propriétaire passe).
+	function decors.portail_securite(poser, _accent, taille)
+		local champ = poser(NOMS.champForce, { taille.x, taille.y, taille.z }, { 0, taille.y / 2, 0 }, CYAN, {
+			materiau = MATERIAU.ForceField,
+			transparence = 0.15,
+			traversable = true,
+		})
+		champ:AddTag(TAGS.champForce)
+		local lueur = R.Instance.new("PointLight")
+		lueur.Color, lueur.Brightness, lueur.Range = CYAN, 2, 12
+		lueur.Parent = champ
 	end
 
-	-- Antenne et cheminée : sous le plancher de l'étage (Disposition.hauteurUtile(0), 19), mêmes silhouettes en plus court.
-	-- Le mât relais de l'usine : en haut, une parabole ouverte vers le ciel, penchée vers l'intérieur (-X). Une coupe en
-	-- trois disques de plus en plus larges (un cône évasé), une tige dans son axe et une tête rouge lumineuse au foyer.
-	function decors.antenne(poser)
-		poser("Socle", { 6, 1, 6 }, { 0, 0.5, 0 }, SOMBRE)
-		poser("Mat", { 2.4, 8, 2.4 }, { 0, 5, 0 }, ROUGE)
-		poser("Mat", { 1.6, 5, 1.6 }, { 0, 11.5, 0 }, BLANC)
-		poser("Bras", { 5, 0.5, 0.5 }, { 0, 12.5, 0 }, ACIER, { traversable = true })
-		poser("Bras", { 0.5, 0.5, 5 }, { 0, 13.3, 0 }, ACIER, { traversable = true })
-		-- Axe de la parabole : part du haut du mât (y = 14), penché de 20 degrés vers -X ; d : distance le long de l'axe.
-		local penche = 20
-		local ux, uy = -math.sin(math.rad(penche)), math.cos(math.rad(penche))
-		local function surAxe(nom, diametre, epaisseur, d, couleur, options)
-			local o = table.clone(options or {})
-			o.axe, o.angles = "Y", { 0, 0, penche }
-			return poser(nom, { diametre, epaisseur, diametre }, { ux * d, 14 + uy * d, 0 }, couleur, o)
-		end
-		surAxe("Col", 1.4, 0.5, 0.25, SOMBRE)
-		surAxe("Coupe", 3, 0.4, 0.7, ACIER)
-		surAxe("Parabole", 4.6, 0.4, 1.1, BLANC)
-		surAxe("Tige", 0.25, 1.8, 2.2, SOMBRE, { traversable = true })
+	-- Porte-armes (spec 2026-12-16-armes-course-portail) : à l'emplacement d'un ancien décor, un présentoir mural. Socle
+	-- de tôle striée à la couleur de la parcelle, panneau sombre contre le mur (+X) éclairé par une lampe, et l'arme
+	-- elle-même (le Tool de Armes.luau) agrandie, accrochée face à l'atelier (-X) : debout si le panneau est plus haut que
+	-- large, couchée sinon. Le panneau est la Part « PorteArme » (Gameplay y crée le ProximityPrompt).
+	local outils -- le dossier des Tools, construit une fois
+	local function porteArme(id, poser, accent, taille)
 		poser(
-			"Tete",
-			{ 0.8, 0.8, 0.8 },
-			{ ux * 3.3, 14 + uy * 3.3, 0 },
-			ROUGE,
-			{ boule = true, materiau = MATERIAU.Neon }
+			"Socle",
+			{ taille.x * 0.8, 0.8, taille.z * 0.8 },
+			{ 0, 0.4, 0 },
+			accent,
+			{ materiau = MATERIAU.DiamondPlate }
 		)
-	end
+		local h, l = taille.y * 0.8 - 0.8, taille.z * 0.8
+		local xPanneau = taille.x * 0.4 - 0.4
+		local panneau = poser(NOMS.porteArme, { 0.8, h, l }, { xPanneau, 0.8 + h / 2, 0 }, SOMBRE)
+		panneau:AddTag(TAGS.porteArme)
+		panneau:SetAttribute(ATTRIBUTS.achatId, id)
+		local lampe = R.Instance.new("PointLight")
+		lampe.Color, lampe.Brightness, lampe.Range = rgb(255, 236, 200), 1.5, 10
+		lampe.Parent = panneau
 
-	-- La chaudière de l'usine : foyer de brique, gueule rougeoyante côté atelier (-X), conduit cerclé jusqu'au plafond.
-	function decors.cheminee(poser)
-		poser("Socle", { 7.6, 5, 7.6 }, { 0, 2.5, 0 }, BRIQUE)
-		poser("Gueule", { 0.2, 2, 3 }, { -3.9, 2.2, 0 }, ORANGE, NEON)
-		poser("Conduit", { 5.6, 12.4, 5.6 }, { 0, 11.2, 0 }, BLANC, { axe = "Y" })
-		for _, y in { 9.5, 13.8 } do
-			poser("Bande", { 6, 1.6, 6 }, { 0, y, 0 }, ROUGE, { axe = "Y" })
+		outils = outils or R.construction("Armes")(R, Disposition, Reglages)
+		local pieces = {}
+		local mini, maxi =
+			R.Vector3.new(math.huge, math.huge, math.huge), -R.Vector3.new(math.huge, math.huge, math.huge)
+		for _, p in outils[id]:GetDescendants() do
+			if p:IsA("BasePart") then
+				table.insert(pieces, p)
+				local c, s = p.CFrame, p.Size / 2
+				local demi = R.Vector3.new(
+					math.abs(c.RightVector.X) * s.X + math.abs(c.UpVector.X) * s.Y + math.abs(c.LookVector.X) * s.Z,
+					math.abs(c.RightVector.Y) * s.X + math.abs(c.UpVector.Y) * s.Y + math.abs(c.LookVector.Y) * s.Z,
+					math.abs(c.RightVector.Z) * s.X + math.abs(c.UpVector.Z) * s.Y + math.abs(c.LookVector.Z) * s.Z
+				)
+				mini, maxi = mini:Min(c.Position - demi), maxi:Max(c.Position + demi)
+			end
 		end
-		poser("Couronne", { 6.8, 1.6, 6.8 }, { 0, 17.8, 0 }, SOMBRE, { axe = "Y" })
-	end
-
-	function decors.panneaux_solaires(poser)
-		poser("Socle", { 9, 0.6, 11.6 }, { 0, 0.3, 0 }, ACIER)
-		for _, z in { -3, 3 } do
-			poser("Pied", { 1, 5.6, 1 }, { 0, 3.2, z }, SOMBRE)
-			poser("Panneau", { 9.8, 0.4, 5.4 }, { 0, 6.2, z }, rgb(34, 62, 140), {
-				angles = { -30, 0, 0 },
-				reflet = 0.25,
-			})
+		local etendue, centre = maxi - mini, (mini + maxi) / 2
+		local debout = h > l
+		local k = 0.85
+			* if debout then math.min(h / etendue.Z, l / etendue.Y) else math.min(l / etendue.Z, h / etendue.Y)
+		-- Debout : l'avant de l'arme (-Z) monte (+Y). Le repère de l'emplacement vient du panneau qu'on vient de poser.
+		local origine = panneau.CFrame * R.CFrame.new(-0.4 - etendue.X * k / 2 - 0.05, 0, 0)
+		if debout then
+			origine *= R.CFrame.Angles(math.rad(90), 0, 0)
 		end
-	end
-
-	function decors.entrepot(poser, accent)
-		poser("Corps", { 9.4, 9.4, 15.4 }, { 0, 4.7, 0 }, ACIER)
-		poser("Bandeau", { 9.6, 0.8, 15.6 }, { 0, 8.6, 0 }, accent)
-		for _, sens in { -1, 1 } do
-			local options = { biseau = true, angles = { 0, -90 * sens, 0 } }
-			poser("Toit", { 16, 4.4, 5 }, { 2.5 * sens, 11.6, 0 }, SOMBRE, options)
-		end
-		poser("Porte", { 0.3, 6.4, 9 }, { -4.8, 3.2, 0 }, ORANGE, { traversable = true })
-		for _, y in { 2, 4.4 } do
-			poser("Lame", { 0.35, 0.4, 9 }, { -4.8, y, 0 }, SOMBRE, { traversable = true })
+		for _, p in pieces do
+			local copie = p:Clone()
+			copie:ClearAllChildren()
+			copie.Size = p.Size * k
+			copie.CFrame = origine * R.CFrame.new((p.CFrame.Position - centre) * k) * p.CFrame.Rotation
+			copie.Anchored, copie.CanCollide, copie.CanQuery, copie.CanTouch = true, false, false, false
+			copie.Parent = panneau.Parent
 		end
 	end
 
@@ -1173,6 +1167,7 @@ return function(R, Disposition, Reglages)
 		decor = function(id, poser, accent, taille)
 			decors[id](poser, accent, taille)
 		end,
+		arme = porteArme,
 	}
 
 	local parcelles = R.Instance.new("Model")

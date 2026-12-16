@@ -1,0 +1,346 @@
+--!strict
+-- Armes et combat entre joueurs (spec 2026-12-16-armes-course-portail) : porte-armes (ProximityPrompt, l'arme va dans
+-- le Backpack), coups validés (remote Attaquer), mort (tout l'argent passe au tueur), apparition protégée (ForceField),
+-- portail de sécurité (groupes de collision, et renvoi des intrus par le serveur). Règles : partage/ReglesArmes.
+-- L'inventaire se vide à la mort sans code : Roblox recrée le Backpack à chaque apparition.
+-- Combats d'arène : inchangés ; un joueur sur sa tribune reste attaquable, mais aucune arme n'atteint une autre arène.
+local CollectionService = game:GetService("CollectionService")
+local PhysicsService = game:GetService("PhysicsService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+local Workspace = game:GetService("Workspace")
+
+local Disposition = require(ReplicatedStorage.Partage.Disposition)
+local Nombres = require(ReplicatedStorage.Partage.Nombres)
+local Reglages = require(ReplicatedStorage.Partage.Reglages)
+local ReglesArmes = require(ReplicatedStorage.Partage.ReglesArmes)
+local Remotes = require(ReplicatedStorage.Partage.Remotes)
+local Donnees = require(script.Parent.Donnees)
+local Usine = require(script.Parent.Usine)
+local Validation = require(script.Parent.Validation)
+
+local JOUEURS = Reglages.JOUEURS
+local NOMS, TAGS, ATTRIBUTS = Disposition.NOMS, Disposition.TAGS, Disposition.ATTRIBUTS
+local PORTAIL = "portail_securite"
+local MARGE_PRISE = 4 -- studs de plus que le ProximityPrompt : le personnage a pu bouger pendant l'aller-retour réseau
+
+local derniersCoups: { [Player]: number } = {}
+local equipes: { [Instance]: boolean } = {} -- bâtiments (porte-armes, portail) déjà branchés
+
+local Armes = {}
+
+local function groupeChamp(numero: number): string
+	return `ChampForce{numero}`
+end
+
+local function groupeProprietaire(numero: number): string
+	return `Proprietaire{numero}`
+end
+
+local function repereParcelle(numero: number): CFrame
+	local p = Disposition.PARCELLES[numero]
+	return CFrame.new(p.position.x, p.position.y, p.position.z) * CFrame.Angles(0, math.rad(p.lacet), 0)
+end
+
+-- L'humanoïde et la racine d'un personnage vivant, sinon nil.
+local function vivant(personnage: Model?): (Humanoid?, BasePart?)
+	local humanoide = if personnage then personnage:FindFirstChildOfClass("Humanoid") else nil
+	local racine = if personnage then personnage:FindFirstChild("HumanoidRootPart") else nil
+	if humanoide and humanoide.Health > 0 and racine and racine:IsA("BasePart") then
+		return humanoide, racine
+	end
+	return nil, nil
+end
+
+local function message(joueur: Player, texte: string, genre: Remotes.GenreMessage)
+	Remotes.obtenir("Message"):FireClient(joueur, texte, genre)
+end
+
+-- Porte-armes ----------------------------------------------------------------------------------------------------------
+
+-- Le Tool de cette arme : le modèle de World (ServerStorage.Armes.<id>), sinon une poignée de secours.
+local function fabriquer(id: string): Tool
+	local dossier = ServerStorage:FindFirstChild(NOMS.armes)
+	local modele = if dossier then dossier:FindFirstChild(id) else nil
+	local outil: Tool
+	if modele and modele:IsA("Tool") and modele:FindFirstChild("Handle") then
+		outil = modele:Clone()
+	else
+		outil = Instance.new("Tool")
+		local poignee = Instance.new("Part")
+		poignee.Name = "Handle"
+		poignee.Size = Vector3.new(0.5, 0.5, 3)
+		poignee.Color = Color3.fromRGB(90, 95, 105)
+		poignee.CanCollide = false
+		poignee.Massless = true
+		poignee.Parent = outil
+	end
+	outil.Name = Reglages.PAR_ID[id].nom
+	outil.CanBeDropped = false
+	outil:SetAttribute(ATTRIBUTS.arme, id)
+	return outil
+end
+
+local function possede(joueur: Player, id: string): boolean
+	local conteneurs: { Instance } = {}
+	local sac, personnage = joueur:FindFirstChildOfClass("Backpack"), joueur.Character
+	if sac then
+		table.insert(conteneurs, sac)
+	end
+	if personnage then
+		table.insert(conteneurs, personnage)
+	end
+	for _, conteneur in conteneurs do
+		for _, outil in conteneur:GetChildren() do
+			if outil:IsA("Tool") and outil:GetAttribute(ATTRIBUTS.arme) == id then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- N'importe quel joueur vivant et proche prend l'arme, une seule de chaque sorte à la fois.
+local function prendre(joueur: Player, id: string, presentoir: BasePart)
+	local _, racine = vivant(joueur.Character)
+	local sac = joueur:FindFirstChildOfClass("Backpack")
+	if
+		not racine
+		or not sac
+		or not Validation.aPortee(racine.Position, presentoir.Position, JOUEURS.porteePrise + MARGE_PRISE)
+		or possede(joueur, id)
+	then
+		return
+	end
+	fabriquer(id).Parent = sac
+end
+
+local function brancherPorteArme(batiment: Instance, id: string)
+	local trouve = batiment:FindFirstChild(NOMS.porteArme, true) or batiment:FindFirstChildWhichIsA("BasePart", true)
+	if not trouve or not trouve:IsA("BasePart") then
+		warn(`[Armes] porte-arme sans Part : {batiment:GetFullName()}`)
+		return
+	end
+	local presentoir = trouve
+	equipes[batiment] = true
+	local invite = Instance.new("ProximityPrompt")
+	invite.ActionText = "Prendre"
+	invite.ObjectText = Reglages.PAR_ID[id].nom
+	invite.MaxActivationDistance = JOUEURS.porteePrise
+	invite.RequiresLineOfSight = false
+	invite.Triggered:Connect(function(joueur)
+		prendre(joueur, id, presentoir)
+	end)
+	invite.Parent = presentoir
+end
+
+-- Portail de sécurité : le champ de force n'arrête pas le propriétaire de sa parcelle (groupes de collision).
+local function brancherPortail(batiment: Instance)
+	local champ = batiment:FindFirstChild(NOMS.champForce, true)
+	local numero = batiment:GetAttribute(ATTRIBUTS.parcelle)
+	if not champ or not champ:IsA("BasePart") or typeof(numero) ~= "number" or not Disposition.PARCELLES[numero] then
+		warn(`[Armes] portail de sécurité sans ChampForce ou sans parcelle : {batiment:GetFullName()}`)
+		return
+	end
+	equipes[batiment] = true
+	champ.CanCollide = true
+	champ.CollisionGroup = groupeChamp(numero)
+end
+
+local function brancher(batiment: Instance)
+	local id = batiment:GetAttribute(ATTRIBUTS.achatId)
+	if equipes[batiment] or typeof(id) ~= "string" then
+		return
+	end
+	if ReglesArmes.arme(id) then
+		brancherPorteArme(batiment, id)
+	elseif id == PORTAIL then
+		brancherPortail(batiment)
+	end
+end
+
+-- Combat --------------------------------------------------------------------------------------------------------------
+
+local function tuer(tueur: Player, victime: Player)
+	local profilTueur, profilVictime = Donnees.obtenir(tueur), Donnees.obtenir(victime)
+	if not profilTueur or not profilVictime then
+		return
+	end
+	-- Aucune attente entre la lecture et les deux écritures.
+	local montant = ReglesArmes.butin(tueur, victime, profilVictime.argent)
+	profilVictime.argent -= montant
+	profilTueur.argent += montant
+	Usine.envoyerEtat(tueur)
+	Usine.envoyerEtat(victime)
+	local somme = Nombres.abreger(montant)
+	message(tueur, `Tu as vaincu {victime.DisplayName} et pris son argent : +{somme}.`, "succes")
+	message(
+		victime,
+		`{tueur.DisplayName} t'a vaincu et a pris ton argent : -{somme}. Ton collecteur est intact.`,
+		"erreur"
+	)
+end
+
+local function attaquer(joueur: Player, visee: unknown)
+	if not ReglesArmes.viseeValable(visee) then
+		return
+	end
+	local personnage = joueur.Character
+	local _, racine = vivant(personnage)
+	local outil = if personnage then personnage:FindFirstChildOfClass("Tool") else nil
+	local arme = ReglesArmes.arme(if outil then outil:GetAttribute(ATTRIBUTS.arme) else nil)
+	local maintenant = os.clock()
+	if
+		not personnage
+		or not racine
+		or not arme
+		or not ReglesArmes.coupPermis(derniersCoups[joueur], maintenant, arme)
+	then
+		return
+	end
+	derniersCoups[joueur] = maintenant
+	local protection = personnage:FindFirstChildOfClass("ForceField")
+	if protection then
+		protection:Destroy() -- frapper met fin à sa propre protection d'apparition
+	end
+
+	local candidats: { ReglesArmes.Candidat } = {}
+	local exclus: { Instance } = {}
+	for _, autre in Players:GetPlayers() do
+		local sien = autre.Character
+		if sien then
+			table.insert(exclus, sien)
+			local _, racineAutre = vivant(sien)
+			if racineAutre then
+				local protege = sien:FindFirstChildOfClass("ForceField") ~= nil
+				table.insert(
+					candidats,
+					{ joueur = autre, position = racineAutre.Position, vivant = true, protege = protege }
+				)
+			end
+		end
+	end
+	local parametres = RaycastParams.new()
+	parametres.FilterType = Enum.RaycastFilterType.Exclude
+	parametres.FilterDescendantsInstances = exclus
+	parametres.RespectCanCollide = true -- boutons et vitres décoratives non solides ne bloquent pas un tir
+	local origine = racine.Position
+	local cible = ReglesArmes.cible(joueur, origine, visee :: Vector3, arme, candidats, function(position)
+		return Workspace:Raycast(origine, position - origine, parametres) == nil
+	end)
+	local victime: Player? = if cible then cible.joueur else nil
+	local humanoide = if victime then vivant(victime.Character) else nil
+	if not victime or not humanoide then
+		return
+	end
+	humanoide:TakeDamage(arme.degats)
+	if humanoide.Health <= 0 then
+		tuer(joueur, victime)
+	end
+end
+
+-- Apparition et portail -----------------------------------------------------------------------------------------------
+
+local function apparaitre(joueur: Player, personnage: Model)
+	local protection = Instance.new("ForceField")
+	protection.Parent = personnage
+	task.delay(JOUEURS.invulnerabilite, function()
+		if protection.Parent then
+			protection:Destroy()
+		end
+	end)
+	local numero = joueur:GetAttribute(ATTRIBUTS.parcelle)
+	if typeof(numero) == "number" then
+		local groupe = groupeProprietaire(numero)
+		local function regler(partie: Instance)
+			if partie:IsA("BasePart") then
+				partie.CollisionGroup = groupe
+			end
+		end
+		for _, partie in personnage:GetDescendants() do
+			regler(partie)
+		end
+		personnage.DescendantAdded:Connect(regler) -- déconnecté à la destruction du personnage
+	end
+	local humanoide = personnage:WaitForChild("Humanoid", 10)
+	if humanoide and humanoide:IsA("Humanoid") then
+		humanoide.MaxHealth = JOUEURS.vie
+		humanoide.Health = JOUEURS.vie
+	end
+end
+
+local function arriver(joueur: Player)
+	joueur.CharacterAdded:Connect(function(personnage)
+		apparaitre(joueur, personnage)
+	end)
+	if joueur.Character then
+		task.spawn(apparaitre, joueur, joueur.Character)
+	end
+end
+
+-- Contrôle serveur du portail : un autre joueur à l'intérieur d'une base fermée (passé à travers un mur, ou déjà là à
+-- l'achat du portail) est renvoyé devant la porte. Au plus 6 x 6 tests de position par passage.
+local function controlerPortails(versSortie: CFrame)
+	local joueurs = Players:GetPlayers()
+	for _, proprietaire in joueurs do
+		local numero, profil = proprietaire:GetAttribute(ATTRIBUTS.parcelle), Donnees.obtenir(proprietaire)
+		local achats = if profil then profil.achats else nil
+		if typeof(numero) ~= "number" or not Disposition.PARCELLES[numero] or typeof(achats) ~= "table" then
+			continue
+		end
+		local portail = achats[PORTAIL] == true
+		local repere = repereParcelle(numero)
+		for _, autre in joueurs do
+			local _, racine = vivant(autre.Character)
+			if racine then
+				local p = repere:PointToObjectSpace(racine.Position)
+				local dedans = ReglesArmes.dansLaBase(p.X, p.Y, p.Z)
+				if ReglesArmes.intrus(autre.UserId, proprietaire.UserId, portail, dedans) then
+					(autre.Character :: Model):PivotTo(repere * versSortie)
+				end
+			end
+		end
+	end
+end
+
+local function surveillerPortails()
+	local sortie = Disposition.EXPULSION
+	local versSortie = CFrame.new(sortie.position.x, sortie.position.y, sortie.position.z)
+		* CFrame.Angles(0, math.rad(sortie.lacet), 0)
+	local signale = false
+	while true do
+		task.wait(JOUEURS.sondagePortail)
+		-- Une erreur n'arrête pas la surveillance ; signalée une fois.
+		xpcall(controlerPortails, function(erreur: unknown)
+			if not signale then
+				signale = true
+				warn(`[Armes] contrôle du portail de sécurité : {erreur}`)
+			end
+		end, versSortie)
+	end
+end
+
+function Armes.demarrer()
+	Players.RespawnTime = JOUEURS.reapparition
+	for numero in Disposition.PARCELLES do
+		PhysicsService:RegisterCollisionGroup(groupeChamp(numero))
+		PhysicsService:RegisterCollisionGroup(groupeProprietaire(numero))
+		PhysicsService:CollisionGroupSetCollidable(groupeChamp(numero), groupeProprietaire(numero), false)
+	end
+	CollectionService:GetInstanceAddedSignal(TAGS.batiment):Connect(brancher)
+	for _, batiment in CollectionService:GetTagged(TAGS.batiment) do
+		brancher(batiment)
+	end
+	Remotes.obtenir("Attaquer").OnServerEvent:Connect(attaquer)
+	Players.PlayerAdded:Connect(arriver)
+	for _, joueur in Players:GetPlayers() do
+		arriver(joueur)
+	end
+	Players.PlayerRemoving:Connect(function(joueur)
+		derniersCoups[joueur] = nil
+	end)
+	task.spawn(surveillerPortails)
+end
+
+return Armes

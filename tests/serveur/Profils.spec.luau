@@ -321,4 +321,42 @@ return function()
 			expect(profil.argent).to.equal(5)
 		end)
 	end)
+
+	-- Spec 2026-12-16-armes-course-portail : les 5 décors devenus armes gardent leurs identifiants, sans migration.
+	describe("Armes et portail de sécurité", function()
+		it("garde les anciens décors achetés : ils deviennent des porte-armes, sans perte ni migration", function()
+			local anciens = { "cuve", "antenne", "cheminee", "panneaux_solaires", "entrepot", "bureau", "statue_robot" }
+			local brut = {
+				version = 3,
+				argent = 10,
+				collecteur = 0,
+				achats = { presse_boulons = true },
+				etages = 0,
+				combat = { niveauMax = 0, trophees = 0, pieces = 0, ameliorations = {} },
+				dernierDepart = 0,
+			}
+			for _, id in anciens do
+				brut.achats[id] = true
+			end
+			expect(Reglages.DONNEES.version).to.equal(3)
+			local profil = assert(Profils.lire(brut))
+			for _, id in anciens do
+				expect(profil.achats[id]).to.equal(true)
+			end
+			expect(Reglages.PAR_ID.cuve.effet.genre).to.equal("arme")
+		end)
+
+		it("sauvegarde le portail de sécurité et les armes comme les autres achats", function()
+			local profil = Regles.profilNeuf()
+			profil.argent = 1e9
+			for _, achat in Reglages.ACHATS do
+				if achat.id ~= "portail_securite" then
+					profil.achats[achat.id] = true
+				end
+			end
+			expect(Profils.acheter(profil, "portail_securite", JOUEUR, JOUEUR)).never.to.be.ok()
+			expect(profil.achats.portail_securite).to.equal(true)
+			expect(Profils.lire(copie(profil)).achats.portail_securite).to.equal(true)
+		end)
+	end)
 end
