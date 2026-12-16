@@ -58,6 +58,7 @@ Hypothèse à confirmer : « les déco à gauche » = la rangée de 5 décors le
 ## Après la relecture (2026-12-16)
 - Fuite du vol (Reset, chute dans le vide, départ du serveur) : le serveur retient le dernier attaquant et l'heure de son coup ; toute mort ou tout départ dans les 10 s qui suivent verse l'argent à cet attaquant. Option écartée : retirer le bouton Réinitialiser (contournable, ne couvre ni la chute ni le départ).
 - Le corps à corps exige aussi la ligne de vue (on ne frappe plus à travers un mur).
+- Les coups (corps à corps et tirs) traversent le champ de force du portail : il bloque le passage, pas les attaques.
 - Limite connue, non corrigée : un plantage du serveur entre les deux sauvegardes peut dupliquer l'argent volé.
 
 ## Après la QA (2026-12-16)
