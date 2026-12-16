@@ -53,14 +53,12 @@ Rojo : `default.project.json` (jeu), `test.project.json` (tests). Studio n'est j
 - Régénérer une carte : `lune run outils/monde/generer.luau <Nom>` (ex. `Parcelles`) ; sans nom, toutes celles dont `monde.json` donne `claude` comme auteur.
 - Specs Lune : `lune run outils/tests/lancer-specs.luau`. Contrôler la carte : `lune run outils/monde/controler.luau`.
 - Types : `node outils/analyser-types.mjs`. Format : `stylua --check src tests outils`. Lint : `selene src`.
+- Hook `Stop` (`.claude/hooks/verif-luau.mjs`) : `stylua --check` (`src tests outils`) et `selene` (`src`) sur les `.luau` modifiés.
 
 ## CI et publication
-- `.github/workflows/verifier.yml` : check `verifier` sur chaque PR vers `main` (et appelé par `publier.yml`). Sans secret. Installe les outils de `rokit.toml` (action locale `.github/actions/outils`), `wally install`, la bibliothèque standard Roblox de Selene, puis lance `node outils/tout-verifier.mjs`, qui enchaîne et s'arrête au premier échec en disant lequel : `stylua --check src tests outils`, `selene src`, `node outils/analyser-types.mjs`, `node --test outils/publier.test.mjs outils/integrer.test.mjs`, tests Lune (`outils/tests/lancer-specs.luau`), génération de la carte et **carte commitée = carte générée** (la génération est déterministe : tout octet changé dans `monde/` est un échec, sauf si l'empreinte arrondie de `outils/monde/empreinte.luau` est identique, cas d'un écart flottant entre machines, accepté avec un avertissement), `outils/monde/controler.luau`, `rojo build`. Une quinzaine de secondes en local.
-- `.github/workflows/publier.yml` : à chaque push sur `main` (donc après fusion) : `verifier`, puis `construire` (artefact `jeu-rbxl`), puis `publier-test` (environnement GitHub `test`, expérience de test, automatique), puis `publier-prod` (environnement GitHub `production`, derrière approbation). `construire` régénère la carte et relance son contrôle (`node outils/tout-verifier.mjs --cartes`) avant `rojo build` : la carte publiée est la carte vérifiée. Le même fichier `jeu.rbxl` va en test puis en production. Chaque cible a son groupe de concurrence (`publier-test`, `publier-prod`), jamais annulé.
-- La publication se fait par la CI après fusion sur `main` (`outils/publier.mjs`) : plus de publication manuelle depuis Studio ni par `roblox publier`. Deux clés Open Cloud, une par expérience : chacune est le secret `ROBLOX_API_KEY` de **son environnement** GitHub (`test` ou `production`, limités à la branche `main`), jamais un secret du dépôt, jamais en local. Les identifiants des places viennent de `.claude/roblox.json` : s'ils valent 0 (production pas encore créée), le job s'arrête avec un message.
-- Approuver la production : onglet Actions du dépôt, ouvrir l'exécution « Publier », « Review deployments », cocher `production`, « Approve and deploy ». Sans approbation, rien n'est publié en production. Réglages restant à faire : `docs/publications.md`.
-- Version publiée : résumé de l'exécution (numéro de version Roblox et commit), pour `publier-test` et `publier-prod`.
-- Équivalent local du check : `lourd node outils/tout-verifier.mjs` (la même commande ; `--cartes` pour la seule partie carte). Elle régénère `monde/` : une carte pas à jour est réécrite et signalée, à commiter.
+- Check `verifier` sur chaque PR vers `main`. Carte commitée = carte générée (génération déterministe) : tout octet changé dans `monde/` est un échec (sauf écart flottant, voir `docs/claude/ci-publication.md`).
+- Publication par la CI seulement, après fusion sur `main` : test automatique. La production attend l'approbation de l'utilisateur (onglet Actions, « Review deployments ») : Claude ne l'approuve ni ne la déclenche jamais. Une clé Open Cloud par expérience, secret `ROBLOX_API_KEY` de son environnement GitHub (`test`, `production`), jamais un secret du dépôt.
+- Procédure détaillée, workflows et réglages restants : `docs/claude/ci-publication.md`, `docs/publications.md`.
 
 ## Agents : cadre standard
 Le Game Director ne répète plus ces règles dans chaque consigne.
@@ -87,3 +85,6 @@ Le Game Director ne répète plus ces règles dans chaque consigne.
 - `Combat` arrive avant l'`EtatJoueur` qui contient ses gains ; le client retranche `deroule.gains` pendant la lecture.
 - Aucun texte écrit hors de `Textes.luau` côté client ; le client n'invente aucun prix ni gain.
 - Pas de modification dans Studio sans report dans `src/` ou dans un générateur de `outils/monde/` : elle serait perdue.
+
+## Corrigé deux fois
+Une correction demandée deux fois par l'utilisateur s'ajoute ici, en une ligne, avec la règle à suivre.
