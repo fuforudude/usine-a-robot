@@ -83,8 +83,16 @@ local function fabriquer(id: string): Tool
 end
 
 local function possede(joueur: Player, id: string): boolean
-	for _, conteneur in { joueur:FindFirstChildOfClass("Backpack"), joueur.Character } do
-		for _, outil in (conteneur :: Instance):GetChildren() do
+	local conteneurs: { Instance } = {}
+	local sac, personnage = joueur:FindFirstChildOfClass("Backpack"), joueur.Character
+	if sac then
+		table.insert(conteneurs, sac)
+	end
+	if personnage then
+		table.insert(conteneurs, personnage)
+	end
+	for _, conteneur in conteneurs do
+		for _, outil in conteneur:GetChildren() do
 			if outil:IsA("Tool") and outil:GetAttribute(ATTRIBUTS.arme) == id then
 				return true
 			end
@@ -304,11 +312,12 @@ local function surveillerPortails()
 	while true do
 		task.wait(JOUEURS.sondagePortail)
 		-- Une erreur n'arrête pas la surveillance ; signalée une fois.
-		local ok, erreur = pcall(controlerPortails, versSortie)
-		if not ok and not signale then
-			signale = true
-			warn(`[Armes] contrôle du portail de sécurité : {erreur}`)
-		end
+		xpcall(controlerPortails, function(erreur: unknown)
+			if not signale then
+				signale = true
+				warn(`[Armes] contrôle du portail de sécurité : {erreur}`)
+			end
+		end, versSortie)
 	end
 end
 
