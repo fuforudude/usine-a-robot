@@ -71,13 +71,13 @@ function ReglesArmes.cible(
 	return choisi
 end
 
---- Argent pris par le tueur à sa victime : tout son argent (le collecteur n'est pas concerné), rien si on s'est tué
---- soi-même ou si le montant est illisible.
+--- Argent pris par le tueur à sa victime : Reglages.JOUEURS.partVol de son compte, arrondi vers le bas (le collecteur
+--- n'est pas concerné) ; rien si on s'est tué soi-même, si le montant est illisible ou si la part arrondie vaut 0.
 function ReglesArmes.butin(tueur: any, victime: any, argent: number): number
 	if tueur == victime or not (argent > 0 and argent < math.huge) then
 		return 0
 	end
-	return argent
+	return math.max(0, math.floor(argent * Reglages.JOUEURS.partVol))
 end
 
 --- À qui va l'argent d'une victime qui meurt (de toute cause) ou quitte le serveur à `maintenant` : à l'auteur de son

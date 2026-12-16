@@ -35,7 +35,7 @@ end
 local Banc = {}
 
 --- options.sansCarte : pas de parcelles ; options.sansEtages : parcelles sans étages (World ne les a pas construits) ;
---- options.sansCollecteur : parcelles sans modèle Collecteur ; options.base : contenu du DataStore { [clé] = données }.
+--- options.sansCollecteur : parcelles sans modèle Collecteur ; options.studio : RunService:IsStudio() vrai (pont de QA) ; options.base : contenu du DataStore { [clé] = données }.
 function Banc.nouveau(options)
 	options = options or {}
 	local banc = {
@@ -246,6 +246,11 @@ function Banc.nouveau(options)
 		elseif classe == "Player" then
 			i.CharacterAdded = signal()
 		end
+		if classe == "BindableFunction" then
+			function i.Invoke(_, ...)
+				return i.OnInvoke(...)
+			end
+		end
 		if classe == "RemoteEvent" then
 			i.OnServerEvent = signal()
 			function i.FireClient(_, joueur, ...)
@@ -349,7 +354,7 @@ function Banc.nouveau(options)
 				return true
 			end,
 			IsStudio = function()
-				return false
+				return options.studio == true
 			end,
 			Heartbeat = banc.Heartbeat,
 		},
@@ -375,6 +380,7 @@ function Banc.nouveau(options)
 			end,
 		},
 	}
+	banc.ReplicatedStorage, banc.ServerStorage = ReplicatedStorage, services.ServerStorage
 	local jeu = {
 		PlaceId = 1,
 		JobId = "serveur-A",
