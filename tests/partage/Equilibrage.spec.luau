@@ -3,15 +3,16 @@
 return function()
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local ServerScriptService = game:GetService("ServerScriptService")
+	local Disposition = require(ReplicatedStorage.Partage.Disposition)
 	local Reglages = require(ReplicatedStorage.Partage.Reglages)
 	local Regles = require(ReplicatedStorage.Partage.Regles)
 	local Chaine = require(ServerScriptService.Serveur.Chaine)
 	local ReglesCombat = require(ReplicatedStorage.Partage.ReglesCombat)
 
 	local PAS = 0.1 -- s simulées par itération
-	local MARCHE = 4 -- s au moins entre deux achats, le temps d'aller d'un bouton au suivant
-	local TRAJET_PLAQUE = 6 -- s de marche entre la plaque du collecteur et un bouton du rez-de-chaussée
-	local TRAJET_ETAGE = 4 -- s de plus par étage à monter (escaliers)
+	local VITESSE_MARCHE = 16 -- studs/s : la marche par défaut de Roblox
+	local PLAQUE = { x = Disposition.COLLECTEUR.position.x, z = Disposition.COLLECTEUR.position.z - 1.8, etage = 0 } -- plaque devant le collecteur (outils/monde/Parcelles.luau)
+	local DEPART = { x = Disposition.APPARITION.position.x, z = Disposition.APPARITION.position.z, etage = 0 }
 	local ATTENTE_MAX = 30 -- s au plus entre deux achats en jouant activement (spec, critère 4)
 	local LIMITE_MAUVAIS_ORDRE = 2 * 3600 -- s
 
@@ -21,9 +22,40 @@ return function()
 		return if numero then numero - 1 else Reglages.ETAGE_DE[id]
 	end
 
+	-- Point { x, z, etage } du bouton de cet achat, dans le plan de la parcelle.
+	local function pointBouton(id)
+		local position = Disposition.bouton(id).position
+		return { x = position.x, z = position.z, etage = etageDuBouton(id) }
+	end
+
+	local function distance(a, b)
+		return math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2)
+	end
+
+	-- Secondes de marche d'un point à l'autre, en ligne droite sur un même étage. D'un étage à l'autre : jusqu'au pied de
+	-- l'escalier, la pente (longueur de l'escalier et hauteur de l'étage), puis du sommet au point (l'escalier monte vers +x,
+	-- Disposition.ETAGES[n].escalier). Seuls le rez-de-chaussée et ses étages sont reliés : ajouter un étage 2 demande son escalier.
+	local function trajet(a, b)
+		if a.etage == b.etage then
+			return distance(a, b) / VITESSE_MARCHE
+		end
+		local bas, haut = a, b
+		if a.etage > b.etage then
+			bas, haut = b, a
+		end
+		assert(bas.etage == 0, "trajet : seuls les étages reliés au rez-de-chaussée sont modélisés")
+		local plan = Disposition.ETAGES[haut.etage]
+		local escalier = plan.escalier
+		local longueur = math.max(escalier.taille.x, escalier.taille.z)
+		local pied = { x = escalier.position.x - longueur / 2, z = escalier.position.z }
+		local sommet = { x = escalier.position.x + longueur / 2, z = escalier.position.z }
+		local pente = math.sqrt(longueur ^ 2 + plan.hauteur ^ 2)
+		return (distance(bas, pied) + pente + distance(sommet, haut)) / VITESSE_MARCHE
+	end
+
 	-- Le joueur choisit un bouton visible par `choisir(visibles, achats)` (visibles : dans l'ordre du catalogue, puis le
 	-- bouton d'étage, de la forme { id, prix }) jusqu'à finir l'étage `dernier` (0 : rez-de-chaussée). Il joue
-	-- activement : si son argent suffit, il va droit au bouton (MARCHE) ; sinon il va à la plaque du collecteur, la vide
+	-- activement : si son argent suffit, il va droit au bouton (trajet à pied depuis où il est) ; sinon il va à la plaque du collecteur, la vide
 	-- dès que argent + collecteur paient l'achat, puis va au bouton. Les ventes vont au collecteur, jamais à l'argent.
 	-- Rend la durée en secondes jusqu'au dernier achat, la plus longue attente entre deux achats (la première comptée
 	-- depuis le début de la partie), les achats faits, l'instant de l'achat de chaque étage et la liste des achats (id, attente, instant, revenu juste après).
@@ -32,7 +64,7 @@ return function()
 		local achats, etages = Regles.achatsDeDepart(), 0
 		local chaine = Chaine.neuve()
 		local iteration, cible, achatsEtages, attentes = 0, nil, {}, {}
-		local arriveePlaque, achatPrevu = nil, nil
+		local arriveePlaque, achatPrevu, ici = nil, nil, DEPART
 		while etages < (dernier or 0) or not Regles.etageComplet(dernier or 0, achats) do
 			iteration += 1
 			temps = iteration * PAS
@@ -52,14 +84,14 @@ return function()
 				end
 				cible = choisir(visibles, achats)
 				if argent >= cible.prix then
-					achatPrevu = dernierAchat + MARCHE
+					achatPrevu = dernierAchat + trajet(ici, pointBouton(cible.id))
 				else
-					arriveePlaque = dernierAchat + TRAJET_PLAQUE + TRAJET_ETAGE * etageDuBouton(cible.id)
+					arriveePlaque = dernierAchat + trajet(ici, PLAQUE)
 				end
 			end
 			if not achatPrevu and temps >= arriveePlaque and argent + collecteur >= cible.prix then
 				argent, collecteur = argent + collecteur, 0
-				achatPrevu = temps + TRAJET_PLAQUE + TRAJET_ETAGE * etageDuBouton(cible.id)
+				achatPrevu = temps + trajet(PLAQUE, pointBouton(cible.id))
 			end
 			if achatPrevu and temps >= achatPrevu then
 				assert(Regles.refusAchat(cible.id, argent, achats, etages, 1, 1) == nil, cible.id)
@@ -79,7 +111,7 @@ return function()
 				})
 				pireAttente = math.max(pireAttente, temps - dernierAchat)
 				dernierAchat = temps
-				cible, arriveePlaque, achatPrevu = nil, nil, nil
+				cible, arriveePlaque, achatPrevu, ici = nil, nil, nil, pointBouton(cible.id)
 			end
 		end
 		return temps, pireAttente, achats, achatsEtages, attentes
@@ -145,6 +177,35 @@ return function()
 				end
 				expect(pireAttente <= ATTENTE_MAX).to.equal(true)
 				expect(#attentes).to.equal(#Reglages.CATALOGUE - 1 + #Reglages.ETAGES) -- tout, sauf l'achat offert
+			end
+		)
+
+		it(
+			"les trajets viennent du plan : à vol d'oiseau en bas, par l'escalier pour monter, dans les deux sens",
+			function()
+				local pireBas, pireHaut = 0, 0
+				for id in Disposition.BOUTONS do
+					local bouton = pointBouton(id)
+					expect(trajet(PLAQUE, bouton)).to.equal(trajet(bouton, PLAQUE))
+					expect(trajet(PLAQUE, bouton)).to.equal(distance(PLAQUE, bouton) / VITESSE_MARCHE)
+					pireBas = math.max(pireBas, trajet(PLAQUE, bouton))
+				end
+				for id in Disposition.ETAGES[1].boutons do
+					local bouton = pointBouton(id)
+					expect(trajet(PLAQUE, bouton)).to.equal(trajet(bouton, PLAQUE))
+					pireHaut = math.max(pireHaut, trajet(PLAQUE, bouton))
+					if bouton.etage == 1 then
+						expect(trajet(PLAQUE, bouton) > distance(PLAQUE, bouton) / VITESSE_MARCHE).to.equal(true)
+					end
+				end
+				print(
+					string.format(
+						"[Équilibrage] plaque au bouton le plus loin : %.1f s en bas, %.1f s à l'étage 1",
+						pireBas,
+						pireHaut
+					)
+				)
+				expect(pireBas > 0 and pireHaut > pireBas).to.equal(true)
 			end
 		)
 

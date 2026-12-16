@@ -34,6 +34,7 @@ Reglages.DONNEES = {
 Reglages.COLLECTEUR = {
 	antiRebond = 1, -- s au moins entre deux vidages du collecteur par un même joueur (la plaque touche plusieurs fois)
 	portee = 12, -- studs au plus entre le personnage et le centre de la plaque : un faux contact à distance est ignoré
+	sondage = 0.5, -- s entre deux vérifications de la présence du propriétaire sur sa plaque (Touched ne se répète pas pour qui reste immobile)
 }
 
 local function generateur(

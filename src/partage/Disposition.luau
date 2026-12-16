@@ -42,8 +42,8 @@
 --         <id d'achat> : Model, tag « Batiment », attributs AchatId : string et Parcelle : number.
 --             Toutes ses parts Anchored et CanTouch = false. Il contient tout ce qui doit disparaître avec lui.
 --       Collecteur : Model près de la vente du rez-de-chaussée (spec 2026-12-16-collecteur-rythme), toujours visible :
---         Plaque : Part, tag « PlaqueCollecteur », Anchored, CanTouch = true. Gameplay écoute son Touched : le
---             propriétaire vivant qui la touche vide son collecteur dans son argent. Une plaque hors d'une parcelle est
+--         Plaque : Part, tag « PlaqueCollecteur », Anchored, CanTouch = true. Gameplay écoute son Touched et sonde
+--             sa surface (CFrame et Size) : le propriétaire vivant qui la touche ou y reste vide son collecteur dans son argent. Une plaque hors d'une parcelle est
 --             ignorée ; un collecteur absent (carte pas encore à jour) n'est pas une erreur.
 --         Ecran : Part qui reçoit l'affichage du montant (UI, côté client : EtatJoueur.collecteur).
 --   Aucun script dans la carte. Le point d'apparition d'une parcelle n'a pas d'instance : Gameplay place le personnage

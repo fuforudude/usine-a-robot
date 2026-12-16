@@ -444,6 +444,8 @@ function Banc.nouveau(options)
 		local plaque = instance("Part", "Plaque", collecteur)
 		local p = Disposition.versMonde(n, { x = 30, y = 0, z = 44 })
 		plaque.Position = roblox.Vector3.new(p.x, p.y, p.z)
+		plaque.CFrame = roblox.CFrame.new(plaque.Position)
+		plaque.Size = roblox.Vector3.new(5.6, 0.35, 4.4) -- celle de outils/monde/Parcelles.luau
 		banc.plaques[n] = plaque
 		banc.taguer(plaque, Disposition.TAGS.plaqueCollecteur)
 		return plaque

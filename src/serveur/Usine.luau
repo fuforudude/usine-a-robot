@@ -131,8 +131,8 @@ function Usine.vider(joueur: Player)
 	then
 		return
 	end
-	session.derniereCollecte = maintenant
 	if Profils.vider(profil) > 0 then
+		session.derniereCollecte = maintenant -- un contact à vide n'arme pas l'anti-rebond : la vente suivante se vide aussitôt
 		envoyerEtat(joueur)
 	end
 end
