@@ -432,23 +432,44 @@ return function(R, Disposition, Reglages)
 		engrenage(poser, { 0, 11.8, 0 }, 4.2, 1.4, OR)
 	end
 
-	local function mur(poser, accent, taille)
-		local selonX = taille.x > taille.z
-		local longueur = math.max(taille.x, taille.z)
-		local function pan(nom, l, h, e, d, y, couleur, options)
+	-- Un pan de mur de `longueur`, centré à `d` le long du mur : soubassement de béton, plinthe, vitrage, bandeau à la
+	-- couleur de la parcelle, piliers tous les 30 studs environ (bouts compris). Épaisseurs proportionnelles à celle du
+	-- mur (2 en bas, 1 à l'étage).
+	local function pan(poser, accent, selonX, longueur, d, epaisseur)
+		local k = epaisseur / 2
+		local function bande(nom, l, h, e, p, y, couleur, options)
 			local t = if selonX then { l, h, e } else { e, h, l }
-			poser(nom, t, if selonX then { d, y, 0 } else { 0, y, d }, couleur, options)
+			poser(nom, t, if selonX then { p, y, 0 } else { 0, y, p }, couleur, options)
 		end
-		pan("Bas", longueur - 1, 4, 1.4, 0, 2, BLANC, { materiau = MATERIAU.Concrete })
-		pan("Plinthe", longueur - 1, 0.6, 1.6, 0, 0.3, accent)
-		pan("Vitre", longueur - 1, 5.5, 0.5, 0, 6.75, VERRE, { transparence = 0.5 })
-		pan("Haut", longueur - 1, 1.5, 1.4, 0, 10.25, BLANC)
-		pan("Bandeau", longueur, 1, 2, 0, 11.5, accent)
-		for i = 0, 3 do
-			pan("Pilier", 2, 11.1, 2, (longueur - 2) * (i / 3 - 0.5), 5.55, SOMBRE) -- finit dans le bandeau
+		bande("Bas", longueur - 1, 4, 1.4 * k, d, 2, BLANC, { materiau = MATERIAU.Concrete })
+		bande("Plinthe", longueur - 1, 0.6, 1.6 * k, d, 0.3, accent)
+		bande("Vitre", longueur - 1, 5.5, 0.5 * k, d, 6.75, VERRE, { transparence = 0.5 })
+		bande("Haut", longueur - 1, 1.5, 1.4 * k, d, 10.25, BLANC)
+		bande("Bandeau", longueur, 1, 2 * k, d, 11.5, accent)
+		local intervalles = math.max(1, math.round(longueur / 30))
+		for i = 0, intervalles do
+			local p = d + (longueur - 2) * (i / intervalles - 0.5)
+			bande("Pilier", 2, 11.1, 2 * k, p, 5.55, SOMBRE) -- finit dans le bandeau
 		end
 	end
+
+	local function mur(poser, accent, taille)
+		local selonX = taille.x > taille.z
+		pan(poser, accent, selonX, math.max(taille.x, taille.z), 0, math.min(taille.x, taille.z))
+	end
 	decors.mur_gauche, decors.mur_droit, decors.mur_fond = mur, mur, mur
+	decors.mur_gauche_etage_1, decors.mur_droit_etage_1 = mur, mur
+	decors.mur_fond_etage_1, decors.mur_avant_etage_1 = mur, mur
+
+	-- Mur avant : deux pans de part et d'autre de son ouverture (Disposition, le portail la comble, la porte y passe).
+	function decors.mur_avant(poser, accent, taille)
+		local o = Disposition.BATIMENTS.mur_avant.ouverture
+		local demi, trou = taille.x / 2, o.taille.x / 2
+		for _, sens in { -1, 1 } do
+			local longueur = demi - trou
+			pan(poser, accent, true, longueur, sens * (trou + longueur / 2), taille.z)
+		end
+	end
 
 	function decors.bureau(poser, accent)
 		poser("Corps", { 11, 8.4, 9 }, { 0, 4.2, 0 }, BLANC)
@@ -475,24 +496,28 @@ return function(R, Disposition, Reglages)
 		poser("Vanne", { 1.6, 0.3, 1.6 }, { 3.1, 3, 3.1 }, ROUGE, { axe = "Y", traversable = true })
 	end
 
+	-- Antenne et cheminée : sous le plancher de l'étage (Disposition.hauteurUtile(0), 19), mêmes silhouettes en plus court.
+	-- Le mât relais de l'usine, parabole tournée vers l'intérieur (-X), balise juste sous le plafond.
 	function decors.antenne(poser)
 		poser("Socle", { 6, 1, 6 }, { 0, 0.5, 0 }, SOMBRE)
-		poser("Mat", { 2.4, 12, 2.4 }, { 0, 7, 0 }, ROUGE)
-		poser("Mat", { 1.6, 9, 1.6 }, { 0, 17.5, 0 }, BLANC)
-		poser("Fleche", { 0.6, 7, 0.6 }, { 0, 25.5, 0 }, ROUGE, { axe = "Y" })
-		poser("Bras", { 5, 0.5, 0.5 }, { 0, 19, 0 }, ACIER, { traversable = true })
-		poser("Bras", { 0.5, 0.5, 5 }, { 0, 22, 0 }, ACIER, { traversable = true })
-		poser("Parabole", { 0.6, 4, 4 }, { -2, 14, 0 }, BLANC, { axe = "X", angles = { 0, 0, -15 } })
-		poser("Balise", { 1.2, 1.2, 1.2 }, { 0, 29.3, 0 }, ROUGE, { boule = true, materiau = MATERIAU.Neon })
+		poser("Mat", { 2.4, 8, 2.4 }, { 0, 5, 0 }, ROUGE)
+		poser("Mat", { 1.6, 5, 1.6 }, { 0, 11.5, 0 }, BLANC)
+		poser("Fleche", { 0.6, 3.6, 0.6 }, { 0, 15.8, 0 }, ROUGE, { axe = "Y" })
+		poser("Bras", { 5, 0.5, 0.5 }, { 0, 12.5, 0 }, ACIER, { traversable = true })
+		poser("Bras", { 0.5, 0.5, 5 }, { 0, 14.2, 0 }, ACIER, { traversable = true })
+		poser("Parabole", { 0.6, 3.6, 3.6 }, { -2, 7.5, 0 }, BLANC, { axe = "X", angles = { 0, 0, -15 } })
+		poser("Balise", { 1.2, 1.2, 1.2 }, { 0, 17.9, 0 }, ROUGE, { boule = true, materiau = MATERIAU.Neon })
 	end
 
+	-- La chaudière de l'usine : foyer de brique, gueule rougeoyante côté atelier (-X), conduit cerclé jusqu'au plafond.
 	function decors.cheminee(poser)
-		poser("Socle", { 8, 5, 8 }, { 0, 2.5, 0 }, BRIQUE)
-		poser("Conduit", { 5.6, 20, 5.6 }, { 0, 15, 0 }, BLANC, { axe = "Y" })
-		for _, y in { 11, 16.5, 22 } do
-			poser("Bande", { 6, 2, 6 }, { 0, y, 0 }, ROUGE, { axe = "Y" })
+		poser("Socle", { 7.6, 5, 7.6 }, { 0, 2.5, 0 }, BRIQUE)
+		poser("Gueule", { 0.2, 2, 3 }, { -3.9, 2.2, 0 }, ORANGE, NEON)
+		poser("Conduit", { 5.6, 12.4, 5.6 }, { 0, 11.2, 0 }, BLANC, { axe = "Y" })
+		for _, y in { 9.5, 13.8 } do
+			poser("Bande", { 6, 1.6, 6 }, { 0, y, 0 }, ROUGE, { axe = "Y" })
 		end
-		poser("Couronne", { 6.8, 2.6, 6.8 }, { 0, 26.3, 0 }, SOMBRE, { axe = "Y" })
+		poser("Couronne", { 6.8, 1.6, 6.8 }, { 0, 17.8, 0 }, SOMBRE, { axe = "Y" })
 	end
 
 	function decors.panneaux_solaires(poser)
@@ -838,17 +863,17 @@ return function(R, Disposition, Reglages)
 			lumiere.Parent = lampe
 		end
 
-		-- Cadre de l'enseigne : deux poteaux et un fronton, l'enseigne reste une seule Part (le nom y est affiché).
+		-- Support de l'enseigne, posée sur le mur avant (Disposition.ENSEIGNE) : deux poteaux du sol jusque sous le plafond de
+		-- l'étage et une traverse, collés derrière elle côté usine (hors du mur). Elle tient même avant l'achat du mur, et
+		-- reste une seule Part (le nom y est affiché).
 		local e = Disposition.ENSEIGNE
+		local dos, haut = e.position.z + e.taille.z / 2, Disposition.hauteurUtile(0)
 		for _, sens in { -1, 1 } do
-			poser(
-				"Poteau",
-				{ 1.2, e.taille.y + 0.5, 1.2 }, -- finit dans le fronton
-				{ e.position.x + sens * (e.taille.x / 2 + 0.6), (e.taille.y + 0.5) / 2, e.position.z },
-				SOMBRE
-			)
+			local x = e.position.x + sens * (e.taille.x / 2 - 2)
+			poser("Poteau", { 1.2, haut, 1.4 }, { x, haut / 2, dos + 0.7 }, SOMBRE)
 		end
-		poser("Fronton", { e.taille.x + 2.4, 1, 2.4 }, { e.position.x, e.taille.y + 0.5, e.position.z }, accent)
+		local milieu = e.position.y + e.taille.y / 2
+		poser("Traverse", { e.taille.x - 2, 1, 0.8 }, { e.position.x, milieu, dos + 0.4 }, accent)
 
 		-- Bac à fleurs au milieu du U : un repère au centre de l'usine.
 		poser("Bac", { 4, 1.2, 4 }, { 3, 0.6, 6 }, accent, { axe = "Y" })
@@ -869,7 +894,7 @@ return function(R, Disposition, Reglages)
 			poser("Pied", { 0.4, 2.8, 2.2 }, { x, 1.4, 47.5 }, SOMBRE)
 		end
 		poser("Caisse", { 1.4, 0.8, 0.7 }, { 9, 3.6, 47.5 }, ROUGE, { angles = { 0, 12, 0 } })
-		for _, palette in { { 34, -44, 8 }, { -11, -47, -15 } } do
+		for _, palette in { { 34, -44, 8 }, { -17, -45.5, -15 } } do
 			local x, z, angle = palette[1], palette[2], palette[3]
 			poser(
 				"Palette",
@@ -1095,15 +1120,27 @@ return function(R, Disposition, Reglages)
 			end
 		end
 		escalier(dansEscalier(modeleEscalier), dansEscalier(dossierGardeCorps), plan.escalier.taille, h)
-		local r = 0.3
+		-- Les murs de l'étage (achats) se posent sur le bord du plancher, un stud de large : le garde-corps court devant eux,
+		-- 0,3 en retrait de leur face intérieure. Au fond, il s'arrête au palier (5 studs au-delà de la trémie), que le mur
+		-- du fond ferme une fois acheté.
+		local r, mur = 0.3, 1.3
 		gardeCorps(poserGardeCorps, {
 			{ tx2, tz1 - r },
-			{ fx1 + r, tz1 - r },
-			{ fx1 + r, fz1 + r },
-			{ fx2 - r, fz1 + r },
-			{ fx2 - r, fz2 - r },
-			{ fx1 + r, fz2 - r },
+			{ fx1 + mur, tz1 - r },
+			{ fx1 + mur, fz1 + mur },
+			{ fx2 - mur, fz1 + mur },
+			{ fx2 - mur, fz2 - mur },
+			{ tx2 + 5 + r, fz2 - mur },
 		}, h)
+
+		-- Cage d'escalier : le mur gauche de l'étage s'arrête à la trémie ; au bout de celle-ci, un pan du même style ferme le
+		-- coin, du dessous du plancher au haut des murs (Disposition : 12 studs). Au-dessus du vide, hors du passage.
+		local poserCage = dans("CageEscalier")
+		local largeurCage, xCage, zCage = tz2 - tz1, fx1 + 0.5, (tz1 + tz2) / 2
+		poserCage("Bas", { 1, 5, largeurCage }, { xCage, p.y + 2.5, zCage }, BLANC, { materiau = MATERIAU.Concrete })
+		poserCage("Vitre", { 0.25, 5.5, largeurCage }, { xCage, h + 6.75, zCage }, VERRE, { transparence = 0.5 })
+		poserCage("Haut", { 0.7, 1.5, largeurCage }, { xCage, h + 10.25, zCage }, BLANC)
+		poserCage("Bandeau", { 1, 1, largeurCage }, { xCage, h + 11.5, zCage }, accent)
 
 		solEtage(dans("Sol"), plan, accent)
 

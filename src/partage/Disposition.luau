@@ -353,8 +353,8 @@ BATIMENTS.mur_avant.ouverture = {
 }
 decor("bureau", -32, -41, point(12, 14, 10), -22, -41)
 decor("cuve", 36, -12, point(8, 12, 8), 28, -12)
-decor("antenne", 36, -26, point(6, 30, 6), 28, -26)
-decor("cheminee", 36, 20, point(8, 28, 8), 28, 20)
+decor("antenne", 36, -26, point(6, 19, 6), 28, -26)
+decor("cheminee", 36, 20, point(8, 19, 8), 28, 20)
 decor("panneaux_solaires", 36, 4, point(10, 8, 12), 28, 4)
 decor("entrepot", 36, 38, point(10, 14, 16), 28, 38)
 decor("statue_robot", 3, 32, point(8, 18, 8), 3, 22)
@@ -363,7 +363,8 @@ Disposition.BOUTONS = BOUTONS
 Disposition.BATIMENTS = BATIMENTS
 
 -- Les étages ---------------------------------------------------------------------------------------------------------
--- Étage 1 : plancher à y = 20, au-dessus de tout le bas sauf la bande x > 31 (antenne et cheminée le traversent).
+-- Étage 1 : plancher à y = 20, au-dessus de tout le bas sauf la bande x > 31 ; tout le bas tient sous y = 19
+-- (hauteurUtile(0)), cette bande comprise.
 -- Escalier contre le mur du fond, à gauche : il part du coin (x = -42) et monte vers +x. Tapis en U plus petit que
 -- celui du bas : cinq machines le long de la première branche, deux portes sur la base, trois sur la seconde branche.
 

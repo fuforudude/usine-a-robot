@@ -259,15 +259,15 @@ return function()
 			)
 		end)
 
-		it("contient tous les murs, du rez-de-chaussée et de l'étage 1", function()
+		it("contient tous les bâtiments, murs et décors, du rez-de-chaussée et de l'étage 1", function()
 			for id, batiment in Disposition.BATIMENTS do
-				if string.match(id, "^mur_") then
-					expect(batiment.taille.y <= Disposition.hauteurUtile(0)).to.equal(true)
+				if batiment.taille.y > Disposition.hauteurUtile(0) then
+					error(`{id} dépasse la hauteur utile du rez-de-chaussée`)
 				end
 			end
 			for id, batiment in Disposition.ETAGES[1].batiments do
-				if string.match(id, "^mur_") then
-					expect(batiment.taille.y <= Disposition.hauteurUtile(1)).to.equal(true)
+				if batiment.taille.y > Disposition.hauteurUtile(1) then
+					error(`{id} dépasse la hauteur utile de l'étage 1`)
 				end
 			end
 		end)
