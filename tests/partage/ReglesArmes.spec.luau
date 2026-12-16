@@ -124,6 +124,11 @@ return function()
 			expect(ReglesArmes.cible(MOI, ORIGINE, DEVANT, fusil, { loin }, jamais)).never.to.be.ok()
 		end)
 
+		it("exige la ligne de vue au corps à corps (pas de coup à travers un mur)", function()
+			local pres = candidat(LUI, 0, -3)
+			expect(ReglesArmes.cible(MOI, ORIGINE, DEVANT, corps, { pres }, jamais)).never.to.be.ok()
+		end)
+
 		it("choisit la cible la plus proche de l'axe de visée", function()
 			local axe, decale = candidat(LUI, 0, -6), candidat(AUTRE, 2, -3)
 			expect(ReglesArmes.cible(MOI, ORIGINE, DEVANT, corps, { decale, axe }, toujours)).to.equal(axe)
@@ -158,6 +163,25 @@ return function()
 			expect(ReglesArmes.butin(MOI, LUI, 0)).to.equal(0)
 			expect(ReglesArmes.butin(MOI, LUI, 0 / 0)).to.equal(0)
 			expect(ReglesArmes.butin(MOI, LUI, math.huge)).to.equal(0)
+		end)
+	end)
+
+	describe("Fuite (mort de toute cause ou départ après un coup)", function()
+		local DELAI = Reglages.JOUEURS.delaiVol
+
+		it("l'argent va au dernier attaquant si son coup date de moins du délai", function()
+			expect(ReglesArmes.beneficiaire(LUI, { attaquant = MOI, quand = 100 }, 100)).to.equal(MOI)
+			expect(ReglesArmes.beneficiaire(LUI, { attaquant = MOI, quand = 100 }, 100 + DELAI)).to.equal(MOI)
+		end)
+
+		it("délai dépassé ou aucun coup reçu : personne", function()
+			expect(ReglesArmes.beneficiaire(LUI, { attaquant = MOI, quand = 100 }, 100 + DELAI + 0.01)).never.to.be.ok()
+			expect(ReglesArmes.beneficiaire(LUI, nil, 100)).never.to.be.ok()
+			expect(ReglesArmes.beneficiaire(LUI, { attaquant = MOI, quand = 0 / 0 }, 100)).never.to.be.ok()
+		end)
+
+		it("jamais à soi-même", function()
+			expect(ReglesArmes.beneficiaire(MOI, { attaquant = MOI, quand = 100 }, 101)).never.to.be.ok()
 		end)
 	end)
 

@@ -90,6 +90,27 @@ return function()
 			expect(vie(victime) < Reglages.JOUEURS.vie).to.equal(true)
 		end)
 
+		essai("corps à corps derrière un obstacle : aucun coup à travers un mur", function(b)
+			local tueur, victime, _, racine = duel(b)
+			armer(b, tueur, "cuve")
+			b.obstacle = true
+			b.envoyer(tueur, "Attaquer", racine.Position)
+			expect(vie(victime)).to.equal(Reglages.JOUEURS.vie)
+		end)
+
+		essai("le champ de force du portail de sécurité ne bloque pas les coups", function(b)
+			local tueur, _, _, racine = duel(b)
+			local batiment = b.batiments[1].portail_securite
+			batiment:SetAttribute(Disposition.ATTRIBUTS.achatId, "portail_securite")
+			batiment:SetAttribute(Disposition.ATTRIBUTS.parcelle, 1)
+			local champ = b.instance("Part", Disposition.NOMS.champForce, batiment)
+			b.taguer(batiment, Disposition.TAGS.batiment)
+			b.avancer(0)
+			armer(b, tueur, "cuve")
+			b.envoyer(tueur, "Attaquer", racine.Position)
+			expect(table.find(b.parametresRayon.FilterDescendantsInstances, champ)).to.be.ok()
+		end)
+
 		essai(
 			"ne blesse pas un joueur qui vient d'apparaître (invulnérable), et frapper ôte sa propre protection",
 			function(b)
@@ -143,8 +164,87 @@ return function()
 			expect(profil(b, victime).argent).to.equal(30)
 		end)
 
+		essai("pas de message quand la victime n'a pas d'argent", function(b)
+			local tueur, victime, _, racine = duel(b)
+			profil(b, victime).argent = 0
+			victime.Character.Humanoid.Health = 10
+			armer(b, tueur, "cuve")
+			b.envoyer(tueur, "Attaquer", racine.Position)
+			expect(vie(victime)).to.equal(0)
+			expect(#b.recus("Message", tueur)).to.equal(0)
+			expect(#b.recus("Message", victime)).to.equal(0)
+		end)
+
 		essai("règle le délai de réapparition", function(b)
 			expect(b.Players.RespawnTime).to.equal(Reglages.JOUEURS.reapparition)
+		end)
+	end)
+
+	describe("Fuite après un coup (Reset, chute, départ)", function()
+		local DELAI = Reglages.JOUEURS.delaiVol
+
+		-- Le tueur frappe une fois sans tuer ; la victime a 500.
+		local function frapper(b)
+			local tueur, victime, _, racine = duel(b)
+			profil(b, tueur).argent = 40
+			profil(b, victime).argent = 500
+			armer(b, tueur, "cuve")
+			b.envoyer(tueur, "Attaquer", racine.Position)
+			expect(vie(victime) > 0).to.equal(true)
+			return tueur, victime
+		end
+
+		essai("mort sans coup final dans le délai (chute dans le vide) : l'argent va au dernier attaquant", function(b)
+			local tueur, victime = frapper(b)
+			b.avancer(DELAI - 1)
+			victime.Character.Humanoid:TakeDamage(1000)
+			b.avancer(0)
+			expect(profil(b, tueur).argent).to.equal(540)
+			expect(profil(b, victime).argent).to.equal(0)
+			expect(dernier(b, "Message", tueur)[4]).to.equal("succes")
+			expect(dernier(b, "Message", victime)[4]).to.equal("erreur")
+		end)
+
+		essai("Reset dans le délai : l'argent va au dernier attaquant, une seule fois", function(b)
+			local tueur, victime = frapper(b)
+			b.avancer(2)
+			victime.Character.Humanoid.Health = 0
+			b.avancer(0)
+			expect(profil(b, tueur).argent).to.equal(540)
+			profil(b, victime).argent = 30 -- gagné depuis : ni la même mort ni le départ ne le reprennent
+			b.partir(victime)
+			b.avancer(0)
+			expect(profil(b, tueur).argent).to.equal(540)
+		end)
+
+		essai("départ du serveur dans le délai : l'argent va au dernier attaquant, avant la sauvegarde", function(b)
+			local tueur, victime = frapper(b)
+			b.avancer(2)
+			b.partir(victime)
+			b.avancer(5)
+			expect(profil(b, tueur).argent).to.equal(540)
+			expect(b.base[`Joueur_{victime.UserId}`].Data.argent).to.equal(0)
+			expect(dernier(b, "Message", tueur)[4]).to.equal("succes")
+		end)
+
+		essai("délai dépassé : rien ne passe", function(b)
+			local tueur, victime = frapper(b)
+			b.avancer(DELAI + 0.5)
+			victime.Character.Humanoid.Health = 0
+			b.avancer(0)
+			expect(profil(b, tueur).argent).to.equal(40)
+			expect(profil(b, victime).argent).to.equal(500)
+			expect(#b.recus("Message", tueur)).to.equal(0)
+		end)
+
+		essai("attaquant parti du serveur : rien ne passe", function(b)
+			local tueur, victime = frapper(b)
+			b.partir(tueur)
+			b.avancer(1)
+			victime.Character.Humanoid.Health = 0
+			b.avancer(0)
+			expect(profil(b, victime).argent).to.equal(500)
+			expect(b.base[`Joueur_{tueur.UserId}`].Data.argent).to.equal(40)
 		end)
 	end)
 
@@ -174,6 +274,46 @@ return function()
 			expect(outil:GetAttribute(Disposition.ATTRIBUTS.arme)).to.equal("cuve")
 			expect(outil.Handle).to.be.ok() -- poignée de secours : World n'a pas livré ServerStorage.Armes
 			expect(proprietaire).to.be.ok()
+		end)
+
+		essai("pas de doublon d'outil au porte-arme, dans le sac ou en main", function(b)
+			local joueur = b.rejoindre(1)
+			b.avancer(0.2)
+			local batiment = b.batiments[1].cuve
+			batiment:SetAttribute(Disposition.ATTRIBUTS.achatId, "cuve")
+			local presentoir = b.instance("Part", Disposition.NOMS.porteArme, batiment)
+			presentoir.Position = Vector3.new(-80, 3, 70)
+			b.taguer(batiment, Disposition.TAGS.batiment)
+			b.avancer(0)
+			local invite = presentoir:FindFirstChildOfClass("ProximityPrompt")
+			b.apparaitre(joueur).Position = Vector3.new(-80, 3, 72)
+			invite.Triggered:Fire(joueur)
+			invite.Triggered:Fire(joueur)
+			b.avancer(0)
+			expect(#joueur.Backpack:GetChildren()).to.equal(1)
+			joueur.Backpack:GetChildren()[1].Parent = joueur.Character -- en main
+			invite.Triggered:Fire(joueur)
+			b.avancer(0)
+			expect(#joueur.Backpack:GetChildren()).to.equal(0)
+		end)
+	end)
+
+	describe("Groupes de collision (le propriétaire passe son champ de force)", function()
+		essai("suivent la parcelle du joueur, même attribuée après l'apparition", function(b)
+			local joueur = b.rejoindre(1)
+			b.avancer(0.2)
+			local racine = b.apparaitre(joueur)
+			expect(racine.CollisionGroup).to.equal(`Proprietaire{joueur:GetAttribute(Disposition.ATTRIBUTS.parcelle)}`)
+			joueur:SetAttribute(Disposition.ATTRIBUTS.parcelle, 4)
+			b.avancer(0)
+			expect(racine.CollisionGroup).to.equal("Proprietaire4")
+			local main = b.instance("Part", "Main", joueur.Character)
+			joueur.Character.DescendantAdded:Fire(main)
+			b.avancer(0)
+			expect(main.CollisionGroup).to.equal("Proprietaire4")
+			joueur:SetAttribute(Disposition.ATTRIBUTS.parcelle, nil)
+			b.avancer(0)
+			expect(racine.CollisionGroup).to.equal("Default")
 		end)
 	end)
 

@@ -159,6 +159,9 @@ Reglages.JOUEURS = {
 	angleCorpsACorps = 60, -- degrés au plus entre la visée et la cible, corps à corps
 	angleTir = 12, -- degrés au plus entre la visée et la cible, à distance (aide à la visée, utile sur mobile)
 	porteePrise = 10, -- studs au plus entre le personnage et le porte-arme pour prendre une arme
+	-- s : une victime qui meurt (coup, Reset, chute dans le vide) ou quitte le serveur moins de delaiVol après le dernier
+	-- coup reçu donne tout son argent à l'auteur de ce coup (spec, « Après la relecture »)
+	delaiVol = 10,
 	sondagePortail = 0.5, -- s entre deux contrôles serveur des intrus dans une base fermée par son portail de sécurité
 }
 
