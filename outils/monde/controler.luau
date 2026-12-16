@@ -20,6 +20,8 @@ local TOLERANCE = 0.01
 -- choix de l'utilisateur pour tenir le budget).
 -- Retouches des murs (2026-12-16) : 6 982 comptées (+36 : garde-corps prolongé derrière le palier et l'escalier, parabole
 -- de l'antenne en cône évasé).
+-- Étage à pleine largeur (2026-12-16) : 6 988 comptées (+6 : murs du bas jusqu'au plancher et plancher de l'étage sur
+-- toute l'emprise, en agrandissant les pièces ; piliers des pans tous les 30 à 45 studs).
 local BUDGET = 7000
 -- Peinture au sol : plaques plates dont le dessus est à y <= 0,4 (couches du sol de Parcelles.luau, jusqu'à 0,36).
 local SOL_PEINT = 0.4
