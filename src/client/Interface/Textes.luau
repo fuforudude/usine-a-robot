@@ -68,13 +68,6 @@ return {
 	finContinuer = "Continuer",
 	finAmeliorer = "Améliorer",
 
-	-- Gains hors ligne
-	horsLigneTitre = "Bon retour !",
-	horsLigneCorps = "Pendant ton absence (%s), ton usine a rapporté %s.",
-	horsLigneRegle = "Tu reçois %d %% de ton revenu, pour %s d'absence au plus.",
-	horsLignePlafonne = "Ton absence dépasse ce maximum : le surplus n'est pas compté.",
-	horsLigneFermer = "Super !",
-
 	-- Notifications (genre -> mot qui accompagne la couleur)
 	genreInfo = "Info",
 	genreSucces = "Succès",

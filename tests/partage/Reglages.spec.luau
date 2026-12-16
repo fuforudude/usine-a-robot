@@ -151,7 +151,6 @@ return function()
 		expect(Reglages.PARCELLES).to.equal(6)
 		expect(Reglages.RENAISSANCE).never.to.be.ok()
 		expect(Reglages.DONNEES.version).to.equal(3)
-		expect(Reglages.HORS_LIGNE.part).to.equal(0.25)
-		expect(Reglages.HORS_LIGNE.plafond).to.equal(14400)
+		expect(Reglages.HORS_LIGNE).never.to.be.ok()
 	end)
 end

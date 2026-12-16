@@ -1,4 +1,4 @@
--- Règles du jeu : production, achats, étages, hors ligne.
+-- Règles du jeu : production, achats, étages.
 return function()
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local Disposition = require(ReplicatedStorage.Partage.Disposition)
@@ -260,33 +260,6 @@ return function()
 			expect(Regles.etageComplet(0, tousLesAchats())).to.equal(true)
 			expect(Regles.etageComplet(1, tousLesAchats())).to.equal(false)
 			expect(Regles.etageComplet(1, tousLesAchats(1))).to.equal(true)
-		end)
-	end)
-
-	describe("Gain hors ligne", function()
-		local HEURE = 3600
-
-		it("vaut 36 000 pour 10/s pendant 6 h (plafond de 4 h)", function()
-			expect(Regles.gainHorsLigne(10, 1000, 1000 + 6 * HEURE)).to.equal(36000)
-		end)
-
-		it("vaut 25 % du revenu sous le plafond", function()
-			expect(Regles.gainHorsLigne(10, 1000, 1000 + HEURE)).to.equal(9000)
-			expect(Regles.gainHorsLigne(10, 1000, 1000 + 4 * HEURE)).to.equal(36000)
-		end)
-
-		it("vaut 0 pour une durée négative ou nulle", function()
-			expect(Regles.gainHorsLigne(10, 5000, 1000)).to.equal(0)
-			expect(Regles.gainHorsLigne(10, 1000, 1000)).to.equal(0)
-		end)
-
-		it("vaut 0 pour un joueur jamais parti", function()
-			expect(Regles.gainHorsLigne(10, 0, 1800000000)).to.equal(0)
-		end)
-
-		it("vaut 0 pour un revenu nul ou négatif", function()
-			expect(Regles.gainHorsLigne(0, 1000, 5000)).to.equal(0)
-			expect(Regles.gainHorsLigne(-5, 1000, 5000)).to.equal(0)
 		end)
 	end)
 end

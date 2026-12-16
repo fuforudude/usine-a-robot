@@ -275,7 +275,7 @@ local function decorLibre(racine, repere, ou, exclues)
 end
 
 -- Plaque du collecteur (spec 2026-12-16-collecteur-rythme) : seule pièce touchable avec les boutons.
-local TAG_PLAQUE = "PlaqueCollecteur"
+local TAG_PLAQUE = TAGS.plaqueCollecteur
 
 -- Règles communes : ni script ni texte, tout ancré, rien ne reçoit Touched hors boutons et plaque. Rend le nombre de
 -- pièces.
@@ -655,15 +655,15 @@ for numero, plan in Disposition.PARCELLES do
 
 	-- Collecteur : dans son encombrement, hors de tout ce que le plan réserve (vente, tapis, boutons, bâtiments, étages) ;
 	-- une Plaque au sol qu'on foule (taguée, touchable, porteuse, marche basse, assez grande) et un Ecran tourné vers -Z.
-	local collecteur = enfant(parcelle, "Collecteur", "Model", nom)
+	local collecteur = enfant(parcelle, NOMS.collecteur, "Model", nom)
 	if collecteur then
-		local ou = `{nom}.Collecteur`
+		local ou = `{nom}.{NOMS.collecteur}`
 		encombrement(collecteur, repere, Disposition.COLLECTEUR, ou)
 		decorLibre(collecteur, repere, ou, { collecteur = true })
 		for _, d in collecteur:GetDescendants() do
-			verifier(#d:GetTags() == 0 or d.Name == "Plaque", `{ou}.{d.Name} : tag`)
+			verifier(#d:GetTags() == 0 or d.Name == NOMS.plaque, `{ou}.{d.Name} : tag`)
 		end
-		local plaque = enfant(collecteur, "Plaque", "Part", ou)
+		local plaque = enfant(collecteur, NOMS.plaque, "Part", ou)
 		if plaque then
 			local b = boitePiece(plaque, repere)
 			verifier(plaque:HasTag(TAG_PLAQUE) and #plaque:GetTags() == 1, `{ou}.Plaque : tag {TAG_PLAQUE}`)
@@ -671,7 +671,7 @@ for numero, plan in Disposition.PARCELLES do
 			verifier(presque(b.y1, 0) and b.y2 <= 1, `{ou}.Plaque : pas au sol ou marche trop haute`)
 			verifier(b.x2 - b.x1 >= 4 and b.z2 - b.z1 >= 4, `{ou}.Plaque : moins de 4 x 4 studs`)
 		end
-		local ecran = enfant(collecteur, "Ecran", "Part", ou)
+		local ecran = enfant(collecteur, NOMS.ecran, "Part", ou)
 		if ecran then
 			verifier(ecran.CFrame.LookVector:Dot(repere.LookVector) > 0.999, `{ou}.Ecran : face avant pas vers -Z`)
 		end
@@ -694,7 +694,7 @@ for numero, plan in Disposition.PARCELLES do
 	end
 	SOUS_ETAGES[numero] = sous
 	if collecteur then
-		horsEtages(collecteur, repere, sous, `{nom}.Collecteur`)
+		horsEtages(collecteur, repere, sous, `{nom}.{NOMS.collecteur}`)
 	end
 
 	local decor = enfant(parcelle, "Decor", "Folder", nom)

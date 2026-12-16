@@ -1,4 +1,4 @@
--- Profil sauvegardé : lecture défensive, migration, gain d'absence versé une fois, achat débité une fois.
+-- Profil sauvegardé : lecture défensive, migration, achat débité une fois.
 return function()
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local ServerScriptService = game:GetService("ServerScriptService")
@@ -56,12 +56,12 @@ return function()
 	end
 
 	describe("Lecture", function()
-		it("retrouve argent, achats, départ et revenu", function()
+		it("retrouve argent, achats et départ (ancien champ gardé)", function()
 			local profil = Profils.lire(sauvegarde2())
 			expect(profil.argent).to.equal(40)
 			expect(profil.achats.atelier_drones).to.equal(true)
 			expect(profil.dernierDepart).to.equal(5000)
-			expect(profil.revenu).to.equal(6)
+			expect(profil.revenu).never.to.be.ok() -- plus gardé : se recalcule depuis les achats
 			expect(profil.version).to.equal(Reglages.DONNEES.version)
 		end)
 
@@ -99,11 +99,9 @@ return function()
 			expect(refus(sauvegarde("version", Reglages.DONNEES.version + 1))).to.equal("plus_recent")
 		end)
 
-		it("corrige départ et revenu invalides, sans gain inventé", function()
+		it("corrige un départ invalide, sans gain inventé", function()
 			for _, valeur in { "abc", -5, 0 / 0, math.huge } do
 				expect(Profils.lire(sauvegarde("dernierDepart", valeur)).dernierDepart).to.equal(0)
-				local revenu = Profils.lire(sauvegarde2("revenu", valeur)).revenu -- v2 : la migration v1 l'oublie déjà
-				expect(revenu).to.equal(Regles.revenuParSeconde(sauvegarde2().achats))
 			end
 		end)
 
@@ -121,28 +119,22 @@ return function()
 	end)
 
 	describe("Version 2 : étages et combats", function()
-		it(
-			"migre la version 1 : aucun étage, combats à zéro, revenu recalculé sans renaissance, renaissances laissées",
-			function()
-				local brut = sauvegarde()
-				local profil = Profils.lire(brut)
-				expect(profil.version).to.equal(Reglages.DONNEES.version)
-				expect(profil.argent).to.equal(12.5)
-				expect(profil.achats.presse_engrenages).to.equal(true)
-				expect(profil.dernierDepart).to.equal(5000)
-				-- Le revenu v1 comptait le multiplicateur de renaissance : il est recalculé depuis les achats.
-				expect(profil.revenu).to.equal(Regles.revenuParSeconde(brut.achats))
-				expect(profil.revenu ~= 6).to.equal(true)
-				expect(profil.etages).to.equal(0)
-				expect(profil.combat.niveauMax).to.equal(0)
-				expect(profil.combat.trophees).to.equal(0)
-				expect(profil.combat.pieces).to.equal(0)
-				expect(next(profil.combat.ameliorations)).never.to.be.ok()
-				expect(profil.renaissances).to.equal(2) -- laissé, jamais lu
-				expect(brut.version).to.equal(1) -- la sauvegarde lue est intacte
-				expect(brut.etages).never.to.be.ok()
-			end
-		)
+		it("migre la version 1 : aucun étage, combats à zéro, renaissances laissées", function()
+			local brut = sauvegarde()
+			local profil = Profils.lire(brut)
+			expect(profil.version).to.equal(Reglages.DONNEES.version)
+			expect(profil.argent).to.equal(12.5)
+			expect(profil.achats.presse_engrenages).to.equal(true)
+			expect(profil.dernierDepart).to.equal(5000)
+			expect(profil.etages).to.equal(0)
+			expect(profil.combat.niveauMax).to.equal(0)
+			expect(profil.combat.trophees).to.equal(0)
+			expect(profil.combat.pieces).to.equal(0)
+			expect(next(profil.combat.ameliorations)).never.to.be.ok()
+			expect(profil.renaissances).to.equal(2) -- laissé, jamais lu
+			expect(brut.version).to.equal(1) -- la sauvegarde lue est intacte
+			expect(brut.etages).never.to.be.ok()
+		end)
 
 		it("migre aussi une version 1 sans champ renaissances", function()
 			local brut = sauvegarde()
@@ -270,57 +262,12 @@ return function()
 		end)
 	end)
 
-	describe("Gain d'absence", function()
-		it("est crédité à l'arrivée : 36 000 pour 10/s et 6 h", function()
-			local profil = Profils.lire(sauvegarde2("revenu", 10))
-			local gain, duree = Profils.arriver(profil, 5000 + 6 * 3600)
-			expect(gain).to.equal(36000)
-			expect(duree).to.equal(6 * 3600) -- durée réelle, avant plafond
-			expect(profil.argent).to.equal(40 + 36000)
-		end)
-
-		it("n'est versé qu'une fois, même si le joueur revient tout de suite", function()
-			local profil = Profils.lire(sauvegarde())
-			Profils.arriver(profil, 10000)
-			expect((Profils.arriver(profil, 10000))).to.equal(0)
-			Profils.dater(profil, 10050)
-			local argent = profil.argent
-			expect((Profils.arriver(profil, 10050))).to.equal(0)
-			expect(profil.argent).to.equal(argent)
-		end)
-
-		it("n'est pas repayé après un crash : la sauvegarde périodique est déjà datée", function()
-			local profil = Profils.lire(sauvegarde())
-			Profils.arriver(profil, 10000)
-			Profils.dater(profil, 10300) -- sauvegarde périodique, puis crash sans départ
-			local relu = Profils.lire(copie(profil))
-			local _, duree = Profils.arriver(relu, 10400)
-			expect(duree).to.equal(100)
-		end)
-
-		it("est rejoué à l'identique si le serveur tombe avant toute sauvegarde", function()
-			local brut = sauvegarde()
-			local premier = Profils.arriver(Profils.lire(copie(brut)), 10000)
-			local second = Profils.arriver(Profils.lire(copie(brut)), 10000)
-			expect(premier > 0).to.equal(true)
-			expect(second).to.equal(premier)
-		end)
-
-		it("vaut 0 au premier passage, ou si l'horloge recule", function()
-			local gain, duree = Profils.arriver(Regles.profilNeuf(), 10000)
-			expect(gain).to.equal(0)
-			expect(duree).to.equal(0)
-			gain, duree = Profils.arriver(Profils.lire(sauvegarde()), 4000)
-			expect(gain).to.equal(0)
-			expect(duree).to.equal(0)
-		end)
-
-		it("se calcule au départ avec le revenu du moment", function()
-			local profil = Regles.profilNeuf()
-			profil.achats.presse_engrenages = true
-			Profils.dater(profil, 777)
-			expect(profil.dernierDepart).to.equal(777)
-			expect(profil.revenu).to.equal(3)
+	describe("Départ", function()
+		it("garde l'ancien champ dernierDepart tel quel, sans le lire ni le modifier", function()
+			local profil = Profils.lire(sauvegarde2())
+			expect(profil.dernierDepart).to.equal(5000)
+			expect(Profils.dater).never.to.be.ok()
+			expect(Profils.arriver).never.to.be.ok()
 		end)
 	end)
 

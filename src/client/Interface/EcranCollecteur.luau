@@ -14,8 +14,8 @@ local Etat = require(script.Parent.Etat)
 local Style = require(script.Parent.Style)
 local Textes = require(script.Parent.Textes)
 
--- Noms fixés par le contrat avec World : Parcelle > Collecteur > Ecran.
-local NOM_COLLECTEUR, NOM_ECRAN = "Collecteur", "Ecran"
+-- Noms du contrat avec World (Disposition.NOMS) : Parcelle > Collecteur > Ecran.
+local NOM_COLLECTEUR, NOM_ECRAN = Disposition.NOMS.collecteur, Disposition.NOMS.ecran
 local FACE = Enum.NormalId.Front -- face de l'écran tournée vers le joueur (World le confirmera)
 
 local EcranCollecteur = {}

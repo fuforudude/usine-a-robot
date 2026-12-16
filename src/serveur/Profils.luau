@@ -1,5 +1,5 @@
 --!strict
--- Règles du profil sauvegardé, en fonctions pures : lecture, migration, gain d'absence, achat (machines et étages).
+-- Règles du profil sauvegardé, en fonctions pures : lecture, migration, achat (machines et étages).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
 local Regles = require(ReplicatedStorage.Partage.Regles)
@@ -10,7 +10,7 @@ export type Migrations = { [number]: (any) -> any } -- [version] : passe de cett
 
 local MIGRATIONS: Migrations = {
 	-- 1 -> 2 : étages et combats. La renaissance est retirée : son champ reste tel quel et n'est plus lu. Le revenu v1
-	-- comptait son multiplicateur : il est oublié, Profils.lire le recalcule depuis les achats (gain d'absence juste).
+	-- comptait son multiplicateur : il est oublié (plus jamais lu depuis la suppression des gains hors ligne).
 	[1] = function(donnees)
 		donnees.revenu = nil
 		donnees.etages = 0
@@ -115,27 +115,9 @@ function Profils.lire(brut: any): (Profil?, RefusLecture?)
 		achats = achats,
 		etages = donnees.etages,
 		combat = combat,
-		dernierDepart = if nombreValable(donnees.dernierDepart) then donnees.dernierDepart else 0,
-		revenu = if nombreValable(donnees.revenu) then donnees.revenu else Regles.revenuParSeconde(achats),
+		dernierDepart = if nombreValable(donnees.dernierDepart) then donnees.dernierDepart else 0, -- ancien champ, jamais lu
 		renaissances = if typeof(donnees.renaissances) == "number" then donnees.renaissances else nil,
 	}
-end
-
---- À appeler juste avant chaque sauvegarde, pas seulement au départ : si le serveur tombe, le profil relu est daté de sa
---- dernière sauvegarde et le gain d'absence déjà versé n'est pas repayé.
-function Profils.dater(profil: Profil, maintenant: number)
-	profil.dernierDepart = maintenant
-	profil.revenu = Regles.revenuParSeconde(profil.achats)
-end
-
---- Verse le gain d'absence et date le profil du même coup, sans attente entre les deux : les deux sont sauvegardés
---- ensemble ou pas du tout. Rend le gain et la durée d'absence réelle.
-function Profils.arriver(profil: Profil, maintenant: number): (number, number)
-	local duree = if profil.dernierDepart > 0 then math.max(0, maintenant - profil.dernierDepart) else 0
-	local gain = Regles.gainHorsLigne(profil.revenu, profil.dernierDepart, maintenant)
-	profil.argent += gain
-	Profils.dater(profil, maintenant)
-	return gain, duree
 end
 
 --- Fait passer tout le collecteur dans l'argent, sans attente ; rend le montant versé (0 si le collecteur était vide).

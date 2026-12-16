@@ -81,11 +81,10 @@ local function valeurEntiere(parent: Instance, nom: string): IntValue
 	return valeur
 end
 
---- Profil chargé : verse le gain d'absence, montre l'usine, lance la production. Aucune attente depuis le chargement.
+--- Profil chargé : montre l'usine, lance la production. Aucune attente depuis le chargement.
 --- Le client peut ne pas être prêt : Roblox garde les événements jusqu'à ce qu'il s'y connecte, dans l'ordre, et chaque
 --- vente renvoie de toute façon l'état complet.
-function Usine.ouvrir(joueur: Player, profil: Regles.Profil)
-	local gain, duree = Profils.arriver(profil, os.time())
+function Usine.ouvrir(joueur: Player)
 	local scores = Instance.new("Folder")
 	scores.Name = "leaderstats"
 	sessions[joueur] = {
@@ -101,9 +100,6 @@ function Usine.ouvrir(joueur: Player, profil: Regles.Profil)
 	scores.Parent = joueur
 	afficher(joueur)
 	envoyerEtat(joueur)
-	if gain >= 1 then -- en dessous, crédité sans panneau
-		Remotes.obtenir("GainHorsLigne"):FireClient(joueur, gain, duree)
-	end
 end
 
 --- Départ : les pièces en vol sont perdues (décision de jeu).

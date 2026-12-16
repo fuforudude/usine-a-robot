@@ -46,3 +46,7 @@ Conséquence assumée : le collecteur étant sans limite, un joueur qui reste co
 - **Gains hors ligne** : supprimés (plus rien n'est gagné hors du jeu, plus d'écran « Bon retour ! »). Remplace la décision « garder tel quel » ci-dessus.
 - **Gains des combats** : réduits pour qu'une première victoire vaille environ un achat au moment où le niveau est accessible.
 - **Achat automatique en restant sur un bouton** : retiré (l'argent n'arrive plus seul, il faut vider le collecteur).
+
+### Mise en oeuvre (2026-12-16)
+- **Hors ligne supprimé** : calcul, versement, réglage, remote `GainHorsLigne`, écran « Bon retour ! » et ses textes. Le champ `dernierDepart` reste dans la sauvegarde, ancien et jamais lu ; le champ `revenu` (sa base de calcul) n'est plus gardé, il se recalculait des achats.
+- **Gains des combats** : l'argent d'une première victoire reste « revenu x secondes », avec de nouvelles `secondes` par niveau (8, 12, 12, 15, 15, 14, 12, 23, 16, 13 au lieu de 120 à 300). Chacune vaut environ l'achat suivant au moment où le niveau devient accessible dans la partie simulée (test « Gains des combats », tests/partage/Equilibrage.spec.luau). Trophées et pièces inchangés ; rejouer ne rapporte toujours pas d'argent.
