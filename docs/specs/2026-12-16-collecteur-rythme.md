@@ -51,3 +51,7 @@ Conséquence assumée : le collecteur étant sans limite, un joueur qui reste co
 - **Hors ligne supprimé** : calcul, versement, réglage, remote `GainHorsLigne`, écran « Bon retour ! » et ses textes. Le champ `dernierDepart` reste dans la sauvegarde, ancien et jamais lu ; le champ `revenu` (sa base de calcul) n'est plus gardé, il se recalculait des achats.
 - **Gains des combats** : l'argent d'une première victoire reste « revenu x secondes », avec de nouvelles `secondes` par niveau (8, 12, 12, 15, 15, 14, 12, 23, 16, 13 au lieu de 120 à 300). Chacune vaut environ l'achat suivant au moment où le niveau devient accessible dans la partie simulée (test « Gains des combats », tests/partage/Equilibrage.spec.luau). Trophées et pièces inchangés ; rejouer ne rapporte toujours pas d'argent.
 - **Revue Gameplay (2026-12-16)** : rester immobile sur la plaque vide aussi (sondage serveur toutes les `Reglages.COLLECTEUR.sondage` = 0,5 s, propriétaire seul, mêmes contrôles) ; un contact à vide n'arme pas l'anti-rebond ; la simulation d'équilibrage marche maintenant les vrais trajets (positions de `Disposition`, 16 studs/s, escalier compté) : plus longue attente 29 s, aucun prix changé.
+
+## Décision sur l'affichage (2026-12-16)
+- **Rien de plus à l'écran du joueur** : le HUD garde ses trois ressources, sans pastille « Collecteur » ni « +X » au vidage ; seul le compteur d'argent monte (avec son petit « pop »). Principe : le moins d'éléments possible à l'écran du joueur.
+- **Écran du coffre gardé** : le montant reste affiché sur l'`Ecran` du collecteur, dans le monde.
