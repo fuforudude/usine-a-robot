@@ -42,3 +42,15 @@ Hypothèse à confirmer : « les déco à gauche » = la rangée de 5 décors le
 1. **Gameplay** (d'abord, contrats) : catalogue (5 armes à la place des 5 décors, portail de sécurité), vie et dégâts côté serveur, transfert d'argent à la mort, réapparition protégée, course (client, vitesse fixée dans `Reglages`), remotes d'attaque validés, profil inchangé sauf nouveaux identifiants d'achat ; fournit les noms des porte-armes et du portail dans `Disposition`.
 2. **World** : 5 porte-armes et leurs 5 armes (modèles détaillés, style de l'usine), champ de force de la porte, murs du rez-de-chaussée jusqu'au plancher, plancher de l'étage à pleine emprise, contrôles de la carte, budget de pièces tenu.
 3. **UI** : rien de nouveau à l'écran ; seulement les messages de vol (via `Message` existant) et le texte des étiquettes des nouveaux boutons.
+
+## Décisions après la mise en oeuvre (2026-12-16)
+- Touche Maj : elle sert à courir ; le verrouillage de souris de Roblox est désactivé (`StarterPlayer.EnableMouseLockOption = false`). Option écartée : courir avec Ctrl.
+- Chiffres proposés par Gameplay, acceptés pour essai : 100 PV ; marche 16, course 26 studs/s ; réapparition 3 s, invulnérabilité 5 s (frapper l'arrête) ; portail de sécurité 46 000.
+
+| Arme (id) | Prix | Type | Dégâts | Cadence | Portée |
+|---|---|---|---|---|---|
+| Clé à molette (`cuve`) | 51 000 | corps à corps | 15 | 1,5/s | 7 |
+| Masse hydraulique (`antenne`) | 120 000 | corps à corps | 30 | 1/s | 8 |
+| Pistolet à rivets (`cheminee`) | 360 000 | distance | 15 | 2/s | 60 |
+| Fusil laser (`panneaux_solaires`) | 670 000 | distance | 35 | 1/s | 75 |
+| Canon à plasma (`entrepot`) | 1 500 000 | distance | 55 | 0,8/s | 90 |
