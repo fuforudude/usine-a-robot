@@ -1,20 +1,89 @@
 # Usine à Robots
 
-Tycoon Roblox : chaque joueur reçoit une parcelle, y achète des machines qui fabriquent des robots sur convoyeurs, les vend, agrandit l'usine, puis renaît avec un multiplicateur. Jusqu'à 6 joueurs par serveur. Ni combat ni achats Robux en v1. Spec : `docs/specs/2026-11-25-tycoon-v1.md`.
+Tycoon Roblox, 6 joueurs au plus par serveur (une parcelle chacun). **Carte du projet** : lis-la au lieu de relire tout `src/`. En cas de doute, le code et les specs de `docs/specs/` font foi ; chemins relatifs à la racine.
 
-## Jeu Roblox
-- Code Luau dans `src/` (`serveur/`, `client/`, `partage/`), synchronisé dans Studio par Rojo (`rojo serve`). Studio n'est jamais la source du code : une modification faite dans Studio est perdue si elle n'est pas reportée dans `src/`.
-- Cartes et décors dans `monde/` (fichiers .rbxm), générés par les scripts Lune de `outils/monde/` ; `outils/monde/monde.json` dit qui en est l'auteur. Une carte retouchée à la main dans Studio (« auteur » : « utilisateur ») n'est plus jamais régénérée.
-- Objets générés ou importés dans Studio (arbres, rochers…) : stockés par identifiants d'assets dans `bibliotheque/objets.json`, recréés par `outils/monde/objet.luau` (`R.charger`). Pour en ajouter un : lancer `outils/monde/lire-objet.luau` dans Studio (execute_luau) et coller l'entrée rendue. Plus d'enregistrement .rbxm à la main.
-- Tests TestEZ dans `tests/` (`*.spec.luau`), absents de la version publiée. En local, sans Roblox : `lune run outils/tests/lancer-specs.luau` (`tests/partage`, `tests/serveur`, et les services sur faux Roblox dans `outils/tests/services`, après `wally install`). Types : `node outils/analyser-types.mjs`. Carte : `lune run outils/monde/controler.luau`.
-- `roblox verifier` (format, lint, types, construction) en local. Aucune clé Open Cloud en local ni dans le dépôt : pas de `roblox tests` ni de `roblox publier` depuis la machine, la publication passe par la CI (section ci-dessous).
-- Places : `.claude/roblox.json`. Historique des publications : `docs/publications.md`.
-- Creator Hub : 6 joueurs au plus par serveur, sur les places de test et de production (deux expériences séparées).
+## Le jeu aujourd'hui
+- Le joueur achète en marchant sur des boutons : machines (robots sur un tapis), portes (marques et multiplicateurs), décors et murs. Le serveur décide de tout ; le client n'affiche que.
+- **Étages** (spec `2026-12-15-etages`) : plus de renaissance. Une fois le rez-de-chaussée complet, on achète l'étage 1 (autre chaîne, 5 robots, 5 portes). `Reglages.ETAGES` : en ajouter un = une entrée + son plan dans `Disposition.ETAGES` + sa construction World.
+- **Collecteur** (spec `2026-12-16-collecteur-rythme`) : les ventes de robots vont au collecteur de la parcelle, qu'on vide en marchant sur la plaque (propriétaire seul). Combats et autres gains vont directement au compte. Robots non regroupés (plus de « ×N »), ils tombent à la naissance.
+- **Rythme** : un achat environ toutes les 30 s en jouant (simulation `tests/partage/Equilibrage.spec.luau`, qui marche les vrais trajets).
+- **Combats** (spec `2026-12-15-combats`) : automatiques, 10 niveaux (boss aux niveaux 5 et 10), équipe de 3 robots, trophées et pièces de combat pour améliorer les robots. Calcul serveur d'un coup, le client rejoue.
+- **Aucun gain hors ligne** (supprimé). Profil sauvegardé avec ProfileStore (`docs/adr/0001-profilestore.md`).
+- **HUD minimal** : trois ressources (argent, revenu/s, étages). Voir « Agents : cadre standard ».
+
+## Carte du code
+Rojo : `default.project.json` (jeu), `test.project.json` (tests). Studio n'est jamais la source du code.
+
+`src/partage/` (serveur et client, sans état) :
+- `Reglages` : toute la valeur d'équilibrage et le catalogue (`ACHATS`, `ETAGES`, `CATALOGUE`, `PAR_ID`, `ETAGE_DE`, `COMBAT`, `COLLECTEUR`, `DONNEES`). Données pures, chargeable dans Lune.
+- `Disposition` : plan du monde (positions, tailles, tapis, étages, arènes, murs, porte) et contrat des instances (`NOMS`, `ATTRIBUTS`, `TAGS`). Données pures.
+- `Regles` : règles d'achat (`refusAchat`, `boutonVisible`, `prix`), revenu, `dureeTrajet` (source unique de l'instant de vente).
+- `ReglesCombat` : stats, améliorations, validation d'une demande, simulation déterministe, récompenses.
+- `Remotes` : création et accès des RemoteEvent, type `EtatJoueur`. `Nombres` : affichage des nombres (arrondi vers le bas).
+- `PlacementRobots`, `MarquesRobots` : où est un robot sur le tapis, sa chute, quelles portes il a franchies.
+- `CollecteurAffichage`, `MiseEnPage`, `MiseEnPageCombat`, `EquipeCombat`, `DeroulCombat`, `CameraCombat` : logique pure de l'interface et de la lecture des combats.
+
+`src/serveur/` (point d'entrée `init.server.luau` : `Remotes.obtenir` d'abord, puis `Donnees`, `Parcelles`, `Usine`, `Combats`, `Joueurs`) :
+- `Donnees` : seul accès aux sauvegardes (ProfileStore). `Profils` : lecture, migrations, achat, vidage du collecteur (pur).
+- `Joueurs` : arrivée et départ (parcelle, données, partie). `Parcelles` : attribution, boutons, bâtiments et étages montrés ou masqués (Parent nil), plaques du collecteur.
+- `Usine` : partie d'un joueur (production vers le collecteur, achats, `EtatJoueur`, `leaderstats`). `Chaine` : naissance et vente des pièces (pur). `Combats` : demandes `LancerCombat` et `AmeliorerRobot`. `Validation` : contrôles des demandes.
+
+`src/client/` (point d'entrée `init.client.luau`) :
+- `AnimationPieces` : robots sur les tapis (une piste par étage), sur `NaissancePiece`. `LectureCombat` : joue un combat dans l'arène.
+- `Interface/` : `init` monte tout ; `Etat` (reçoit `EtatJoueur` et `Message`), `Hud`, `EtiquettesMonde` (nom et prix des boutons), `EcranCollecteur` (montant sur `Ecran`), `Combats`, `ChoixCombat`, `Ameliorations`, `FinCombat`, `Notifications`, `Chargement`, `Style`, `Textes` (tous les textes français), `Composants/` (Bouton, Cadre, Fenetre, CarteRobot, Icones).
+
+`outils/` : `tout-verifier.mjs` (tout le contrôle), `analyser-types.mjs`, `publier.mjs`. `outils/monde/` : générateurs Lune de `monde/*.rbxm` (`Carte`, `Parcelles`, `Decor`, `Robots`, `RobotsCorrompus`, `Arenes`), `generer.luau`, `controler.luau` (conformité à Disposition et Reglages, budget de pièces), `monde.json` (auteur de chaque carte), `R.luau`, `objet.luau`, `lire-objet.luau`, `empreinte.luau`. `outils/tests/` : `lancer-specs.luau` (mini TestEZ dans Lune) et `BancServeur.luau` (faux Roblox pour `services/`). `tests/` : specs `*.spec.luau` (`partage/`, `serveur/`), `Lanceur.luau` (cloud et Studio). `bibliotheque/objets.json` : objets générés. `.claude/roblox.json` : places.
+
+## Contrats
+**Remotes** (`src/partage/Remotes.luau`, créés par le serveur dans `ReplicatedStorage.Remotes`) :
+- Serveur vers client : `EtatJoueur(etat)` au propriétaire, état complet à chaque changement ; `NaissancePiece(parcelle, trajet, depart)` à tous (trajet = id du générateur, depart = `GetServerTimeNow()`) ; `Message(texte, genre)` ; `Combat(deroule)` (déjà calculé, gains déjà crédités).
+- Client vers serveur : `LancerCombat(equipe, niveau)` (3 types débloqués, niveau 1 à `niveauJouable`) ; `AmeliorerRobot(type)`. Demande malformée ou trop rapprochée (`COMBAT.delaiDemande`) ignorée.
+- Achats et vidage du collecteur : aucun remote, le serveur écoute `Touched` sur les boutons et sur la plaque.
+
+**`EtatJoueur`** : `argent`, `collecteur`, `revenu`, `etages`, `achats` (`{[id]: true}`), `combat` (`niveauMax`, `trophees`, `pieces`, `ameliorations`).
+
+**Tags** (`Disposition.TAGS`) : `Parcelle`, `Bouton`, `Batiment`, `Etage`, `EntreeArene`, `PlaqueCollecteur`. **Attributs** (`ATTRIBUTS`) : `Parcelle`, `ProprietaireId`, `ProprietaireNom`, `AchatId`, `Etage`. **Noms** (`Disposition.NOMS`) : `Monde`, `Carte`, `Apparition`, `Parcelles`, `Parcelle<n>`, `Dalle`, `Tapis`, `Vente`, `Enseigne`, `Boutons`, `Batiments`, `Etages`, `Etage<n>`, `Arenes`, `Arene<n>`, `RobotsCorrompus`, `Collecteur`, `Plaque`, `Ecran`. Détail des instances : en-tête de `Disposition.luau`.
+
+**Joueur** : attribut `Parcelle` (1 à 6, absent sans parcelle) ; dossier `leaderstats` avec `Étages` et `Trophées` (`Trophées` figé jusqu'à la fin d'un combat). Parcelle : `ProprietaireId` (0 si libre), `ProprietaireNom`.
+
+**Profil** : `Reglages.DONNEES.version` = 3. Champs : `version`, `argent`, `collecteur`, `achats`, `etages`, `combat`, `dernierDepart` (ancien, jamais lu), `renaissances` (ancien, jamais lu). Migrations (`src/serveur/Profils.luau`, table `MIGRATIONS`, testées dans `tests/serveur/Profils.spec.luau`) : 1 vers 2 (`revenu` retiré, `etages = 0`, `combat` vide), 2 vers 3 (`collecteur = 0`). Changer le profil = incrémenter `version` + une migration + un test.
+
+## Commandes (depuis la racine, outils via `rokit install` et `wally install`)
+- Tout vérifier (comme la CI) : `lourd node outils/tout-verifier.mjs` ; `--cartes` pour la seule partie carte. Elle régénère `monde/`.
+- Régénérer une carte : `lune run outils/monde/generer.luau <Nom>` (ex. `Parcelles`) ; sans nom, toutes celles dont `monde.json` donne `claude` comme auteur.
+- Specs Lune : `lune run outils/tests/lancer-specs.luau`. Contrôler la carte : `lune run outils/monde/controler.luau`.
+- Types : `node outils/analyser-types.mjs`. Format : `stylua --check src tests outils`. Lint : `selene src`.
 
 ## CI et publication
-- `.github/workflows/verifier.yml` : check `verifier` sur chaque PR vers `main` (et appelé par `publier.yml`). Sans secret. Installe les outils de `rokit.toml` (action locale `.github/actions/outils`), `wally install`, la bibliothèque standard Roblox de Selene, puis lance `node outils/tout-verifier.mjs`, qui enchaîne et s'arrête au premier échec en disant lequel : `stylua --check src tests outils`, `selene src`, `node outils/analyser-types.mjs`, `node --test outils/publier.test.mjs`, tests Lune (`outils/tests/lancer-specs.luau`), génération de la carte et **carte commitée = carte générée** (la génération est déterministe : tout octet changé dans `monde/` est un échec, sauf si l'empreinte arrondie de `outils/monde/empreinte.luau` est identique, cas d'un écart flottant entre machines, accepté avec un avertissement), `outils/monde/controler.luau`, `rojo build`. Une quinzaine de secondes en local.
+- `.github/workflows/verifier.yml` : check `verifier` sur chaque PR vers `main` (et appelé par `publier.yml`). Sans secret. Installe les outils de `rokit.toml` (action locale `.github/actions/outils`), `wally install`, la bibliothèque standard Roblox de Selene, puis lance `node outils/tout-verifier.mjs`, qui enchaîne et s'arrête au premier échec en disant lequel : `stylua --check src tests outils`, `selene src`, `node outils/analyser-types.mjs`, `node --test outils/publier.test.mjs outils/integrer.test.mjs`, tests Lune (`outils/tests/lancer-specs.luau`), génération de la carte et **carte commitée = carte générée** (la génération est déterministe : tout octet changé dans `monde/` est un échec, sauf si l'empreinte arrondie de `outils/monde/empreinte.luau` est identique, cas d'un écart flottant entre machines, accepté avec un avertissement), `outils/monde/controler.luau`, `rojo build`. Une quinzaine de secondes en local.
 - `.github/workflows/publier.yml` : à chaque push sur `main` (donc après fusion) : `verifier`, puis `construire` (artefact `jeu-rbxl`), puis `publier-test` (environnement GitHub `test`, expérience de test, automatique), puis `publier-prod` (environnement GitHub `production`, derrière approbation). `construire` régénère la carte et relance son contrôle (`node outils/tout-verifier.mjs --cartes`) avant `rojo build` : la carte publiée est la carte vérifiée. Le même fichier `jeu.rbxl` va en test puis en production. Chaque cible a son groupe de concurrence (`publier-test`, `publier-prod`), jamais annulé.
 - La publication se fait par la CI après fusion sur `main` (`outils/publier.mjs`) : plus de publication manuelle depuis Studio ni par `roblox publier`. Deux clés Open Cloud, une par expérience : chacune est le secret `ROBLOX_API_KEY` de **son environnement** GitHub (`test` ou `production`, limités à la branche `main`), jamais un secret du dépôt, jamais en local. Les identifiants des places viennent de `.claude/roblox.json` : s'ils valent 0 (production pas encore créée), le job s'arrête avec un message.
 - Approuver la production : onglet Actions du dépôt, ouvrir l'exécution « Publier », « Review deployments », cocher `production`, « Approve and deploy ». Sans approbation, rien n'est publié en production. Réglages restant à faire : `docs/publications.md`.
 - Version publiée : résumé de l'exécution (numéro de version Roblox et commit), pour `publier-test` et `publier-prod`.
 - Équivalent local du check : `lourd node outils/tout-verifier.mjs` (la même commande ; `--cartes` pour la seule partie carte). Elle régénère `monde/` : une carte pas à jour est réécrite et signalée, à commiter.
+
+## Agents : cadre standard
+Le Game Director ne répète plus ces règles dans chaque consigne.
+- **Git** : travailler dans son worktree, sur la branche de base indiquée ; pousser sa branche `agents/*`, jamais `main`. Commits en français, au nom de l'utilisateur (identité git inchangée), SANS ligne `Co-Authored-By`.
+- **Machine** : toute commande lourde passe par `lourd`. Pas de mode surveillance ; arrêter ses processus avant de rendre la main.
+- **Studio** : instance « Usine de robots (test) », place 131433330214094. Son id MCP change à chaque ouverture : appeler `list_roblox_studios`. Ne jamais sauvegarder ni publier la place (liée au cloud), ne jamais toucher aux autres places ouvertes. Arrêter tout test en jeu avant de rendre la main. Un seul agent à la fois pilote Studio, et seulement si la consigne dit « Studio est à toi ».
+- **Rojo** : `rojo serve` tourne sur le port 34873, depuis le dossier principal, sur la branche d'intégration.
+- **Données de test** : le DataStore n'est pas accessible dans Studio, ProfileStore passe sur son Mock. Pour préparer un état de jeu, utiliser `outils/qa/qa.luau` (mode d'emploi : `outils/qa/LISEZMOI.md`), passé à `execute_luau` en Play côté serveur ; toujours finir par l'action `restaurer`.
+- **Intégrer des branches** : `node outils/integrer.mjs <branche>…` fusionne dans la branche courante (jamais `main`), lance `tout-verifier` une fois et pousse ; s'arrête sans pousser sur conflit ou échec.
+- **Publication** : pas de clé Open Cloud en local, donc ni `roblox tests` ni `roblox publier` depuis la machine.
+- **Budget de la carte** : le plafond de pièces (`BUDGET` dans `outils/monde/controler.luau`) n'est jamais relevé sans décision de l'utilisateur.
+- **Interface** : le moins d'éléments possible sur l'écran du joueur ; rien de nouveau dans le HUD sans décision de l'utilisateur.
+- **Rapport** : 15 lignes au plus : ce qui est fait, les chiffres, ce qui n'a pas été vu, et une éventuelle DÉCISION REQUISE. Le détail va dans un fichier si besoin.
+
+## Pièges connus
+- Rojo perd les propriétés `Ref` en synchro live : d'où les `Bone` imbriqués des flèches des tapis (`outils/monde/Parcelles.luau`).
+- `AssemblyLinearVelocity` n'est pas sérialisé dans les .rbxm : la vitesse des bandes de tapis est écrite par Lune (`Parcelles.luau`).
+- La vente se fait à la bouche jaune, à `Regles.dureeTrajet` : source unique pour le crédit serveur et la disparition du robot. Ne jamais la recalculer ailleurs.
+- Fins de ligne en LF (StyLua, `.gitattributes`) ; indentation par tabulations, 120 colonnes.
+- La carte commitée doit être identique à la carte générée : régénérer et commiter `monde/` à chaque changement d'un générateur ou de `Disposition`/`Reglages`. Ne pas régénérer une carte dont l'auteur est `utilisateur`.
+- Boutons et bâtiments sont masqués par `Parent = nil`, jamais par transparence ni destruction ; le client suit les tags par `GetInstanceAddedSignal`/`RemovedSignal`.
+- Un étage ou un collecteur absent de la carte est ignoré avec un avertissement, pas une erreur : une vieille carte ne casse pas le serveur.
+- `Reglages` et `Disposition` doivent rester des données pures (ni `game`, ni `require`) pour se charger dans Lune.
+- `Combat` arrive avant l'`EtatJoueur` qui contient ses gains ; le client retranche `deroule.gains` pendant la lecture.
+- Aucun texte écrit hors de `Textes.luau` côté client ; le client n'invente aucun prix ni gain.
+- Pas de modification dans Studio sans report dans `src/` ou dans un générateur de `outils/monde/` : elle serait perdue.
