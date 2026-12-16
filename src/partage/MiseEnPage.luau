@@ -48,54 +48,6 @@ function MiseEnPage.hudPixels(largeur: number, hauteur: number): (number, number
 		math.clamp(hud.hauteur * hauteur, hud.minHauteur, MiseEnPage.HUD_MAX.hauteur)
 end
 
--- Pastille du collecteur (src/client/Interface/Hud) : une bande sous le HUD, au lieu d'une quatrième colonne qui ferait
--- tomber icônes et textes sous 16 px et 10 px sur téléphone. Mêmes lois que le HUD : proportions ici, pixels calculés ici.
-MiseEnPage.PASTILLE = {
-	largeur = 0.62, -- part de la largeur du HUD
-	minLargeur = 150, -- px
-	hauteur = 0.6, -- part de la hauteur du HUD
-	minHauteur = 26, -- px
-	maxHauteur = 36, -- px
-	ecart = 2, -- px entre le bas du HUD et la pastille
-	margeX = 0.04, -- UIPadding, en part de la largeur
-	margeY = 0.08, -- idem, en haut et en bas, en part de la hauteur
-	icone = 0.72, -- hauteur de l'icône, en part de la hauteur utile
-	legende = 0.46, -- largeur du libellé, en part de la largeur utile
-	valeur = 0.34, -- largeur du montant ; l'icône prend le reste, moins deux écarts
-	ecartInterne = 0.02, -- espace entre l'icône, le libellé et le montant, en part de la largeur utile
-}
--- Les messages (Notifications) commencent à 17 % de la hauteur, plus ce décalage : sous la pastille de tout écran.
-MiseEnPage.NOTIFICATIONS = { y = 0.17, decalage = 30 } -- Scale, px
-
-export type Pastille = {
-	largeur: number, -- px
-	hauteur: number,
-	haut: number, -- px sous le haut du HUD
-	icone: number, -- px : côté de l'icône carrée
-	legende: number, -- px : largeur du libellé
-	valeur: number, -- px : largeur du montant
-	texte: number, -- px : hauteur d'une ligne de texte
-}
-
---- Pastille du collecteur, en pixels, pour une zone de ScreenGui de cette taille.
-function MiseEnPage.pastille(largeur: number, hauteur: number): Pastille
-	local p = MiseEnPage.PASTILLE
-	local hudL, hudH = MiseEnPage.hudPixels(largeur, hauteur)
-	local l = math.max(p.largeur * hudL, p.minLargeur)
-	local h = math.clamp(p.hauteur * hudH, p.minHauteur, p.maxHauteur)
-	local utileL = l * (1 - 2 * p.margeX)
-	local utileH = h * (1 - 2 * p.margeY)
-	return {
-		largeur = l,
-		hauteur = h,
-		haut = hudH + p.ecart,
-		icone = math.min(p.icone * utileH, utileL * (1 - p.legende - p.valeur - 2 * p.ecartInterne)),
-		legende = utileL * p.legende,
-		valeur = utileL * p.valeur,
-		texte = utileH,
-	}
-end
-
 -- Clé d'une colonne du HUD : un type fermé, pour que l'analyse de types refuse un nom affiché (« Argent »).
 export type CleColonne = "argent" | "revenu" | "etages"
 
@@ -202,18 +154,11 @@ local SAUT = 230 -- px : largeur du bouton de saut (bas droite) et du joystick (
 function MiseEnPage.zonesReservees(largeur: number, hauteur: number): { [string]: Zone }
 	local hudL, hudH = MiseEnPage.hudPixels(largeur, hauteur)
 	local hudY = 0.012 * hauteur
-	local pastille = MiseEnPage.pastille(largeur, hauteur)
 	local hautSaut = hauteur - math.max(130, 0.3 * hauteur)
 	return {
 		barreRoblox = { x0 = 0, y0 = 0, x1 = 240, y1 = 64 },
 		listeJoueurs = { x0 = largeur - math.max(190, 0.2 * largeur), y0 = 0, x1 = largeur, y1 = LISTE_BAS * hauteur },
 		hud = { x0 = (largeur - hudL) / 2, y0 = hudY, x1 = (largeur + hudL) / 2, y1 = hudY + hudH },
-		collecteur = {
-			x0 = (largeur - pastille.largeur) / 2,
-			y0 = hudY + pastille.haut,
-			x1 = (largeur + pastille.largeur) / 2,
-			y1 = hudY + pastille.haut + pastille.hauteur,
-		},
 		saut = { x0 = largeur - SAUT, y0 = hautSaut, x1 = largeur, y1 = hauteur },
 		joystick = { x0 = 0, y0 = hautSaut, x1 = SAUT, y1 = hauteur },
 	}

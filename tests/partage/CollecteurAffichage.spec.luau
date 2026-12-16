@@ -1,4 +1,4 @@
--- Collecteur côté affichage : lecture tolérante du montant, détection d'un vidage, format du « +X ».
+-- Collecteur côté affichage : lecture tolérante du montant, format du montant.
 return function()
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local CollecteurAffichage = require(ReplicatedStorage.Partage.CollecteurAffichage)
@@ -21,56 +21,11 @@ return function()
 		end)
 	end)
 
-	describe("vidage", function()
-		it("rend le montant vidé quand le collecteur retombe à 0", function()
-			expect(CollecteurAffichage.vidage(1250, 0)).to.equal(1250)
-		end)
-
-		it("rend la baisse si une vente est arrivée dans le même état que le vidage", function()
-			expect(CollecteurAffichage.vidage(1250, 15)).to.equal(1235)
-		end)
-
-		it("ne dit rien au premier état, quand le collecteur monte, reste égal ou était déjà vide", function()
-			expect(CollecteurAffichage.vidage(nil, 0)).to.equal(nil)
-			expect(CollecteurAffichage.vidage(nil, 500)).to.equal(nil)
-			expect(CollecteurAffichage.vidage(100, 130)).to.equal(nil)
-			expect(CollecteurAffichage.vidage(100, 100)).to.equal(nil)
-			expect(CollecteurAffichage.vidage(0, 0)).to.equal(nil)
-		end)
-	end)
-
 	describe("formats", function()
-		-- Les vraies fonctions du Hud (pastille et « +X ») et d'EcranCollecteur, avec le vrai modèle de Textes.
-		local Textes = require(game:GetService("StarterPlayer").StarterPlayerScripts.Client.Interface.Textes)
-
-		it("le « +X » a le format de l'argent, serré", function()
-			expect(CollecteurAffichage.texteGain(Textes.gainCollecteur, 8)).to.equal("+8")
-			expect(CollecteurAffichage.texteGain(Textes.gainCollecteur, 950)).to.equal("+950")
-			expect(CollecteurAffichage.texteGain(Textes.gainCollecteur, 12345)).to.equal("+12,3k")
-		end)
-
-		it("le montant du HUD est serré, celui de l'écran du collecteur a une espace avant le suffixe", function()
-			expect(CollecteurAffichage.texteMontant(12345, true)).to.equal(Nombres.abreger(12345, nil, true))
-			expect(CollecteurAffichage.texteMontant(12345, true)).to.equal("12,3k")
+		it("le montant de l'écran du collecteur a le format de l'argent, avec une espace avant le suffixe", function()
+			expect(CollecteurAffichage.texteMontant(12345)).to.equal(Nombres.abreger(12345))
 			expect(CollecteurAffichage.texteMontant(1500000)).to.equal("1,5 M")
 			expect(CollecteurAffichage.texteMontant(0)).to.equal("0")
-		end)
-	end)
-
-	describe("centreDans", function()
-		it("donne le centre de l'élément dans le calque", function()
-			local x, y = CollecteurAffichage.centreDans(100, 50, 40, 20, 0, 0)
-			expect(x == 120 and y == 60).to.equal(true)
-		end)
-
-		it("retire l'origine du calque (écran décalé par un inset), pas celle d'un cadre parent", function()
-			local x, y = CollecteurAffichage.centreDans(100, 50, 40, 20, 0, 36)
-			expect(x == 120 and y == 24).to.equal(true)
-			-- Source (pastille) et but (argent) mesurés dans le même calque : l'écart est celui de l'écran.
-			local sx, sy = CollecteurAffichage.centreDans(300, 80, 60, 20, 8, 36)
-			local bx, by = CollecteurAffichage.centreDans(250, 10, 90, 24, 8, 36)
-			expect(sx - bx == 300 + 30 - (250 + 45)).to.equal(true)
-			expect(sy - by == 90 - 22).to.equal(true)
 		end)
 	end)
 end
