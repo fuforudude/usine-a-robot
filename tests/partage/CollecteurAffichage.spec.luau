@@ -40,11 +40,37 @@ return function()
 	end)
 
 	describe("formats", function()
-		-- Formats de Hud.luau (« +%s », serré) et d'EcranCollecteur.luau, recopiés : une spec de tests/ ne requiert pas src/client.
-		it("le « +X » et le montant ont le format de l'argent", function()
-			expect(string.format("+%s", Nombres.abreger(950, nil, true))).to.equal("+950")
-			expect(string.format("+%s", Nombres.abreger(12345, nil, true))).to.equal("+12,3k")
-			expect(Nombres.abreger(1500000)).to.equal("1,5 M")
+		-- Les vraies fonctions du Hud (pastille et « +X ») et d'EcranCollecteur, avec le vrai modèle de Textes.
+		local Textes = require(game:GetService("StarterPlayer").StarterPlayerScripts.Client.Interface.Textes)
+
+		it("le « +X » a le format de l'argent, serré", function()
+			expect(CollecteurAffichage.texteGain(Textes.gainCollecteur, 8)).to.equal("+8")
+			expect(CollecteurAffichage.texteGain(Textes.gainCollecteur, 950)).to.equal("+950")
+			expect(CollecteurAffichage.texteGain(Textes.gainCollecteur, 12345)).to.equal("+12,3k")
+		end)
+
+		it("le montant du HUD est serré, celui de l'écran du collecteur a une espace avant le suffixe", function()
+			expect(CollecteurAffichage.texteMontant(12345, true)).to.equal(Nombres.abreger(12345, nil, true))
+			expect(CollecteurAffichage.texteMontant(12345, true)).to.equal("12,3k")
+			expect(CollecteurAffichage.texteMontant(1500000)).to.equal("1,5 M")
+			expect(CollecteurAffichage.texteMontant(0)).to.equal("0")
+		end)
+	end)
+
+	describe("centreDans", function()
+		it("donne le centre de l'élément dans le calque", function()
+			local x, y = CollecteurAffichage.centreDans(100, 50, 40, 20, 0, 0)
+			expect(x == 120 and y == 60).to.equal(true)
+		end)
+
+		it("retire l'origine du calque (écran décalé par un inset), pas celle d'un cadre parent", function()
+			local x, y = CollecteurAffichage.centreDans(100, 50, 40, 20, 0, 36)
+			expect(x == 120 and y == 24).to.equal(true)
+			-- Source (pastille) et but (argent) mesurés dans le même calque : l'écart est celui de l'écran.
+			local sx, sy = CollecteurAffichage.centreDans(300, 80, 60, 20, 8, 36)
+			local bx, by = CollecteurAffichage.centreDans(250, 10, 90, 24, 8, 36)
+			expect(sx - bx == 300 + 30 - (250 + 45)).to.equal(true)
+			expect(sy - by == 90 - 22).to.equal(true)
 		end)
 	end)
 end

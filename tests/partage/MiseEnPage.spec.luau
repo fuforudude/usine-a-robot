@@ -215,11 +215,12 @@ return function()
 	end)
 
 	describe("pastille du collecteur", function()
-		local Nombres = require(ReplicatedStorage.Partage.Nombres)
-		-- Libellé de Textes.collecteur et formats du HUD (montant serré), recopiés comme plus haut.
-		local LIBELLE = "Collecteur"
+		-- Le vrai libellé (Textes.collecteur) et le vrai format du montant du HUD (serré).
+		local Textes = require(game:GetService("StarterPlayer").StarterPlayerScripts.Client.Interface.Textes)
+		local CollecteurAffichage = require(ReplicatedStorage.Partage.CollecteurAffichage)
+		local LIBELLE = Textes.collecteur
 		local function montant(valeur: number)
-			return Nombres.abreger(valeur, nil, true)
+			return CollecteurAffichage.texteMontant(valeur, true)
 		end
 		local function pire(): string
 			local garde = ""

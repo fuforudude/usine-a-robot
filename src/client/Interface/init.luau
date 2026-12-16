@@ -66,7 +66,7 @@ function Interface.detruire()
 		desabonner = nil
 	end
 	proteger("Combats", Combats.detruire)
-	EcranCollecteur.detruire()
+	proteger("EcranCollecteur", EcranCollecteur.detruire)
 	EtiquettesMonde.detruire()
 	Hud.detruire()
 	Chargement.detruire()

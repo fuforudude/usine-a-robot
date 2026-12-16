@@ -28,6 +28,7 @@ local derniereReelle: number? = nil
 local derniersEtages: number? = nil
 local pastilleCollecteur: Frame? = nil
 local valeurCollecteur: TextLabel? = nil
+local calqueGains: Frame? = nil -- transparent, sans disposition, sur tout l'écran : porte les « +X » qui volent
 local dernierCollecteur: number? = nil
 local desabonner: (() -> ())? = nil
 local connexions: { RBXScriptConnection } = {}
@@ -165,17 +166,26 @@ local function pastille(parent: Instance): (Frame, TextLabel)
 end
 
 --- « +X » qui part du montant du collecteur et file vers l'argent, puis s'efface (0,28 s puis 0,2 s, ne bloque rien).
---- Posé dans la pastille et placé par différences de AbsolutePosition : aucune hypothèse sur l'origine du ScreenGui.
+--- Posé dans un calque sans disposition (la pastille et le HUD en ont une, qui imposerait la place du « +X ») et placé par
+--- différences de AbsolutePosition avec ce calque : les marges des cadres sont déjà comprises, aucune hypothèse sur
+--- l'origine du ScreenGui.
 local function envolee(montant: number)
-	local cadre, source, but = pastilleCollecteur, valeurCollecteur, valeurArgent
-	if not (cadre and source and but) then
+	local calque, source, but = calqueGains, valeurCollecteur, valeurArgent
+	if not (calque and source and but) then
 		return
 	end
 	local function centre(objet: GuiObject): UDim2
-		local c = objet.AbsolutePosition + objet.AbsoluteSize / 2 - cadre.AbsolutePosition
-		return UDim2.fromOffset(c.X, c.Y)
+		local x, y = CollecteurAffichage.centreDans(
+			objet.AbsolutePosition.X,
+			objet.AbsolutePosition.Y,
+			objet.AbsoluteSize.X,
+			objet.AbsoluteSize.Y,
+			calque.AbsolutePosition.X,
+			calque.AbsolutePosition.Y
+		)
+		return UDim2.fromOffset(x, y)
 	end
-	local gain = Style.texte(cadre, "Gain", string.format(Textes.gainCollecteur, Nombres.abreger(montant, nil, true)), {
+	local gain = Style.texte(calque, "Gain", CollecteurAffichage.texteGain(Textes.gainCollecteur, montant), {
 		titre = true,
 		contour = 2,
 		couleur = Style.COULEURS.accent,
@@ -238,7 +248,7 @@ local function mettreAJour(etat: Etat.EtatJoueur)
 	-- Collecteur : champ absent = 0 (serveur plus ancien). Toute baisse est un vidage par le propriétaire.
 	local collecteur = CollecteurAffichage.lire(etat)
 	if valeurCollecteur then
-		valeurCollecteur.Text = Nombres.abreger(collecteur, nil, true)
+		valeurCollecteur.Text = CollecteurAffichage.texteMontant(collecteur, true)
 	end
 	local vide = CollecteurAffichage.vidage(dernierCollecteur, collecteur)
 	dernierCollecteur = collecteur
@@ -333,6 +343,14 @@ function Hud.monter()
 	end)
 	valeurArgent, valeurRevenu, valeurEtages = argent.valeur, revenu.valeur, etages.valeur
 	pastilleCollecteur, valeurCollecteur = pastille(neuf)
+	local calque = Instance.new("Frame") -- après la pastille : dessiné par-dessus
+	calque.Name = "Envolees"
+	calque.BackgroundTransparency = 1
+	calque.BorderSizePixel = 0
+	calque.Size = UDim2.fromScale(1, 1)
+	calque.Active = false
+	calque.Parent = neuf
+	calqueGains = calque
 	echelleArgent, echelleEtages = argent.echelle, etages.echelle
 
 	neuf.Parent = Style.interfaceJoueur()
@@ -389,7 +407,7 @@ function Hud.detruire()
 		ecran:Destroy()
 	end
 	ecran, valeurArgent, valeurRevenu, valeurEtages = nil, nil, nil, nil
-	pastilleCollecteur, valeurCollecteur, dernierCollecteur = nil, nil, nil
+	pastilleCollecteur, valeurCollecteur, dernierCollecteur, calqueGains = nil, nil, nil, nil
 	echelleArgent, echelleEtages = nil, nil
 	table.clear(legendes)
 	derniereReelle, derniersEtages = nil, nil
