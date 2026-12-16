@@ -55,3 +55,10 @@ Conséquence assumée : le collecteur étant sans limite, un joueur qui reste co
 ## Décision sur l'affichage (2026-12-16)
 - **Rien de plus à l'écran du joueur** : le HUD garde ses trois ressources, sans pastille « Collecteur » ni « +X » au vidage ; seul le compteur d'argent monte (avec son petit « pop »). Principe : le moins d'éléments possible à l'écran du joueur.
 - **Écran du coffre gardé** : le montant reste affiché sur l'`Ecran` du collecteur, dans le monde.
+
+## Décors et murs (ajout validé le 2026-12-16)
+- **Décors dans l'étage** : chaque décor acheté tient dans la hauteur de son étage (sous le plancher de l'étage du dessus) et à l'intérieur des murs de la parcelle. L'immeuble reste un bloc qu'on empile ; plus rien ne dépasse (cheminée, antenne, panneaux solaires, entrepôt, statue, cuve… sont refaits à cette échelle).
+- **Mur avant** : un bouton d'achat de plus au rez-de-chaussée (`mur_avant`), avec une porte d'entrée par laquelle on passe à pied ; l'accès au collecteur, aux boutons et à l'escalier reste libre.
+- **Murs de l'étage 1** : gauche, droite, fond et avant, achetables comme en bas, le mur avant de l'étage sans gêner l'arrivée de l'escalier.
+- Les nouveaux achats suivent la règle des 30 s (simulation d'équilibrage).
+- Tâches : **Gameplay** d'abord (identifiants, prix, emplacements des boutons et des murs dans `Disposition`, simulation), puis **World** (murs, porte, décors refaits, contrôles de hauteur dans `controler.luau`).
