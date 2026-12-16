@@ -497,16 +497,33 @@ return function(R, Disposition, Reglages)
 	end
 
 	-- Antenne et cheminée : sous le plancher de l'étage (Disposition.hauteurUtile(0), 19), mêmes silhouettes en plus court.
-	-- Le mât relais de l'usine, parabole tournée vers l'intérieur (-X), balise juste sous le plafond.
+	-- Le mât relais de l'usine : en haut, une parabole ouverte vers le ciel, penchée vers l'intérieur (-X). Une coupe en
+	-- trois disques de plus en plus larges (un cône évasé), une tige dans son axe et une tête rouge lumineuse au foyer.
 	function decors.antenne(poser)
 		poser("Socle", { 6, 1, 6 }, { 0, 0.5, 0 }, SOMBRE)
 		poser("Mat", { 2.4, 8, 2.4 }, { 0, 5, 0 }, ROUGE)
 		poser("Mat", { 1.6, 5, 1.6 }, { 0, 11.5, 0 }, BLANC)
-		poser("Fleche", { 0.6, 3.6, 0.6 }, { 0, 15.8, 0 }, ROUGE, { axe = "Y" })
 		poser("Bras", { 5, 0.5, 0.5 }, { 0, 12.5, 0 }, ACIER, { traversable = true })
-		poser("Bras", { 0.5, 0.5, 5 }, { 0, 14.2, 0 }, ACIER, { traversable = true })
-		poser("Parabole", { 0.6, 3.6, 3.6 }, { -2, 7.5, 0 }, BLANC, { axe = "X", angles = { 0, 0, -15 } })
-		poser("Balise", { 1.2, 1.2, 1.2 }, { 0, 17.9, 0 }, ROUGE, { boule = true, materiau = MATERIAU.Neon })
+		poser("Bras", { 0.5, 0.5, 5 }, { 0, 13.3, 0 }, ACIER, { traversable = true })
+		-- Axe de la parabole : part du haut du mât (y = 14), penché de 20 degrés vers -X ; d : distance le long de l'axe.
+		local penche = 20
+		local ux, uy = -math.sin(math.rad(penche)), math.cos(math.rad(penche))
+		local function surAxe(nom, diametre, epaisseur, d, couleur, options)
+			local o = table.clone(options or {})
+			o.axe, o.angles = "Y", { 0, 0, penche }
+			return poser(nom, { diametre, epaisseur, diametre }, { ux * d, 14 + uy * d, 0 }, couleur, o)
+		end
+		surAxe("Col", 1.4, 0.5, 0.25, SOMBRE)
+		surAxe("Coupe", 3, 0.4, 0.7, ACIER)
+		surAxe("Parabole", 4.6, 0.4, 1.1, BLANC)
+		surAxe("Tige", 0.25, 1.8, 2.2, SOMBRE, { traversable = true })
+		poser(
+			"Tete",
+			{ 0.8, 0.8, 0.8 },
+			{ ux * 3.3, 14 + uy * 3.3, 0 },
+			ROUGE,
+			{ boule = true, materiau = MATERIAU.Neon }
+		)
 	end
 
 	-- La chaudière de l'usine : foyer de brique, gueule rougeoyante côté atelier (-X), conduit cerclé jusqu'au plafond.
@@ -1102,16 +1119,17 @@ return function(R, Disposition, Reglages)
 		end
 		escalier(dansEscalier(modeleEscalier), dansEscalier(dossierGardeCorps), plan.escalier.taille, h)
 		-- Les murs de l'étage (achats) se posent sur le bord du plancher, un stud de large : le garde-corps court devant eux,
-		-- 0,3 en retrait de leur face intérieure. Au fond, il s'arrête au palier (5 studs au-delà de la trémie), que le mur
-		-- du fond ferme une fois acheté.
-		local r, mur = 0.3, 1.3
+		-- 0,3 en retrait de leur face intérieure. Au fond, il passe derrière le palier et l'escalier, hors du palier (qui
+		-- finit à tz2) : avant l'achat du mur du fond, on ne tombe pas derrière. Il est alors dans l'épaisseur de ce mur, caché
+		-- dans son soubassement (0,7 d'épaisseur au milieu du stud) une fois le mur acheté.
+		local r, mur, fond = 0.3, 1.3, fz2 - 0.6
 		gardeCorps(poserGardeCorps, {
 			{ tx2, tz1 - r },
 			{ fx1 + mur, tz1 - r },
 			{ fx1 + mur, fz1 + mur },
 			{ fx2 - mur, fz1 + mur },
-			{ fx2 - mur, fz2 - mur },
-			{ tx2 + 5 + r, fz2 - mur },
+			{ fx2 - mur, fond },
+			{ fx1 + mur, fond },
 		}, h)
 
 		-- Cage d'escalier : le mur gauche de l'étage s'arrête à la trémie ; au bout de celle-ci, un pan du même style ferme le

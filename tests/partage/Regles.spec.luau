@@ -283,6 +283,16 @@ return function()
 			expect(Regles.refusAchat("mur_avant", 1e12, achats, 0, JOUEUR, JOUEUR)).to.equal("deja_achete")
 		end)
 
+		it("garde jouable une ancienne sauvegarde : étage 1 acheté avant que le mur avant existe", function()
+			local achats = tousLesAchats()
+			achats.mur_avant = nil
+			expect(Regles.boutonVisible("mur_avant", achats, 1)).to.equal(true)
+			expect(Regles.refusAchat("etage_1", 1e12, achats, 1, JOUEUR, JOUEUR)).to.equal("deja_achete")
+			expect(Regles.boutonVisible("mur_gauche_etage_1", achats, 1)).to.equal(false)
+			achats.atelier_androides = true
+			expect(Regles.boutonVisible("mur_gauche_etage_1", achats, 1)).to.equal(true)
+		end)
+
 		it("débloque les murs de l'étage 1 un à un, après l'étage acheté et leurs prérequis", function()
 			local achats = tousLesAchats()
 			local etage = Reglages.ETAGES[1].achats
