@@ -4,7 +4,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
+local Armes = require(script.Parent.Armes)
 local Combats = require(script.Parent.Combats)
+local Depart = require(script.Parent.Depart)
 local Donnees = require(script.Parent.Donnees)
 local Parcelles = require(script.Parent.Parcelles)
 local Usine = require(script.Parent.Usine)
@@ -28,9 +30,13 @@ local function arriver(joueur: Player)
 	end
 end
 
--- Les données d'abord : fermer l'usine ou la parcelle ne peut alors plus rien perdre ni rien créditer.
+-- Les données d'abord : fermer l'usine ou la parcelle ne peut alors plus rien perdre ni rien créditer. Avant elles, le
+-- vol d'un joueur qui fuit un combat (Armes.partir), pour que sa sauvegarde finale le compte.
 local function partir(joueur: Player)
 	presents[joueur] = nil
+	Depart.proteger("armes", function() -- une erreur ici ne doit jamais empêcher la sauvegarde qui suit
+		Armes.partir(joueur)
+	end)
 	Donnees.decharger(joueur)
 	Combats.fermer(joueur)
 	Usine.fermer(joueur)

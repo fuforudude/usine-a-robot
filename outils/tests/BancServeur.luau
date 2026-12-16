@@ -35,7 +35,7 @@ end
 local Banc = {}
 
 --- options.sansCarte : pas de parcelles ; options.sansEtages : parcelles sans étages (World ne les a pas construits) ;
---- options.sansCollecteur : parcelles sans modèle Collecteur ; options.base : contenu du DataStore { [clé] = données }.
+--- options.sansCollecteur : parcelles sans modèle Collecteur ; options.studio : RunService:IsStudio() vrai (pont de QA) ; options.base : contenu du DataStore { [clé] = données }.
 function Banc.nouveau(options)
 	options = options or {}
 	local banc = {
@@ -115,7 +115,16 @@ function Banc.nouveau(options)
 	-- Instances --------------------------------------------------------------------------------------------------------
 	local function signal()
 		local connexions = {}
-		return {
+		local sig
+		sig = {
+			Once = function(_, f)
+				local connexion
+				connexion = sig:Connect(function(...)
+					connexion.Disconnect()
+					f(...)
+				end)
+				return connexion
+			end,
 			Connect = function(_, f)
 				local connexion = { active = true }
 				function connexion.Disconnect()
@@ -134,10 +143,12 @@ function Banc.nouveau(options)
 				end
 			end,
 		}
+		return sig
 	end
 
 	local function instance(classe, nom, parent)
-		local i = { enfants = {}, attributs = {}, Name = nom, ClassName = classe, Touched = signal() }
+		local i =
+			{ enfants = {}, attributs = {}, Name = nom, ClassName = classe, Touched = signal(), Destroying = signal() }
 		local p = setmetatable({}, {
 			__index = function(_, cle)
 				if i[cle] ~= nil then
@@ -146,6 +157,9 @@ function Banc.nouveau(options)
 				return i.enfants[cle]
 			end,
 			__newindex = function(p, cle, valeur)
+				if cle == "Health" and classe == "Humanoid" and valeur <= 0 and (i.Health or 0) > 0 then
+					i.Died:Fire() -- coup, Reset ou chute : comme Roblox, une fois par vie
+				end
 				if cle == "Parent" then
 					if i.Parent then
 						i.Parent.enfants[i.Name] = nil
@@ -167,8 +181,17 @@ function Banc.nouveau(options)
 		function i.GetFullName()
 			return i.Name
 		end
+		local changements = {}
 		function i.SetAttribute(_, cle, valeur)
+			local avant = i.attributs[cle]
 			i.attributs[cle] = valeur
+			if changements[cle] and avant ~= valeur then
+				changements[cle]:Fire()
+			end
+		end
+		function i.GetAttributeChangedSignal(_, cle)
+			changements[cle] = changements[cle] or signal()
+			return changements[cle]
 		end
 		function i.GetAttribute(_, cle)
 			return i.attributs[cle]
@@ -191,12 +214,53 @@ function Banc.nouveau(options)
 			end
 			return nil
 		end
+		function i.GetChildren()
+			local liste = {}
+			for _, enfant in i.enfants do
+				table.insert(liste, enfant)
+			end
+			return liste
+		end
+		function i.GetDescendants()
+			local liste = {}
+			for _, enfant in i.enfants do
+				table.insert(liste, enfant)
+				for _, d in enfant:GetDescendants() do
+					table.insert(liste, d)
+				end
+			end
+			return liste
+		end
+		function i.FindFirstChildWhichIsA(_, c, recursif)
+			for _, enfant in if recursif then p:GetDescendants() else i.enfants do
+				if enfant:IsA(c) then
+					return enfant
+				end
+			end
+			return nil
+		end
+		i.DescendantAdded = signal()
 		function i.IsDescendantOf(_, cible)
 			local ancetre = i.Parent
 			while ancetre and ancetre ~= cible do
 				ancetre = ancetre.Parent
 			end
 			return ancetre ~= nil
+		end
+		if classe == "Humanoid" then
+			i.Died = signal()
+			function i.TakeDamage(_, degats)
+				p.Health = math.max(0, p.Health - degats)
+			end
+		elseif classe == "ProximityPrompt" then
+			i.Triggered = signal()
+		elseif classe == "Player" then
+			i.CharacterAdded = signal()
+		end
+		if classe == "BindableFunction" then
+			function i.Invoke(_, ...)
+				return i.OnInvoke(...)
+			end
 		end
 		if classe == "RemoteEvent" then
 			i.OnServerEvent = signal()
@@ -221,6 +285,11 @@ function Banc.nouveau(options)
 	local Players = instance("Players", "Players")
 	local ReplicatedStorage = instance("ReplicatedStorage", "ReplicatedStorage")
 	banc.Workspace, banc.Players = Workspace, Players
+	banc.obstacle = false -- Workspace:Raycast touche-t-il quelque chose (un mur entre deux joueurs) ?
+	Workspace.Raycast = function(_, _origine, _direction, parametres)
+		banc.parametresRayon = parametres -- les derniers RaycastParams, pour vérifier ce qui est exclu
+		return if banc.obstacle then {} else nil
+	end
 	Workspace.GetServerTimeNow = function()
 		return temps + 5000
 	end
@@ -296,7 +365,7 @@ function Banc.nouveau(options)
 				return true
 			end,
 			IsStudio = function()
-				return false
+				return options.studio == true
 			end,
 			Heartbeat = banc.Heartbeat,
 		},
@@ -311,12 +380,18 @@ function Banc.nouveau(options)
 			end,
 			PublishAsync = rien,
 		},
+		PhysicsService = {
+			RegisterCollisionGroup = rien,
+			CollisionGroupSetCollidable = rien,
+		},
+		ServerStorage = instance("ServerStorage", "ServerStorage"),
 		DataStoreService = {
 			GetDataStore = function()
 				return datastore
 			end,
 		},
 	}
+	banc.ReplicatedStorage, banc.ServerStorage = ReplicatedStorage, services.ServerStorage
 	local jeu = {
 		PlaceId = 1,
 		JobId = "serveur-A",
@@ -350,6 +425,13 @@ function Banc.nouveau(options)
 			end,
 			Vector3 = roblox.Vector3,
 			CFrame = roblox.CFrame,
+			Color3 = roblox.Color3,
+			Enum = roblox.Enum,
+			RaycastParams = {
+				new = function()
+					return {}
+				end,
+			},
 			Instance = {
 				new = function(classe)
 					return instance(classe, classe)
@@ -414,7 +496,8 @@ function Banc.nouveau(options)
 	end
 	function banc.rejoindre(id)
 		local joueur = instance("Player", "J" .. id)
-		joueur.UserId, joueur.DisplayName, joueur.CharacterAdded = id, "Nom" .. id, signal()
+		joueur.UserId, joueur.DisplayName = id, "Nom" .. id
+		instance("Backpack", "Backpack", joueur)
 		joueur.Kick = function(_, message)
 			joueur.renvoi = message
 			banc.partir(joueur)

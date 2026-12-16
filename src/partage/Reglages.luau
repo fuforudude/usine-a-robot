@@ -6,6 +6,15 @@ export type Effet =
 	{ genre: "generateur", valeur: number, periode: number } -- une pièce de `valeur` toutes les `periode` secondes
 	| { genre: "ameliorateur", multiplicateur: number } -- multiplie une fois chaque pièce qui passe dessous
 	| { genre: "decor" } -- aucun effet sur le revenu, mais nécessaire pour finir l'étage (et acheter le suivant)
+	| { genre: "arme", arme: Arme } -- un porte-arme où tout joueur prend cette arme ; comme un décor pour l'économie
+
+-- Une arme (spec 2026-12-16-armes-course-portail). Les dégâts sont décidés par le serveur (Armes.luau, ReglesArmes).
+export type Arme = {
+	distance: boolean, -- false : corps à corps ; true : tir à distance (ligne de vue exigée)
+	degats: number, -- points de vie retirés par coup
+	cadence: number, -- coups par seconde au plus (le serveur ignore les coups plus rapprochés)
+	portee: number, -- studs au plus entre les deux personnages
+}
 
 export type Achat = {
 	id: string, -- stable : il est dans les sauvegardes, ne jamais le renommer ni le réutiliser
@@ -59,6 +68,11 @@ local function decor(id: string, nom: string, prix: number, prerequis: { string 
 	return { id = id, nom = nom, prix = prix, prerequis = prerequis, effet = effet }
 end
 
+local function arme(id: string, nom: string, prix: number, prerequis: { string }, stats: Arme): Achat
+	local effet: Effet = { genre = "arme", arme = stats }
+	return { id = id, nom = nom, prix = prix, prerequis = prerequis, effet = effet }
+end
+
 -- Le catalogue, dans l'ordre d'achat prévu (celui que simule tests/partage/Equilibrage.spec.luau). Prix : en jouant
 -- activement (vider le collecteur dès qu'on peut payer, acheter dès qu'on a l'argent), environ 26 s d'attente avant
 -- chaque achat, 30 s au plus (spec 2026-12-16-collecteur-rythme) ; la simulation le vérifie. Changer un revenu ou un
@@ -83,21 +97,74 @@ local ACHATS: { Achat } = {
 	ameliorateur("programmation", "Programmation", 19000, 1.5, { "calibrage", "bureau" }),
 	decor("mur_fond", "Mur du fond", 39000, { "mur_droit", "programmation", "atelier_bras" }),
 	decor("mur_avant", "Mur avant", 42000, { "mur_fond" }), -- ferme l'entrée, avec une porte (Disposition.PORTE)
-	decor("cuve", "Cuve d'huile", 51000, { "programmation", "atelier_bras" }),
+	-- Champ de force dans la porte : seul le propriétaire passe (Disposition.CHAMP_FORCE).
+	decor("portail_securite", "Portail de sécurité", 46000, { "mur_avant" }),
+	-- Les cinq armes remplacent les cinq décors de la rangée de droite : mêmes identifiants (déjà dans les sauvegardes,
+	-- leur bâtiment devient un porte-arme au même emplacement), donc aucune migration. Les deux premières frappent au
+	-- corps à corps, les trois plus chères tirent à distance.
+	arme(
+		"cuve",
+		"Clé à molette",
+		51000,
+		{ "programmation", "atelier_bras" },
+		{ distance = false, degats = 15, cadence = 1.5, portee = 7 }
+	),
 	generateur("atelier_chassis", "Atelier de châssis", 52000, 750, 2, { "atelier_bras" }),
 	ameliorateur("chromage", "Chromage", 66000, 1.25, { "programmation", "atelier_chassis" }),
-	decor("antenne", "Antenne", 120000, { "bureau", "chromage" }),
+	arme(
+		"antenne",
+		"Masse hydraulique",
+		120000,
+		{ "bureau", "chromage" },
+		{ distance = false, degats = 30, cadence = 1, portee = 8 }
+	),
 	generateur("atelier_cerveaux", "Atelier de cerveaux", 140000, 1700, 2, { "atelier_chassis" }),
 	ameliorateur("blindage", "Blindage", 170000, 1.5, { "chromage", "atelier_cerveaux" }),
-	decor("cheminee", "Cheminée", 360000, { "cuve", "blindage" }),
+	arme(
+		"cheminee",
+		"Pistolet à rivets",
+		360000,
+		{ "cuve", "blindage" },
+		{ distance = true, degats = 15, cadence = 2, portee = 60 }
+	),
 	ameliorateur("emballage", "Emballage", 490000, 1.25, { "blindage" }),
 	generateur("chaine_robots", "Chaîne de robots", 530000, 4000, 2, { "atelier_cerveaux" }),
-	decor("panneaux_solaires", "Panneaux solaires", 670000, { "antenne", "emballage", "chaine_robots" }),
+	arme(
+		"panneaux_solaires",
+		"Fusil laser",
+		670000,
+		{ "antenne", "emballage", "chaine_robots" },
+		{ distance = true, degats = 35, cadence = 1, portee = 75 }
+	),
 	ameliorateur("certification", "Certification", 1400000, 1.5, { "emballage", "chaine_robots" }),
-	decor("entrepot", "Entrepôt", 1500000, { "mur_fond", "certification" }),
+	arme(
+		"entrepot",
+		"Canon à plasma",
+		1500000,
+		{ "mur_fond", "certification" },
+		{ distance = true, degats = 55, cadence = 0.8, portee = 90 }
+	),
 	decor("statue_robot", "Statue du robot", 2100000, { "entrepot", "certification" }),
 }
 Reglages.ACHATS = ACHATS
+
+-- Combat entre joueurs (spec 2026-12-16-armes-course-portail) ; les armes sont dans ACHATS. Le client ne lit que
+-- vitesseMarche et vitesseCourse.
+Reglages.JOUEURS = {
+	vie = 100, -- points de vie d'un personnage (la régénération de Roblox, 1 % par seconde, est gardée)
+	vitesseMarche = 16, -- studs/s : la marche de Roblox
+	vitesseCourse = 26, -- studs/s, Maj maintenue (PC) ou gâchette gauche (manette) ; pas de course sur mobile
+	reapparition = 3, -- s entre la mort et la réapparition dans sa base (Players.RespawnTime)
+	invulnerabilite = 5, -- s de protection (ForceField) à chaque apparition ; frapper l'arrête aussitôt
+	angleCorpsACorps = 60, -- degrés au plus entre la visée et la cible, corps à corps
+	angleTir = 12, -- degrés au plus entre la visée et la cible, à distance (aide à la visée, utile sur mobile)
+	porteePrise = 10, -- studs au plus entre le personnage et le porte-arme pour prendre une arme
+	-- s : une victime qui meurt (coup, Reset, chute dans le vide) ou quitte le serveur moins de delaiVol après le dernier
+	-- coup reçu donne une part de son argent à l'auteur de ce coup (spec, « Après la relecture »)
+	delaiVol = 10,
+	partVol = 0.25, -- part de l'argent du compte de la victime prise par le tueur (arrondie vers le bas ; le collecteur est sûr)
+	sondagePortail = 0.5, -- s entre deux contrôles serveur des intrus dans une base fermée par son portail de sécurité
+}
 
 -- Les étages, du premier au dernier. Ajouter un étage = une entrée ici (son prix et ses achats, identifiants nouveaux),
 -- son plan dans Disposition.ETAGES, et sa construction par World : rien d'autre à changer.

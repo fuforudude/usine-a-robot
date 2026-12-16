@@ -112,7 +112,8 @@ return function()
 		it("ne placent sur le tapis que générateurs et améliorateurs", function()
 			for _, achat in Reglages.ACHATS do
 				local distance = Disposition.BATIMENTS[achat.id].distanceTapis
-				expect(distance ~= nil).to.equal(achat.effet.genre ~= "decor")
+				local genre = achat.effet.genre
+				expect(distance ~= nil).to.equal(genre == "generateur" or genre == "ameliorateur")
 			end
 		end)
 	end)
@@ -233,8 +234,9 @@ return function()
 				z1 = PORTE.position.z - PORTE.taille.z / 2,
 				z2 = Disposition.APPARITION.position.z,
 			}
+			-- le portail et l'enseigne, posée sur lui (y = 14 à 19), enjambent le passage
 			for _, r in emprises() do
-				if r.nom ~= "apparition" and not string.find(r.nom, "portail", 1, true) then
+				if r.nom ~= "apparition" and r.nom ~= "enseigne" and not string.find(r.nom, "portail", 1, true) then
 					expect(seTouchent(r, couloir)).to.equal(false)
 				end
 			end
@@ -274,12 +276,27 @@ return function()
 			end
 		)
 
-		it("pose l'enseigne sur le mur : visible de la place, elle ne se cache pas derrière lui", function()
+		it("pose l'enseigne dans l'ouverture, sur le portail : face à la place, jusque sous le plancher", function()
 			local e = Disposition.ENSEIGNE
-			expect(e.position.y >= mur.taille.y).to.equal(true)
-			-- et sous le plancher de l'étage 1, comme tout le bas
-			expect(e.position.y + e.taille.y <= Disposition.hauteurUtile(0)).to.equal(true)
+			local portail = Disposition.BATIMENTS.portail
+			expect(e.position.y).to.equal(portail.position.y + portail.taille.y)
+			expect(e.position.y + e.taille.y).to.equal(Disposition.hauteurUtile(0))
+			-- elle comble la largeur de l'ouverture, dans le plan du mur : rien ne la cache depuis la place
+			local r = rectangle("enseigne", e.position, e.taille)
+			local o = rectangle("ouverture", mur.ouverture.position, mur.ouverture.taille)
+			expect(presque(r.x1, o.x1) and presque(r.x2, o.x2) and presque(r.z1, o.z1)).to.equal(true)
 		end)
+
+		it(
+			"monte, comme les autres murs du bas, jusque sous le plancher de l'étage 1 : plus de vide entre les deux",
+			function()
+				for _, id in { "mur_gauche", "mur_droit", "mur_fond", "mur_avant" } do
+					local b = Disposition.BATIMENTS[id]
+					expect(b.position.y + b.taille.y).to.equal(Disposition.ETAGES[1].plancher.position.y)
+				end
+				expect(mur.ouverture.taille.y).to.equal(mur.taille.y)
+			end
+		)
 	end)
 
 	describe("La hauteur utile", function()
@@ -521,6 +538,24 @@ return function()
 				end
 			end
 		end)
+
+		it(
+			"a la même emprise que le bas : toute la surface entre les faces intérieures des murs du rez-de-chaussée",
+			function()
+				local plancher = rectangle("plancher", plan.plancher.position, plan.plancher.taille)
+				local B = Disposition.BATIMENTS
+				local g, d =
+					rectangle("g", B.mur_gauche.position, B.mur_gauche.taille),
+					rectangle("d", B.mur_droit.position, B.mur_droit.taille)
+				local f, a =
+					rectangle("f", B.mur_fond.position, B.mur_fond.taille),
+					rectangle("a", B.mur_avant.position, B.mur_avant.taille)
+				expect(plancher.x1).to.equal(g.x2)
+				expect(plancher.x2).to.equal(d.x1)
+				expect(plancher.z1).to.equal(a.z2)
+				expect(plancher.z2).to.equal(f.z1)
+			end
+		)
 
 		it("pose son plancher au-dessus de tout le bas qu'il couvre, et tient dans la parcelle", function()
 			local plancher = rectangle("plancher", plan.plancher.position, plan.plancher.taille)

@@ -37,6 +37,9 @@ local MARGE_PLAQUE = 1 -- studs autour de l'emprise de la plaque où le sondage 
 local HAUTEUR_PLAQUE = 8 -- studs au plus, au-dessus ou au-dessous de la plaque, de la racine du personnage
 
 local NOMS, ATTRIBUTS = Disposition.NOMS, Disposition.ATTRIBUTS
+-- shortcut: achats que la carte peut ne pas encore avoir (World les construit après Gameplay) ; ignorés s'ils manquent,
+-- au lieu d'arrêter le serveur. Retirer l'entrée une fois la carte livrée.
+local RECENTS: { [string]: boolean } = { portail_securite = true }
 
 local parcelles: { Parcelle } = {}
 local parJoueur: { [Player]: Parcelle } = {}
@@ -155,12 +158,25 @@ local function charger(numero: number, modele: Instance, limite: number): Parcel
 		suiviPersonnage = nil,
 	}
 	for id in Disposition.BATIMENTS do
-		parcelle.batiments[id] = attendre(parcelle.dossierBatiments, id, limite)
+		if not RECENTS[id] then
+			parcelle.batiments[id] = attendre(parcelle.dossierBatiments, id, limite)
+		end
 	end
 	for id in Disposition.BOUTONS do
-		local bouton = attendre(parcelle.dossierBoutons, id, limite)
-		assert(bouton:IsA("BasePart"), `[Parcelles] {bouton:GetFullName()} n'est pas une part`)
-		parcelle.boutons[id] = bouton
+		if not RECENTS[id] then
+			local bouton = attendre(parcelle.dossierBoutons, id, limite)
+			assert(bouton:IsA("BasePart"), `[Parcelles] {bouton:GetFullName()} n'est pas une part`)
+			parcelle.boutons[id] = bouton
+		end
+	end
+	for id in RECENTS do
+		local bouton = parcelle.dossierBoutons:FindFirstChild(id)
+		local batiment = parcelle.dossierBatiments:FindFirstChild(id)
+		if bouton and bouton:IsA("BasePart") and batiment then
+			parcelle.boutons[id], parcelle.batiments[id] = bouton, batiment
+		elseif numero == 1 then
+			warn(`[Parcelles] {id} absent de la carte : ni montré ni achetable (l'étage suivant reste fermé)`)
+		end
 	end
 	for etage, plan in Disposition.ETAGES do
 		chargerEtage(parcelle, etage, plan)

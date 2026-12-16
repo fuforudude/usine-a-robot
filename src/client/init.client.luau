@@ -9,10 +9,18 @@ if not game:IsLoaded() then
 end
 
 local AnimationPieces = require(script.AnimationPieces)
+local Attaque = require(script.Attaque)
+local Course = require(script.Course)
 local Interface = require(script.Interface)
 
 xpcall(AnimationPieces.demarrer, function(erreur: unknown)
 	warn(`[Client] animation des pièces : {erreur}`)
+end)
+xpcall(Course.demarrer, function(erreur: unknown)
+	warn(`[Client] course : {erreur}`)
+end)
+xpcall(Attaque.demarrer, function(erreur: unknown)
+	warn(`[Client] attaque : {erreur}`)
 end)
 xpcall(Interface.demarrer, function(erreur: unknown)
 	warn(`[Client] interface : {erreur}`)
@@ -21,6 +29,8 @@ end)
 -- Si le script est retiré (arrêt, rechargement), tout est nettoyé : connexions, écrans, pièces.
 script.Destroying:Connect(function()
 	AnimationPieces.arreter()
+	Course.arreter()
+	Attaque.arreter()
 	Interface.detruire()
 end)
 

@@ -50,6 +50,19 @@
 --             sa surface (CFrame et Size) : le propriétaire vivant qui la touche ou y reste vide son collecteur dans son argent. Une plaque hors d'une parcelle est
 --             ignorée ; un collecteur absent (carte pas encore à jour) n'est pas une erreur.
 --         Ecran : Part qui reçoit l'affichage du montant (UI, côté client : EtatJoueur.collecteur).
+--     Porte-armes (spec 2026-12-16-armes-course-portail) : Batiments/<id> de chaque achat d'effet « arme » (cuve,
+--         antenne, cheminee, panneaux_solaires, entrepot), à l'emplacement de BATIMENTS[id], montré une fois l'arme
+--         achetée. Il contient une Part « PorteArme » (NOMS.porteArme), tag « PorteArme », attribut AchatId (l'id de
+--         l'arme), Anchored : le présentoir où le joueur prend l'arme. Gameplay y crée le ProximityPrompt (World n'en pose
+--         pas). Sans PorteArme (vieille carte), Gameplay prend la première Part du bâtiment.
+--     Portail de sécurité : Batiments/portail_securite, emprise CHAMP_FORCE (dans la porte PORTE, ouverture du
+--         portail), montré une fois acheté. Il contient une Part « ChampForce » (NOMS.champForce), tag « ChampForce »,
+--         qui bouche toute la porte (CHAMP_FORCE), Anchored, CanCollide (Gameplay le force), CanTouch = false,
+--         CanQuery = false. Gameplay lui donne son groupe de collision : seul le propriétaire de la parcelle passe.
+--         Hors du bouton, rien d'autre de cet achat dans la parcelle.
+--   ServerStorage.Armes (World, hors de Workspace) : un Tool par arme, nommé par son id d'achat, avec sa Part
+--     « Handle » (RequiresHandle). Gameplay le clone dans le Backpack (nom affiché : Reglages.PAR_ID[id].nom) ; s'il
+--     manque, Gameplay fabrique un Tool de secours (une simple poignée grise).
 --   Aucun script dans la carte. Le point d'apparition d'une parcelle n'a pas d'instance : Gameplay place le personnage
 --   avec APPARITION. Les pièces n'existent pas côté serveur : chaque client les crée et les anime chez lui.
 --   Player (posé par Gameplay) : attribut Parcelle : number (1 à 6), absent tant qu'aucune parcelle n'est attribuée.
@@ -139,6 +152,9 @@ Disposition.NOMS = {
 	collecteur = "Collecteur",
 	plaque = "Plaque",
 	ecran = "Ecran",
+	porteArme = "PorteArme", -- Part d'un porte-arme, dans son bâtiment
+	champForce = "ChampForce", -- Part du portail de sécurité, dans la porte
+	armes = "Armes", -- ServerStorage : un Tool par arme, nommé par son id d'achat
 }
 
 Disposition.ATTRIBUTS = {
@@ -147,6 +163,7 @@ Disposition.ATTRIBUTS = {
 	proprietaireNom = "ProprietaireNom",
 	achatId = "AchatId",
 	etage = "Etage",
+	arme = "Arme", -- sur le Tool d'une arme (posé par Gameplay) : son id d'achat
 }
 
 Disposition.TAGS = {
@@ -156,6 +173,8 @@ Disposition.TAGS = {
 	etage = "Etage",
 	entreeArene = "EntreeArene", -- part du bâtiment arène (place centrale) avec un ProximityPrompt : ouvre l'écran des combats
 	plaqueCollecteur = "PlaqueCollecteur", -- plaque du collecteur d'une parcelle : la toucher le vide (serveur)
+	porteArme = "PorteArme", -- présentoir d'un porte-arme : son ProximityPrompt met l'arme dans le Backpack (serveur)
+	champForce = "ChampForce", -- champ de force du portail de sécurité, dans la porte
 }
 
 local function point(x: number, y: number, z: number): Point
@@ -255,9 +274,9 @@ Disposition.VENTE = { position = point(20, 0, 45), taille = point(10, 8, 6), lac
 local BOUCHE = 0.2 -- studs
 local DEMI_ROBOT = 1.2 -- studs : un robot tient dans 2,4 studs (contrat World)
 
--- Posée sur le mur avant (même axe, dessus du mur à y = 12) : devant le mur elle serait cachée depuis la place. Son haut
--- est à y = 19, la hauteur utile du rez-de-chaussée (hauteurUtile(0)).
-Disposition.ENSEIGNE = { position = point(-20, 12, -51), taille = point(12, 7, 2), lacet = 0 } :: Emplacement
+-- Dans l'ouverture du mur avant, au-dessus du portail (dont le haut est à y = 14) et dans l'axe de l'entrée : elle ferme
+-- l'ouverture jusque sous le plancher de l'étage (hauteurUtile(0), 19), face à la place.
+Disposition.ENSEIGNE = { position = point(0, 14, -51), taille = point(20, 5, 2), lacet = 0 } :: Emplacement
 
 -- Le propriétaire y apparaît, tourné vers son usine. y est la hauteur du HumanoidRootPart ; taille : zone laissée libre.
 Disposition.APPARITION = { position = point(0, 3, -42), taille = point(6, 0, 6), lacet = 180 } :: Emplacement
@@ -341,18 +360,25 @@ end
 -- Le portail laisse passer les joueurs : libre de x = -6 à 6 et de y = 0 à 9. Son bouton et celui du mur avant sont à
 -- 4 studs du couloir de la porte (x = -6 à 6) : un joueur qui entre par le bord de la porte ne les foule pas.
 decor("portail", 0, -51, point(20, 14, 2), 12, -44)
-decor("mur_gauche", -43, 0, point(2, 12, 100), -36, -26)
-decor("mur_droit", 43, 0, point(2, 12, 100), 28, -36)
-decor("mur_fond", 0, 51, point(84, 12, 2), 3, 44)
+-- Les murs du bas montent jusque sous le plancher de l'étage 1 (y = 19, hauteurUtile(0)) : l'immeuble est un bloc.
+decor("mur_gauche", -43, 0, point(2, 19, 100), -36, -26)
+decor("mur_droit", 43, 0, point(2, 19, 100), 28, -36)
+decor("mur_fond", 0, 51, point(84, 19, 2), 3, 44)
 -- Mur avant : ferme l'entrée comme le mur du fond ferme l'autre bout, le portail dans son ouverture (x = -10 à 10, la
--- largeur du portail, sur toute la hauteur) : il y a donc deux pans de mur, de x = -42 à -10 et de 10 à 42. Le bouton
--- est du côté gauche du passage, face à celui du portail ; le chemin de l'apparition reste libre.
-decor("mur_avant", 0, -51, point(84, 12, 2), -12, -44)
+-- largeur du portail, sur toute la hauteur) : il y a donc deux pans de mur, de x = -42 à -10 et de 10 à 42. Le portail
+-- la comble jusqu'à y = 14, l'enseigne au-dessus. Le bouton est du côté gauche du passage, face à celui du portail ; le
+-- chemin de l'apparition reste libre.
+decor("mur_avant", 0, -51, point(84, 19, 2), -12, -44)
 BATIMENTS.mur_avant.ouverture = {
 	position = point(0, 0, -51),
-	taille = point(20, 14, 2),
+	taille = point(20, 19, 2),
 	lacet = 0,
 }
+-- Le portail a lui aussi une ouverture : la porte. Le portail de sécurité la comble (CHAMP_FORCE) ; son bouton est à
+-- droite de celui du portail, hors du couloir de la porte.
+BATIMENTS.portail.ouverture = Disposition.PORTE
+Disposition.CHAMP_FORCE = Disposition.PORTE
+decor("portail_securite", 0, -51, point(12, 9, 2), 20, -44)
 decor("bureau", -32, -41, point(12, 14, 10), -22, -41)
 decor("cuve", 36, -12, point(8, 12, 8), 28, -12)
 decor("antenne", 36, -26, point(6, 19, 6), 28, -26)
@@ -362,11 +388,17 @@ decor("entrepot", 36, 38, point(10, 14, 16), 28, 38)
 decor("statue_robot", 3, 32, point(8, 18, 8), 3, 22)
 
 Disposition.BOUTONS = BOUTONS
+
+-- L'intérieur de la base, rez-de-chaussée et étages : entre les faces intérieures des murs du bas, jusqu'au-dessus des
+-- murs du dernier étage. Une base fermée par son portail de sécurité n'accepte aucun autre joueur à l'intérieur : le
+-- serveur y renvoie un intrus (qui serait passé à travers un mur) à EXPULSION, devant la porte, dehors.
+Disposition.INTERIEUR = { position = point(0, -1, 0), taille = point(84, 36, 100), lacet = 0 } :: Emplacement
+Disposition.EXPULSION = { position = point(0, 3, -57), taille = point(6, 0, 6), lacet = 180 } :: Emplacement
 Disposition.BATIMENTS = BATIMENTS
 
 -- Les étages ---------------------------------------------------------------------------------------------------------
--- Étage 1 : plancher à y = 20, au-dessus de tout le bas sauf la bande x > 31 ; tout le bas tient sous y = 19
--- (hauteurUtile(0)), cette bande comprise.
+-- Étage 1 : plancher à y = 20, de la même emprise que le bas (entre les faces intérieures de ses murs, x = -42 à 42,
+-- z = -50 à 50) ; tout le bas tient sous y = 19 (hauteurUtile(0)), murs compris.
 -- Escalier contre le mur du fond, à gauche : il part du coin (x = -42) et monte vers +x. Tapis en U plus petit que
 -- celui du bas : cinq machines le long de la première branche, deux portes sur la base, trois sur la seconde branche.
 
@@ -397,7 +429,7 @@ local function etage1(): PlanEtage
 		b(id, 8, h, z)
 	end
 	-- Murs de l'étage (spec 2026-12-16-collecteur-rythme) : 12 studs de haut, 1 d'épaisseur, posés sur le bord du plancher
-	-- (x = -42 à 31, z = -48 à 50) et jamais au-dessus de la trémie (x = -42 à -10, z = 45 à 49) ; le palier d'arrivée
+	-- (x = -42 à 42, z = -50 à 50) et jamais au-dessus de la trémie (x = -42 à -10, z = 45 à 49) ; le palier d'arrivée
 	-- (x = -10 à -5, z = 45 à 49) reste libre. Les pans se suivent sans se recouvrir : gauche et droite d'un bord à l'autre
 	-- (la gauche s'arrête avant la trémie), fond et avant entre eux. Pas de porte : l'étage n'a pas d'autre sortie que
 	-- l'escalier. Bouton de chaque mur : sur le plancher, à son pied.
@@ -413,13 +445,13 @@ local function etage1(): PlanEtage
 		batiments[id] = { position = point(x, h, z), taille = point(largeur, 12, profondeur), lacet = 0 }
 		b(id, xBouton, h, zBouton)
 	end
-	mur("mur_gauche_etage_1", -41.5, -1.5, 1, 93, -37, -8)
-	mur("mur_droit_etage_1", 30.5, 1, 1, 98, 25, 4)
-	mur("mur_fond_etage_1", -6, 49.5, 72, 1, 24, 46)
-	mur("mur_avant_etage_1", -5.5, -47.5, 71, 1, -20, -42)
+	mur("mur_gauche_etage_1", -41.5, -2.5, 1, 95, -37, -8)
+	mur("mur_droit_etage_1", 41.5, 0, 1, 100, 36, 4)
+	mur("mur_fond_etage_1", -0.5, 49.5, 83, 1, 24, 46)
+	mur("mur_avant_etage_1", 0, -49.5, 82, 1, -20, -42)
 	return {
 		hauteur = h,
-		plancher = { position = point(-5.5, h - 1, 1), taille = point(73, 1, 98), lacet = 0 },
+		plancher = { position = point(0, h - 1, 0), taille = point(84, 1, 100), lacet = 0 },
 		tremie = { position = point(-26, h - 1, 47), taille = point(32, 1, 4), lacet = 0 },
 		escalier = { position = point(-26, 0, 47), taille = point(32, h, 4), lacet = -90 },
 		tapis = {

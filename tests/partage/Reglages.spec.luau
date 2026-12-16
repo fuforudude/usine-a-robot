@@ -4,8 +4,8 @@ return function()
 	local Reglages = require(ReplicatedStorage.Partage.Reglages)
 
 	describe("Catalogue", function()
-		it("compte 31 achats payants et un seul offert, en premier", function()
-			expect(#Reglages.ACHATS).to.equal(32)
+		it("compte 32 achats payants et un seul offert, en premier", function()
+			expect(#Reglages.ACHATS).to.equal(33)
 			for rang, achat in Reglages.ACHATS do
 				expect(achat.prix == 0).to.equal(rang == 1)
 			end
@@ -43,6 +43,9 @@ return function()
 					expect(effet.valeur > 0 and effet.periode > 0).to.equal(true)
 				elseif effet.genre == "ameliorateur" then
 					expect(effet.multiplicateur > 1).to.equal(true)
+				elseif effet.genre == "arme" then
+					local arme = effet.arme
+					expect(arme.degats > 0 and arme.cadence > 0 and arme.portee > 0).to.equal(true)
 				else
 					expect(effet.genre).to.equal("decor")
 				end
@@ -80,9 +83,12 @@ return function()
 			expect(etat.statue_robot).to.equal("fait")
 		end)
 
-		it("ne montre un décor qu'après toutes les machines moins chères que lui", function()
+		it("ne montre un décor (ou une arme) qu'après toutes les machines moins chères que lui", function()
+			local function sansRevenu(genre)
+				return genre == "decor" or genre == "arme"
+			end
 			for rang, achat in Reglages.ACHATS do
-				if achat.effet.genre == "decor" then
+				if sansRevenu(achat.effet.genre) then
 					local acquis = {}
 					local function ajouter(id)
 						for _, prerequis in Reglages.PAR_ID[id].prerequis do
@@ -94,7 +100,7 @@ return function()
 					for i = 1, rang - 1 do
 						local machine = Reglages.ACHATS[i]
 						assert(
-							machine.effet.genre == "decor" or acquis[machine.id],
+							sansRevenu(machine.effet.genre) or acquis[machine.id],
 							`{achat.id} visible avant {machine.id}`
 						)
 					end
