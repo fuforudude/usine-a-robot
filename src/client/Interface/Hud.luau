@@ -1,9 +1,11 @@
 --!strict
 -- HUD : argent, revenu par seconde et nombre d'étages, en haut au centre (sous le menu Roblox, loin des
--- commandes tactiles du bas). Tout vient de l'EtatJoueur du serveur.
+-- commandes tactiles du bas), et dessous la pastille du collecteur (montant à vider, « +X » qui file vers l'argent quand
+-- il est vidé). Tout vient de l'EtatJoueur du serveur.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+local CollecteurAffichage = require(ReplicatedStorage.Partage.CollecteurAffichage)
 local Nombres = require(ReplicatedStorage.Partage.Nombres)
 local MiseEnPage = require(ReplicatedStorage.Partage.MiseEnPage)
 local Cadre = require(script.Parent.Composants.Cadre)
@@ -14,6 +16,8 @@ local Textes = require(script.Parent.Textes)
 
 local Hud = {}
 
+local GAIN_LARGEUR, GAIN_HAUTEUR = 80, 22 -- px : boîte du « +X » du vidage (texte borné par VALEUR_MIN et VALEUR_MAX)
+
 local ecran: ScreenGui? = nil
 local valeurArgent: TextLabel? = nil
 local valeurRevenu: TextLabel? = nil
@@ -22,6 +26,9 @@ local echelleArgent: UIScale? = nil -- « pop » du compteur d'argent
 local echelleEtages: UIScale? = nil
 local derniereReelle: number? = nil
 local derniersEtages: number? = nil
+local pastilleCollecteur: Frame? = nil
+local valeurCollecteur: TextLabel? = nil
+local dernierCollecteur: number? = nil
 local desabonner: (() -> ())? = nil
 local connexions: { RBXScriptConnection } = {}
 local connexionCamera: RBXScriptConnection? = nil -- taille de la caméra courante
@@ -105,6 +112,105 @@ local function colonne(
 	return { textes = textes, legende = petit, valeur = grand, echelle = echelle }
 end
 
+--- Pastille du collecteur sous le HUD : icône, libellé, montant. Taille et place : MiseEnPage.pastille (dans adapter).
+local function pastille(parent: Instance): (Frame, TextLabel)
+	local p = MiseEnPage.PASTILLE
+	local cadre = Instance.new("Frame")
+	cadre.Name = "Collecteur"
+	cadre.AnchorPoint = Vector2.new(0.5, 0)
+	cadre.BackgroundColor3 = Style.COULEURS.fondSombre
+	cadre.BackgroundTransparency = 0.25
+	cadre.BorderSizePixel = 0
+	local coins = Instance.new("UICorner")
+	coins.CornerRadius = UDim.new(0, 7)
+	coins.Parent = cadre
+	Style.contour(cadre, 1.5, Style.assombrir(Style.COULEURS.orange, 0.35))
+	local marge = Instance.new("UIPadding")
+	marge.PaddingLeft = UDim.new(p.margeX, 0)
+	marge.PaddingRight = UDim.new(p.margeX, 0)
+	marge.PaddingTop = UDim.new(p.margeY, 0)
+	marge.PaddingBottom = UDim.new(p.margeY, 0)
+	marge.Parent = cadre
+	local ligne = Instance.new("UIListLayout")
+	ligne.FillDirection = Enum.FillDirection.Horizontal
+	ligne.VerticalAlignment = Enum.VerticalAlignment.Center
+	ligne.SortOrder = Enum.SortOrder.LayoutOrder
+	ligne.Padding = UDim.new(p.ecartInterne, 0)
+	ligne.Parent = cadre
+
+	local icone = Icones.piece(cadre, "Icone", Style.COULEURS.orange)
+	icone.LayoutOrder = 1
+	Icones.dimensionner(icone, p.icone, 1 - p.legende - p.valeur - 2 * p.ecartInterne)
+	local libelle = Style.texte(cadre, "Legende", Textes.collecteur, {
+		gras = true,
+		couleur = Style.COULEURS.texteDiscret,
+		tailleMin = MiseEnPage.LEGENDE_MIN,
+		tailleMax = MiseEnPage.LEGENDE_MAX,
+		alignement = Enum.TextXAlignment.Left,
+	})
+	libelle.LayoutOrder = 2
+	libelle.Size = UDim2.fromScale(p.legende, 1)
+	local valeur = Style.texte(cadre, "Valeur", "0", {
+		titre = true,
+		contour = 2,
+		couleur = Style.COULEURS.orange,
+		tailleMin = MiseEnPage.VALEUR_MIN,
+		tailleMax = MiseEnPage.VALEUR_MAX,
+		alignement = Enum.TextXAlignment.Right,
+	})
+	valeur.LayoutOrder = 3
+	valeur.Size = UDim2.fromScale(p.valeur, 1)
+	cadre.Parent = parent
+	return cadre, valeur
+end
+
+--- « +X » qui part du montant du collecteur et file vers l'argent, puis s'efface (0,28 s puis 0,2 s, ne bloque rien).
+--- Posé dans la pastille et placé par différences de AbsolutePosition : aucune hypothèse sur l'origine du ScreenGui.
+local function envolee(montant: number)
+	local cadre, source, but = pastilleCollecteur, valeurCollecteur, valeurArgent
+	if not (cadre and source and but) then
+		return
+	end
+	local function centre(objet: GuiObject): UDim2
+		local c = objet.AbsolutePosition + objet.AbsoluteSize / 2 - cadre.AbsolutePosition
+		return UDim2.fromOffset(c.X, c.Y)
+	end
+	local gain = Style.texte(cadre, "Gain", string.format(Textes.gainCollecteur, Nombres.abreger(montant, nil, true)), {
+		titre = true,
+		contour = 2,
+		couleur = Style.COULEURS.accent,
+		tailleMin = MiseEnPage.VALEUR_MIN,
+		tailleMax = MiseEnPage.VALEUR_MAX,
+	})
+	gain.AnchorPoint = Vector2.new(0.5, 0.5)
+	gain.Size = UDim2.fromOffset(GAIN_LARGEUR, GAIN_HAUTEUR)
+	gain.Position = centre(source)
+	gain.ZIndex = 5
+	local trait = gain:FindFirstChildOfClass("UIStroke")
+	local vol = TweenService:Create(
+		gain,
+		TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Position = centre(but) }
+	)
+	vol:Play()
+	vol.Completed:Once(function()
+		if not gain.Parent then
+			return
+		end
+		if echelleArgent then
+			Style.pop(echelleArgent, 0.12)
+		end
+		local fondu = TweenInfo.new(0.2)
+		TweenService:Create(gain, fondu, { TextTransparency = 1 }):Play()
+		if trait then
+			TweenService:Create(trait, fondu, { Transparency = 1 }):Play()
+		end
+		task.delay(0.25, function()
+			gain:Destroy()
+		end)
+	end)
+end
+
 local function mettreAJour(etat: Etat.EtatJoueur)
 	if not (valeurArgent and valeurRevenu and valeurEtages) then
 		return
@@ -129,6 +235,16 @@ local function mettreAJour(etat: Etat.EtatJoueur)
 	valeurArgent.Text = Nombres.abreger(argent, nil, true)
 	valeurRevenu.Text = string.format(Textes.parSeconde, Nombres.abreger(etat.revenu, 1, true))
 	valeurEtages.Text = tostring(etages)
+	-- Collecteur : champ absent = 0 (serveur plus ancien). Toute baisse est un vidage par le propriétaire.
+	local collecteur = CollecteurAffichage.lire(etat)
+	if valeurCollecteur then
+		valeurCollecteur.Text = Nombres.abreger(collecteur, nil, true)
+	end
+	local vide = CollecteurAffichage.vidage(dernierCollecteur, collecteur)
+	dernierCollecteur = collecteur
+	if vide then
+		envolee(vide)
+	end
 end
 
 --- Cadre plus compact sur un petit écran (téléphone en paysage) ; suit les rotations et redimensionnements.
@@ -137,6 +253,11 @@ local function adapter(panneau: Frame, limite: UISizeConstraint)
 	local cadre = MiseEnPage.hud(taille.Y)
 	panneau.Size = UDim2.fromScale(cadre.largeur, cadre.hauteur)
 	limite.MinSize = Vector2.new(cadre.minLargeur, cadre.minHauteur)
+	if pastilleCollecteur then
+		local mesure = MiseEnPage.pastille(taille.X, taille.Y)
+		pastilleCollecteur.Size = UDim2.fromOffset(mesure.largeur, mesure.hauteur)
+		pastilleCollecteur.Position = UDim2.new(0.5, 0, 0.012, mesure.haut)
+	end
 	for _, legende in legendes do
 		legende.etiquette.Text = MiseEnPage.legendeHud(legende.longue, legende.courte, taille.X, taille.Y, legende.cle)
 	end
@@ -211,6 +332,7 @@ function Hud.monter()
 		return Icones.immeuble(parent, "Icone", Style.COULEURS.violet)
 	end)
 	valeurArgent, valeurRevenu, valeurEtages = argent.valeur, revenu.valeur, etages.valeur
+	pastilleCollecteur, valeurCollecteur = pastille(neuf)
 	echelleArgent, echelleEtages = argent.echelle, etages.echelle
 
 	neuf.Parent = Style.interfaceJoueur()
@@ -267,6 +389,7 @@ function Hud.detruire()
 		ecran:Destroy()
 	end
 	ecran, valeurArgent, valeurRevenu, valeurEtages = nil, nil, nil, nil
+	pastilleCollecteur, valeurCollecteur, dernierCollecteur = nil, nil, nil
 	echelleArgent, echelleEtages = nil, nil
 	table.clear(legendes)
 	derniereReelle, derniersEtages = nil, nil

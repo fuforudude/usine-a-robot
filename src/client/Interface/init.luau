@@ -3,6 +3,7 @@
 -- Un écran qui plante n'entraîne pas les autres : chaque étape est protégée et l'erreur est écrite dans la console.
 local Chargement = require(script.Chargement)
 local Combats = require(script.Combats)
+local EcranCollecteur = require(script.EcranCollecteur)
 local Etat = require(script.Etat)
 local EtiquettesMonde = require(script.EtiquettesMonde)
 local GainsHorsLigne = require(script.GainsHorsLigne)
@@ -39,6 +40,7 @@ function Interface.demarrer()
 	proteger("Hud", Hud.monter)
 	proteger("GainsHorsLigne", GainsHorsLigne.monter)
 	proteger("EtiquettesMonde", EtiquettesMonde.monter)
+	proteger("EcranCollecteur", EcranCollecteur.monter)
 	proteger("Combats", Combats.monter)
 
 	Notifications.afficher()
@@ -67,6 +69,7 @@ function Interface.detruire()
 		desabonner = nil
 	end
 	proteger("Combats", Combats.detruire)
+	EcranCollecteur.detruire()
 	EtiquettesMonde.detruire()
 	GainsHorsLigne.detruire()
 	Hud.detruire()
