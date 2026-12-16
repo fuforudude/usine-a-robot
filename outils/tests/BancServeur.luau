@@ -115,7 +115,16 @@ function Banc.nouveau(options)
 	-- Instances --------------------------------------------------------------------------------------------------------
 	local function signal()
 		local connexions = {}
-		return {
+		local sig
+		sig = {
+			Once = function(_, f)
+				local connexion
+				connexion = sig:Connect(function(...)
+					connexion.Disconnect()
+					f(...)
+				end)
+				return connexion
+			end,
 			Connect = function(_, f)
 				local connexion = { active = true }
 				function connexion.Disconnect()
@@ -134,10 +143,12 @@ function Banc.nouveau(options)
 				end
 			end,
 		}
+		return sig
 	end
 
 	local function instance(classe, nom, parent)
-		local i = { enfants = {}, attributs = {}, Name = nom, ClassName = classe, Touched = signal() }
+		local i =
+			{ enfants = {}, attributs = {}, Name = nom, ClassName = classe, Touched = signal(), Destroying = signal() }
 		local p = setmetatable({}, {
 			__index = function(_, cle)
 				if i[cle] ~= nil then

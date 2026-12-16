@@ -150,6 +150,12 @@ local function brancherPortail(batiment: Instance)
 	champ.CanCollide = true -- solide, donc touché par un rayon malgré CanQuery = false : exclu des coups (champs)
 	champ.CollisionGroup = groupeChamp(numero)
 	table.insert(champs, champ)
+	champ.Destroying:Once(function() -- portail disparu : plus rien à exclure des coups
+		local i = table.find(champs, champ)
+		if i then
+			table.remove(champs, i)
+		end
+	end)
 end
 
 local function brancher(batiment: Instance)
@@ -161,6 +167,11 @@ local function brancher(batiment: Instance)
 		brancherPorteArme(batiment, id)
 	elseif id == PORTAIL then
 		brancherPortail(batiment)
+	end
+	if equipes[batiment] then
+		batiment.Destroying:Once(function()
+			equipes[batiment] = nil
+		end)
 	end
 end
 

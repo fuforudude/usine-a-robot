@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
 local Armes = require(script.Parent.Armes)
 local Combats = require(script.Parent.Combats)
+local Depart = require(script.Parent.Depart)
 local Donnees = require(script.Parent.Donnees)
 local Parcelles = require(script.Parent.Parcelles)
 local Usine = require(script.Parent.Usine)
@@ -33,7 +34,9 @@ end
 -- vol d'un joueur qui fuit un combat (Armes.partir), pour que sa sauvegarde finale le compte.
 local function partir(joueur: Player)
 	presents[joueur] = nil
-	Armes.partir(joueur)
+	Depart.proteger("armes", function() -- une erreur ici ne doit jamais empêcher la sauvegarde qui suit
+		Armes.partir(joueur)
+	end)
 	Donnees.decharger(joueur)
 	Combats.fermer(joueur)
 	Usine.fermer(joueur)

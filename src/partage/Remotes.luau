@@ -41,7 +41,7 @@
 --     actuel) en pièces de combat. Succès : EtatJoueur ; pièces insuffisantes ou robot verrouillé : un Message.
 -- - Attaquer(visee: Vector3) (spec 2026-12-16-armes-course-portail) : un coup de l'arme tenue en main (Tool équipé,
 --     attribut Arme = id d'achat d'effet « arme »), vers ce point visé du monde. Le serveur choisit seul la cible
---     (ReglesArmes.cible : vivante, sans ForceField, pas soi, à portée, dans l'angle de visée, en vue pour un tir) et
+--     (ReglesArmes.cible : vivante, sans ForceField, pas soi, à portée, dans l'angle de visée, en vue : exigé pour toutes les armes) et
 --     les dégâts (Reglages). Ignoré sans réponse : visée pas un Vector3 fini, pas d'arme en main, personnage mort, coup
 --     plus rapproché que 1 / cadence. Frapper retire sa propre protection d'apparition. Un coup mortel fait passer
 --     25 % de l'argent de la victime (Reglages.JOUEURS.partVol) au tueur : EtatJoueur et Message aux deux.
