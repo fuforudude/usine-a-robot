@@ -1196,11 +1196,11 @@ local piecesRobots = controlerRobots("Robots", false)
 local piecesCorrompus = controlerRobots(NOMS.robotsCorrompus, true)
 
 -- Les armes (construction Armes, ServerStorage.Armes, spec 2026-12-16-armes-course-portail) : un Tool par arme, nommé
--- par son id, avec sa Part « Handle » ; toute autre pièce est rangée sous le Handle et soudée à lui (WeldConstraint dans
--- la pièce). Ni script ni pièce ancrée, rien ne collisionne, ne reçoit Touched ni de requête ; au plus 5 pièces (copiées
+-- par son id, avec sa Part « Handle » ; toute autre pièce est rangée sous le Handle et soudée à lui (Weld dans la pièce,
+-- C0 = sa place dans le repère du Handle : une WeldConstraint écrite par Lune la ramenait au centre du Handle). Ni script ni pièce ancrée, rien ne collisionne, ne reçoit Touched ni de requête ; au plus 5 pièces (copiées
 -- sur les porte-armes).
 do
-	local CLASSES_ARME = { Folder = true, Tool = true, Part = true, WeldConstraint = true }
+	local CLASSES_ARME = { Folder = true, Tool = true, Part = true, Weld = true }
 	local racines = roblox.deserializeModel(fs.readFile(`{DOSSIER}/{NOMS.armes}.rbxm`))
 	local racine = racines[1]
 	if
@@ -1232,10 +1232,18 @@ do
 					)
 					verifier(d.Massless, `{ou} : alourdit le personnage`)
 					if d ~= handle then
-						local soudure = d:FindFirstChildOfClass("WeldConstraint")
+						local soudure = d:FindFirstChildOfClass("Weld")
+						local ecart = if soudure
+							then (handle.CFrame * soudure.C0 * soudure.C1:Inverse()).Position - d.CFrame.Position
+							else nil
 						verifier(
-							d.Parent == handle and soudure and soudure.Part0 == handle and soudure.Part1 == d,
-							`{ou} : pas soudée au Handle`
+							d.Parent == handle
+								and soudure
+								and soudure.Part0 == handle
+								and soudure.Part1 == d
+								and ecart
+								and ecart.Magnitude < 1e-3,
+							`{ou} : pas soudée au Handle à sa place`
 						)
 					end
 				end

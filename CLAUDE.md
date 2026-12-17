@@ -21,6 +21,7 @@ Rojo : `default.project.json` (jeu), `test.project.json` (tests). Studio n'est j
 - `Regles` : règles d'achat (`refusAchat`, `boutonVisible`, `prix`), revenu, `dureeTrajet` (source unique de l'instant de vente).
 - `ReglesCombat` : stats, améliorations, validation d'une demande, simulation déterministe, récompenses.
 - `Remotes` : création et accès des RemoteEvent, type `EtatJoueur`. `Nombres` : affichage des nombres (arrondi vers le bas).
+- `Sons` : identifiants audio (`CLIC`, `ARMES[id]` : coup ou tir de chaque arme), Creator Store, bibliothèque Pro Sound Effects.
 - `PlacementRobots`, `MarquesRobots` : où est un robot sur le tapis, sa chute, quelles portes il a franchies.
 - `CollecteurAffichage`, `MiseEnPage`, `MiseEnPageCombat`, `EquipeCombat`, `DeroulCombat`, `CameraCombat` : logique pure de l'interface et de la lecture des combats.
 
