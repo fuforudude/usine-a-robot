@@ -765,8 +765,8 @@ return function()
 					expect(plan.tapis.dessus).to.equal(h + Disposition.TAPIS.dessus)
 					for _, achat in Reglages.ETAGES[numero].achats do
 						local batiment = plan.batiments[achat.id]
-						if achat.effet.genre == "decor" then
-							expect(batiment.distanceTapis).never.to.be.ok() -- un mur n'est pas sur le tapis
+						if achat.effet.genre ~= "generateur" and achat.effet.genre ~= "ameliorateur" then
+							expect(batiment.distanceTapis).never.to.be.ok() -- un mur, une arme ou une potion n'est pas sur le tapis
 							continue
 						end
 						local point = Disposition.pointTapis(batiment.distanceTapis, numero)
