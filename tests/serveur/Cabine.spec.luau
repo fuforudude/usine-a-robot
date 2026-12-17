@@ -89,6 +89,49 @@ return function()
 			end
 		)
 
+		it("ne part pas tant qu'un joueur occupe le seuil, et part dès qu'il est libre", function()
+			local etat = Cabine.neuve(0)
+			Cabine.demander(etat, 2)
+			local libre = false
+			local function peutPartir()
+				return libre
+			end
+			for t = 0, 20 do
+				local decalage, evenement = Cabine.avancer(etat, t, peutPartir)
+				expect(evenement).never.to.be.ok()
+				expect(decalage).to.equal(0)
+			end
+			expect(etat.arrivee).never.to.be.ok()
+			libre = true
+			local _, evenement = Cabine.avancer(etat, 21, peutPartir)
+			expect(evenement).to.equal("depart")
+			expect(etat.arrivee).to.equal(2)
+		end)
+
+		it("ne consulte le seuil qu'au moment de partir", function()
+			local etat = Cabine.neuve(0)
+			local appels = 0
+			local function peutPartir()
+				appels += 1
+				return true
+			end
+			Cabine.avancer(etat, 0, peutPartir) -- aucune demande
+			expect(appels).to.equal(0)
+			Cabine.demander(etat, 1)
+			Cabine.avancer(etat, 0, peutPartir)
+			expect(appels).to.equal(1)
+			Cabine.avancer(etat, 0.5, peutPartir) -- en trajet
+			expect(appels).to.equal(1)
+		end)
+
+		it("n'ouvre la porte qu'une fois la cabine réellement à l'arrêt visé", function()
+			expect(Cabine.calee(Cabine.decalage(1), 1)).to.equal(true)
+			expect(Cabine.calee(Cabine.decalage(1) - 0.05, 1)).to.equal(true)
+			expect(Cabine.calee(Cabine.decalage(1) - 2, 1)).to.equal(false)
+			expect(Cabine.calee(0, 2)).to.equal(false)
+			expect(Cabine.calee(0 / 0, 0)).to.equal(false)
+		end)
+
 		it("reprend à l'arrêt visé quand son bâtiment revient, sans les anciennes demandes", function()
 			local etat = Cabine.neuve(0)
 			Cabine.demander(etat, 2)

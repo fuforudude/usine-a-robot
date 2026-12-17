@@ -9,6 +9,7 @@ local Reglages = require(ReplicatedStorage.Partage.Reglages)
 local ASCENSEUR, REGLAGES = Disposition.ASCENSEUR, Reglages.ASCENSEUR
 local MARGE_PUITS = 1 -- studs au-delà du plancher ou du toit de la cabine avant de compter un joueur comme coincé
 local MARGE_PORTEE = 4 -- studs de plus que l'invite : le personnage a pu bouger pendant l'aller-retour réseau
+local TOLERANCE_CALAGE = 0.1 -- studs entre la cabine et son arrêt pour la dire arrivée (marche de 0,5 au palier)
 
 export type Etat = {
 	niveau: number, -- dernier arrêt atteint (0 : rez-de-chaussée) ; pendant un trajet, celui du départ
@@ -62,7 +63,8 @@ end
 
 --- Fait avancer la cabine jusqu'à `maintenant` : rend son décalage et l'événement survenu (départ vers le premier arrêt
 --- demandé, Reglages.ASCENSEUR.attente secondes au moins après l'arrivée ; arrivée au bout de Cabine.duree).
-function Cabine.avancer(etat: Etat, maintenant: number): (number, Evenement?)
+--- peutPartir (appelé seulement au moment de partir) : false retarde le départ, portes ouvertes (seuil occupé).
+function Cabine.avancer(etat: Etat, maintenant: number, peutPartir: (() -> boolean)?): (number, Evenement?)
 	local arrivee = etat.arrivee
 	if arrivee then
 		local ecoule = maintenant - etat.depuis
@@ -72,11 +74,17 @@ function Cabine.avancer(etat: Etat, maintenant: number): (number, Evenement?)
 		end
 		return Cabine.hauteur(etat.niveau, arrivee, ecoule), nil
 	end
-	if #etat.file > 0 and maintenant - etat.depuis >= REGLAGES.attente then
+	if #etat.file > 0 and maintenant - etat.depuis >= REGLAGES.attente and (peutPartir == nil or peutPartir()) then
 		etat.arrivee, etat.depuis = table.remove(etat.file, 1), maintenant
 		return Cabine.decalage(etat.niveau), "depart"
 	end
 	return Cabine.decalage(etat.niveau), nil
+end
+
+--- La cabine est-elle réellement arrêtée à ce niveau ? position : décalage réel de sa glissière (CurrentPosition), qui
+--- suit la consigne avec un retard. La porte d'un palier ne s'ouvre qu'alors.
+function Cabine.calee(position: number, niveau: number): boolean
+	return math.abs(position - Cabine.decalage(niveau)) <= TOLERANCE_CALAGE
 end
 
 --- La cabine revient (bâtiment remontré) : un trajet interrompu est fini d'un coup, les demandes sont oubliées.

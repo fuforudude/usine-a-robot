@@ -7,8 +7,10 @@
 -- chaque image. Un personnage debout sur une pièce physique en mouvement est porté par Roblox (il prend la vitesse de
 -- son sol) : il ne tombe pas à la descente et ne s'enfonce pas à la montée, contrairement à une pièce ancrée déplacée
 -- par CFrame ou TweenService, que le personnage ne suit pas (il saute à la descente, traverse ou tressaute à la montée).
--- Filets : portes de palier fermées hors de l'arrêt (personne ne tombe dans le puits), et tout joueur trouvé dans le
--- puits (sous la cabine, sur son toit) quand elle est arrêtée est reposé dans la cabine.
+-- Filets : portes de palier fermées hors de l'arrêt (personne ne tombe dans le puits) et ouvertes seulement quand la
+-- cabine est réellement à l'arrêt (CurrentPosition) ; départ retardé tant qu'un personnage occupe le seuil (rien n'est
+-- coincé entre cabine et linteau, comme le détecteur d'une vraie porte) ; tout joueur trouvé dans le puits (sous la
+-- cabine, sur son toit) est reposé dans la cabine, au départ puis toutes les Reglages.ASCENSEUR.sondage secondes.
 -- Tout joueur peut s'en servir (intrus compris). Demandes : aucun RemoteEvent, des ProximityPrompt (lisibles et
 -- touchables sur mobile), dont le serveur revérifie la distance et la cadence (Cabine.refus).
 local CollectionService = game:GetService("CollectionService")
@@ -24,9 +26,13 @@ local Cabine = require(script.Parent.Cabine)
 local ASCENSEUR, REGLAGES = Disposition.ASCENSEUR, Reglages.ASCENSEUR
 local NOMS, ATTRIBUTS, TAGS = Disposition.NOMS, Disposition.ATTRIBUTS, Disposition.TAGS
 local FORCE = 1e7 -- force du servo : la cabine et six personnages, avec une large marge
+local SEUIL = 1.4 -- studs : épaisseur du volume du seuil, centré sur la porte (0,6 de jeu jusqu'à la cabine)
+local CALAGE_MAX = 5 -- s : la porte s'ouvre au plus tard alors, même si la cabine n'a pas atteint son arrêt
 -- Par niveau + 1 (niveau 0 : rez-de-chaussée).
 local NOMS_NIVEAUX = { "Rez-de-chaussée", "Étage 1", "Étage 2" }
-local TOUCHES = { Enum.KeyCode.Zero, Enum.KeyCode.One, Enum.KeyCode.Two }
+-- Une colonne du clavier, comme les boutons (V en bas) : ni les chiffres de la barre d'outils, ni E (invites), ni les
+-- déplacements (ZQSD, WASD), identiques en AZERTY et QWERTY.
+local TOUCHES = { Enum.KeyCode.V, Enum.KeyCode.F, Enum.KeyCode.R }
 local MANETTE = { Enum.KeyCode.ButtonX, Enum.KeyCode.ButtonY, Enum.KeyCode.ButtonB }
 
 type Ascenseur = {
@@ -39,6 +45,8 @@ type Ascenseur = {
 	transparences: { [number]: number }, -- transparence d'origine de chaque porte (fermée)
 	boutons: { [number]: ProximityPrompt }, -- dans la cabine, un par niveau
 	appels: { [number]: ProximityPrompt }, -- sur la porte de chaque palier
+	calage: number?, -- arrivée de la consigne : instant limite d'attente de la cabine réelle, portes fermées ; nil : calée
+	peutPartir: () -> boolean,
 }
 
 local ascenseurs: { [Instance]: Ascenseur } = {}
@@ -49,10 +57,11 @@ local Ascenseurs = {}
 -- Portes et invites selon l'état : la porte du niveau où la cabine est arrêtée est ouverte, les autres fermées ; on
 -- n'appelle pas la cabine là où elle attend, et son bouton de ce niveau est inutile.
 local function appliquer(a: Ascenseur)
-	local arret = if a.etat.arrivee == nil then a.etat.niveau else nil
+	local arret = if a.etat.arrivee == nil and a.calage == nil then a.etat.niveau else nil
 	for niveau, porte in a.portes do
 		local ouverte = niveau == arret
 		porte.CanCollide = not ouverte
+		porte.CanQuery = not ouverte -- ouverte : ne bloque pas les tirs
 		porte.Transparency = if ouverte then 1 else a.transparences[niveau]
 	end
 	for niveau, invite in a.boutons do
@@ -105,6 +114,45 @@ local function invite(parent: BasePart, action: string, niveau: number, cabine: 
 	end
 	p.Parent = parent
 	return p
+end
+
+-- Un personnage occupe-t-il le seuil de la porte où la cabine est arrêtée (à cheval entre palier et cabine) ?
+local function seuilLibre(a: Ascenseur): boolean
+	local porte = a.portes[a.etat.niveau]
+	if not porte or not porte:IsDescendantOf(Workspace) then
+		return true
+	end
+	local personnages = {}
+	for _, joueur in Players:GetPlayers() do
+		if joueur.Character then
+			table.insert(personnages, joueur.Character)
+		end
+	end
+	if #personnages == 0 then
+		return true
+	end
+	local filtre = OverlapParams.new()
+	filtre.FilterType = Enum.RaycastFilterType.Include
+	filtre.FilterDescendantsInstances = personnages
+	local volume = Vector3.new(SEUIL, porte.Size.Y, porte.Size.Z) -- X de la porte : son épaisseur (World)
+	return #Workspace:GetPartBoundsInBox(porte.CFrame, volume, filtre) == 0
+end
+
+-- Tout joueur dans le puits de cette cabine (sous elle, sur son toit) est reposé dans la cabine.
+local function secourir(a: Ascenseur)
+	if not a.plancher:IsDescendantOf(Workspace) then
+		return
+	end
+	local dessus = a.plancher.CFrame * CFrame.new(0, a.plancher.Size.Y / 2, 0)
+	for _, joueur in Players:GetPlayers() do
+		local racine = racineVivante(joueur)
+		if racine then
+			local p = dessus:PointToObjectSpace(racine.Position)
+			if Cabine.coince(p.X, p.Y, p.Z) then
+				(joueur.Character :: Model):PivotTo(dessus * CFrame.new(0, 3, 0))
+			end
+		end
+	end
 end
 
 -- Soude la cabine à son plancher, la désancre et la pose sur une glissière verticale (servo) ancrée au bâtiment.
@@ -162,6 +210,7 @@ local function brancher(batiment: Instance)
 	if deja then -- montré à nouveau (nouveau propriétaire) : la cabine repart d'un arrêt
 		Cabine.reprendre(deja.etat, os.clock())
 		deja.glissiere.TargetPosition = Cabine.decalage(deja.etat.niveau)
+		deja.calage = os.clock() + CALAGE_MAX -- la cabine réelle a pu s'arrêter en route : portes fermées jusqu'à elle
 		posseder(deja.plancher)
 		appliquer(deja)
 		return
@@ -175,7 +224,8 @@ local function brancher(batiment: Instance)
 		return
 	end
 	local cabine, plancher = trouvee :: Model, trouve :: BasePart
-	local a: Ascenseur = {
+	local a: Ascenseur
+	a = {
 		batiment = batiment,
 		cabine = cabine,
 		plancher = plancher,
@@ -185,6 +235,10 @@ local function brancher(batiment: Instance)
 		transparences = {},
 		boutons = {},
 		appels = {},
+		calage = nil,
+		peutPartir = function()
+			return a.calage == nil and seuilLibre(a)
+		end,
 	}
 	for niveau = 0, Cabine.niveaux() - 1 do
 		local bouton = cabine:FindFirstChild(`{NOMS.boutonNiveau}{niveau}`, true)
@@ -210,38 +264,35 @@ local function brancher(batiment: Instance)
 	appliquer(a)
 end
 
--- Chaque image : consigne de chaque cabine, portes et invites au départ et à l'arrivée.
+-- Chaque image : consigne de chaque cabine ; au départ, puits vidé et portes fermées ; à l'arrivée, portes ouvertes
+-- une fois la cabine réelle calée sur son arrêt.
 local function avancer()
 	local maintenant = os.clock()
 	for _, a in ascenseurs do
 		local avant = a.etat.arrivee
-		local decalage, evenement = Cabine.avancer(a.etat, maintenant)
+		local decalage, evenement = Cabine.avancer(a.etat, maintenant, a.peutPartir)
 		if avant or evenement then
 			a.glissiere.TargetPosition = decalage
 		end
-		if evenement then
+		if evenement == "depart" then
+			secourir(a) -- personne sur le toit (1,5 stud sous le toit de la cage à l'étage 2) ni dessous
+		elseif evenement == "arrivee" then
+			a.calage = maintenant + CALAGE_MAX
+		end
+		local calage = a.calage
+		if calage and (Cabine.calee(a.glissiere.CurrentPosition, a.etat.niveau) or maintenant >= calage) then
+			a.calage = nil
+			appliquer(a)
+		elseif evenement then
 			appliquer(a)
 		end
 	end
 end
 
--- Un joueur dans le puits d'une cabine arrêtée (sous elle, sur son toit) est reposé dans la cabine. Au plus 6 cabines
--- x 6 joueurs par passage.
-local function secourir()
+-- Au plus 6 cabines x 6 joueurs par passage, à l'arrêt comme en trajet.
+local function secourirTout()
 	for _, a in ascenseurs do
-		if a.etat.arrivee ~= nil or not a.plancher:IsDescendantOf(Workspace) then
-			continue
-		end
-		local dessus = a.plancher.CFrame * CFrame.new(0, a.plancher.Size.Y / 2, 0)
-		for _, joueur in Players:GetPlayers() do
-			local racine = racineVivante(joueur)
-			if racine then
-				local p = dessus:PointToObjectSpace(racine.Position)
-				if Cabine.coince(p.X, p.Y, p.Z) then
-					(joueur.Character :: Model):PivotTo(dessus * CFrame.new(0, 3, 0))
-				end
-			end
-		end
+		secourir(a)
 	end
 end
 
@@ -259,7 +310,7 @@ function Ascenseurs.demarrer()
 		while true do
 			task.wait(REGLAGES.sondage)
 			-- Une erreur n'arrête pas la surveillance ; signalée une fois.
-			xpcall(secourir, function(erreur: unknown)
+			xpcall(secourirTout, function(erreur: unknown)
 				if not signale then
 					signale = true
 					warn(`[Ascenseurs] secours du puits : {erreur}`)
