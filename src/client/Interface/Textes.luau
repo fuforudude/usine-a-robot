@@ -75,6 +75,12 @@ return {
 	genreSucces = "Succès",
 	genreErreur = "Erreur",
 
+	-- Ascenseur : popup des étages
+	etagesTitre = "Étages",
+	niveauRez = "Rez-de-chaussée",
+	niveauEtage = "Étage %d",
+	niveauIci = "%s (ici)",
+
 	-- Étiquettes du monde
 	prix = "Prix : %s",
 	manque = "Il manque %s",
