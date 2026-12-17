@@ -36,3 +36,9 @@ Après essai sur la place de test (captures de l'utilisateur) :
 1. **Gameplay A (catalogue et potions)** : nouvelles usines et buffers des étages 1 et 2, arme et potion de chaque étage dans le catalogue, prix proposés, potions côté serveur (distributeur, cadence, effet, mort), migration du profil si nécessaire.
 2. **Gameplay B (combat)** : dégâts au corps à corps, geste ample sans étincelles, projectiles et rayons validés côté serveur, statistiques de la tronçonneuse et du lance-éclairs.
 3. **World** : armes redimensionnées et corps à corps vertical, modèles de la tronçonneuse, du lance-éclairs, des potions et des distributeurs, visuels des projectiles ; puis placement des nouvelles usines et buffers dans les étages 1 et 2 (après Gameplay A).
+
+## Décisions après Gameplay A
+- Prix croissants avec l'étage (demande de l'utilisateur : « plus on monte plus les étages doivent être chers ») : dans chaque catégorie, le moins cher d'un étage coûte au moins 2× le plus cher de l'étage du dessous ; bouton étage 1 ≥ 1,9 M, chaque bouton suivant ≥ 2× le précédent. Partie complète 33,9 min, attente max 29,7 s. Accepté pour essai.
+- Identifiants des nouvelles machines : étage 1 `atelier_automates`, `atelier_exosquelettes`, `atelier_golems`, `forge_goliaths` ; buffers `refroidissement_azote`, `gyroscopes`, `gravure_laser`, `alliage_titane`, `ia_embarquee`. Étage 2 `atelier_mastodontes`, `atelier_behemoths`, `atelier_hydres`, `forge_dragons` ; buffers `cristaux_energie`, `coeur_antimatiere`, `distorsion_temporelle`, `conscience_artificielle`, `etoile_naine`. Les 8 usines sont aussi 8 robots de combat.
+- Chaque potion est le premier utilitaire de son étage (à l'étage 2, juste après l'ascenseur) ; l'arme forme sa propre chaîne.
+- Limite connue : boutons de l'étage 2 à 27-30 s d'attente en marchant, ne pas les éloigner des escaliers ; carte à 11 956 pièces sur 12 000.
