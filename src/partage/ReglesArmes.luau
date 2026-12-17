@@ -33,22 +33,39 @@ function ReglesArmes.coupPermis(dernier: number?, maintenant: number, arme: Regl
 	return dernier == nil or maintenant - dernier >= 1 / arme.cadence
 end
 
+-- L'angle (radians) entre deux directions, compté à plat (hauteur ignorée) au corps à corps : un coup au contact se
+-- donne de haut en bas, une visée qui tombe aux pieds de la cible ou sur soi ne doit pas le faire rater. Direction nulle
+-- (visée droit dessus ou dessous) : math.huge.
+local function angleEntre(a: Vector3, b: Vector3, aPlat: boolean): number
+	if aPlat then
+		a, b = Vector3.new(a.X, 0, a.Z), Vector3.new(b.X, 0, b.Z)
+	end
+	if a.Magnitude < 1e-3 or b.Magnitude < 1e-3 then
+		return math.huge
+	end
+	return math.acos(math.clamp(a.Unit:Dot(b.Unit), -1, 1))
+end
+
 --- Le candidat touché par un coup de cette arme tiré de `origine` vers `visee`, ou nil : vivant, non protégé, pas
 --- l'attaquant, à portée, dans l'angle de visée (corps à corps ou tir) et en vue, quelle que soit l'arme
 --- (`visible(position)` : rien de solide entre l'origine et lui). Le plus proche de l'axe de visée l'emporte.
+--- Corps à corps (spec 2026-12-17-armes-etages) : angles comptés à plat, et `devant` (le regard de l'attaquant) vaut
+--- aussi visée : la souris tombe souvent sur son propre corps quand la cible est collée à soi. Pour un tir à distance,
+--- c'est l'aide à la visée : le projectile ou le rayon part vers ce candidat.
 function ReglesArmes.cible(
 	attaquant: any,
 	origine: Vector3,
 	visee: Vector3,
 	arme: Reglages.Arme,
 	candidats: { Candidat },
-	visible: (Vector3) -> boolean
+	visible: (Vector3) -> boolean,
+	devant: Vector3?
 ): Candidat?
 	local axe = visee - origine
-	if axe.Magnitude < 1e-3 then
+	if axe.Magnitude < 1e-3 and not (devant and not arme.distance) then
 		return nil
 	end
-	axe = axe.Unit
+	local aPlat = not arme.distance
 	local angleMax = math.rad(if arme.distance then Reglages.JOUEURS.angleTir else Reglages.JOUEURS.angleCorpsACorps)
 	local choisi, meilleur = nil, math.huge
 	for _, candidat in candidats do
@@ -63,12 +80,109 @@ function ReglesArmes.cible(
 		then
 			continue
 		end
-		local angle = math.acos(math.clamp(axe:Dot(vers / distance), -1, 1))
+		local angle = angleEntre(axe, vers, aPlat)
+		if devant and aPlat then
+			angle = math.min(angle, angleEntre(devant, vers, true))
+		end
 		if angle <= angleMax and angle < meilleur and visible(candidat.position) then
 			choisi, meilleur = candidat, angle
 		end
 	end
 	return choisi
+end
+
+local function bornee(x: number): number
+	return math.clamp(x, 0, 1)
+end
+
+-- Distance entre les segments [p1, q1] et [p2, q2], et la fraction (0 à 1) du premier où elle est atteinte (méthode
+-- d'Ericson, « Real-Time Collision Detection », 5.1.9).
+local function entreSegments(p1: Vector3, q1: Vector3, p2: Vector3, q2: Vector3): (number, number)
+	local d1, d2, r = q1 - p1, q2 - p2, p1 - p2
+	local a, e, f = d1:Dot(d1), d2:Dot(d2), d2:Dot(r)
+	local s, t = 0, 0
+	if a <= 1e-9 and e <= 1e-9 then
+		return r.Magnitude, 0
+	elseif a <= 1e-9 then
+		t = bornee(f / e)
+	else
+		local c = d1:Dot(r)
+		if e <= 1e-9 then
+			s = bornee(-c / a)
+		else
+			local b = d1:Dot(d2)
+			local denominateur = a * e - b * b
+			s = if denominateur > 1e-9 then bornee((b * f - c * e) / denominateur) else 0
+			t = (b * s + f) / e
+			if t < 0 then
+				t, s = 0, bornee(-c / a)
+			elseif t > 1 then
+				t, s = 1, bornee((b - c) / a)
+			end
+		end
+	end
+	return ((p1 + d1 * s) - (p2 + d2 * t)).Magnitude, s
+end
+
+--- Le premier candidat touché par un projectile de `rayon` studs qui va de `depart` à `fin` pendant un pas de la
+--- simulation, et la fraction du pas (0 à 1) où il le touche ; nil s'il passe à côté de tous. Corps d'un candidat :
+--- Reglages.JOUEURS.corps autour de sa racine. Le tireur, les morts et les protégés sont traversés.
+function ReglesArmes.impact(
+	depart: Vector3,
+	fin: Vector3,
+	rayon: number,
+	attaquant: any,
+	candidats: { Candidat }
+): (Candidat?, number)
+	local corps = Reglages.JOUEURS.corps
+	local choisi, premier = nil, math.huge
+	for _, candidat in candidats do
+		if candidat.joueur == attaquant or not candidat.vivant or candidat.protege then
+			continue
+		end
+		local bas = candidat.position - Vector3.new(0, corps.bas, 0)
+		local haut = candidat.position + Vector3.new(0, corps.haut, 0)
+		local distance, fraction = entreSegments(depart, fin, bas, haut)
+		if distance <= corps.rayon + rayon and fraction < premier then
+			choisi, premier = candidat, fraction
+		end
+	end
+	return choisi, if choisi then premier else 1
+end
+
+--- Les candidats blessés par une explosion de `rayon` studs en `centre` : racine dans le rayon, vivants, non protégés,
+--- jamais le tireur.
+function ReglesArmes.souffle(centre: Vector3, rayon: number, attaquant: any, candidats: { Candidat }): { Candidat }
+	local touches = {}
+	for _, candidat in candidats do
+		if
+			candidat.joueur ~= attaquant
+			and candidat.vivant
+			and not candidat.protege
+			and (candidat.position - centre).Magnitude <= rayon
+		then
+			table.insert(touches, candidat)
+		end
+	end
+	return touches
+end
+
+--- Les dégâts d'un coup de cette arme, multipliés par le bonus de force de l'attaquant (attribut du joueur, posé par la
+--- potion de force) quand il est un nombre fini d'au moins 1.
+function ReglesArmes.degats(arme: Reglages.Arme, bonus: unknown): number
+	if typeof(bonus) == "number" and bonus >= 1 and bonus < math.huge then
+		return arme.degats * bonus
+	end
+	return arme.degats
+end
+
+--- Le numéro de tir envoyé par un client (il ne sert qu'à relier l'impact à son tir affiché) : un entier de 0 à 2^31,
+--- sinon 0.
+function ReglesArmes.numero(n: unknown): number
+	if typeof(n) == "number" and n >= 0 and n <= 2 ^ 31 and n == math.floor(n) then
+		return n
+	end
+	return 0
 end
 
 --- Argent pris par le tueur à sa victime : Reglages.JOUEURS.partVol de son compte, arrondi vers le bas (le collecteur

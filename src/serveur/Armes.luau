@@ -1,6 +1,7 @@
 --!strict
 -- Armes et combat entre joueurs (spec 2026-12-16-armes-course-portail) : porte-armes (ProximityPrompt, l'arme va dans
--- le Backpack), coups validés (remote Attaquer), mort ou départ moins de delaiVol après un coup (une part de l'argent passe à
+-- le Backpack), coups validés (remote Attaquer), projectiles simulés ici et rayons (spec 2026-12-17-armes-etages, remotes
+-- Coup et Impact), mort ou départ moins de delaiVol après un coup (une part de l'argent passe à
 -- son auteur, Armes.partir appelé par Joueurs avant la sauvegarde), apparition protégée (ForceField),
 -- portail de sécurité (groupes de collision, et renvoi des intrus par le serveur). Règles : partage/ReglesArmes.
 -- L'inventaire se vide à la mort sans code : Roblox recrée le Backpack à chaque apparition.
@@ -32,6 +33,19 @@ local derniersCoups: { [Player]: number } = {}
 local marques: { [Player]: ReglesArmes.Marque } = {} -- dernier coup reçu, par victime
 local champs: { Instance } = {} -- champs de force des portails : traversables par les coups (spec)
 local equipes: { [Instance]: boolean } = {} -- bâtiments (porte-armes, portail) déjà branchés
+
+-- Un projectile en vol, simulé par le serveur (spec 2026-12-17-armes-etages).
+type Tir = {
+	auteur: Player,
+	numero: number, -- celui du client de l'auteur, pour relier l'affichage
+	projectile: Reglages.Projectile,
+	portee: number,
+	degats: number, -- fixés au tir (bonus de force compris)
+	position: Vector3,
+	direction: Vector3, -- unitaire
+	parcouru: number, -- studs
+}
+local tirs: { Tir } = {}
 
 local Armes = {}
 
@@ -216,29 +230,10 @@ local function solder(victime: Player, depart: boolean)
 	)
 end
 
-local function attaquer(joueur: Player, visee: unknown)
-	if not ReglesArmes.viseeValable(visee) then
-		return
-	end
-	local personnage = joueur.Character
-	local _, racine = vivant(personnage)
-	local outil = if personnage then personnage:FindFirstChildOfClass("Tool") else nil
-	local arme = ReglesArmes.arme(if outil then outil:GetAttribute(ATTRIBUTS.arme) else nil)
-	local maintenant = os.clock()
-	if
-		not personnage
-		or not racine
-		or not arme
-		or not ReglesArmes.coupPermis(derniersCoups[joueur], maintenant, arme)
-	then
-		return
-	end
-	derniersCoups[joueur] = maintenant
-	local protection = personnage:FindFirstChildOfClass("ForceField")
-	if protection then
-		protection:Destroy() -- frapper met fin à sa propre protection d'apparition
-	end
-
+-- Les personnages vivants des joueurs (candidats d'un coup) et les paramètres d'un rayon de ligne de vue ou de décor :
+-- il traverse tous les personnages et les champs de force des portails (spec), et ce qui n'est pas solide (boutons,
+-- vitres décoratives).
+local function combattants(): ({ ReglesArmes.Candidat }, RaycastParams)
 	local candidats: { ReglesArmes.Candidat } = {}
 	local exclus: { Instance } = table.clone(champs)
 	for _, autre in Players:GetPlayers() do
@@ -258,18 +253,124 @@ local function attaquer(joueur: Player, visee: unknown)
 	local parametres = RaycastParams.new()
 	parametres.FilterType = Enum.RaycastFilterType.Exclude
 	parametres.FilterDescendantsInstances = exclus
-	parametres.RespectCanCollide = true -- boutons et vitres décoratives non solides ne bloquent pas un tir
-	local origine = racine.Position
-	local cible = ReglesArmes.cible(joueur, origine, visee :: Vector3, arme, candidats, function(position)
-		return Workspace:Raycast(origine, position - origine, parametres) == nil
-	end)
-	local victime: Player? = if cible then cible.joueur else nil
-	local humanoide = if victime then vivant(victime.Character) else nil
-	if not victime or not humanoide then
+	parametres.RespectCanCollide = true
+	return candidats, parametres
+end
+
+-- Un coup qui touche : marque (pour le vol à la mort) et dégâts ; une mort passe par Died (solder), comme un Reset.
+local function blesser(auteur: Player, victime: Player, degats: number)
+	local humanoide = vivant(victime.Character)
+	if humanoide then
+		marques[victime] = { attaquant = auteur, quand = os.clock() }
+		humanoide:TakeDamage(degats)
+	end
+end
+
+-- Un projectile s'arrête en `point` : tous les clients le voient, il blesse `victime` (touchée de plein fouet) et, s'il
+-- explose, tous ceux du souffle.
+local function arreter(tir: Tir, point: Vector3, victime: ReglesArmes.Candidat?, candidats: { ReglesArmes.Candidat })
+	Remotes.obtenir("Impact"):FireAllClients(tir.auteur, tir.numero, point)
+	local touches: { ReglesArmes.Candidat } = if victime then { victime } else {}
+	local explosion = tir.projectile.explosion
+	if explosion then
+		for _, candidat in ReglesArmes.souffle(point, explosion, tir.auteur, candidats) do
+			if candidat ~= victime then
+				table.insert(touches, candidat)
+			end
+		end
+	end
+	for _, candidat in touches do
+		blesser(tir.auteur, candidat.joueur, tir.degats)
+	end
+end
+
+-- Un pas de la simulation des projectiles en vol (Heartbeat) : chacun avance en ligne droite et s'arrête sur le premier
+-- joueur touché, le premier obstacle solide ou au bout de sa portée.
+local function avancerTirs(dt: number)
+	if #tirs == 0 then
 		return
 	end
-	marques[victime] = { attaquant = joueur, quand = maintenant }
-	humanoide:TakeDamage(arme.degats) -- une mort passe par Died (solder), comme un Reset ou une chute
+	local candidats, parametres = combattants()
+	for i = #tirs, 1, -1 do
+		local tir = tirs[i]
+		local pas = math.min(tir.projectile.vitesse * dt, tir.portee - tir.parcouru)
+		local depart = tir.position
+		local fin = depart + tir.direction * pas
+		local obstacle = Workspace:Raycast(depart, fin - depart, parametres)
+		local limite = if obstacle then (obstacle.Position - depart).Magnitude / math.max(pas, 1e-6) else 1
+		local victime, fraction = ReglesArmes.impact(depart, fin, tir.projectile.rayon, tir.auteur, candidats)
+		if victime and fraction <= limite then
+			table.remove(tirs, i)
+			arreter(tir, depart + (fin - depart) * fraction, victime, candidats)
+		elseif obstacle then
+			table.remove(tirs, i)
+			arreter(tir, obstacle.Position, nil, candidats)
+		elseif tir.parcouru + pas >= tir.portee - 1e-6 then
+			table.remove(tirs, i)
+			arreter(tir, fin, nil, candidats)
+		else
+			tir.position, tir.parcouru = fin, tir.parcouru + pas
+		end
+	end
+end
+
+local function attaquer(joueur: Player, visee: unknown, numero: unknown)
+	if not ReglesArmes.viseeValable(visee) then
+		return
+	end
+	local personnage = joueur.Character
+	local _, racine = vivant(personnage)
+	local outil = if personnage then personnage:FindFirstChildOfClass("Tool") else nil
+	local id = if outil then outil:GetAttribute(ATTRIBUTS.arme) else nil
+	local arme = ReglesArmes.arme(id)
+	local maintenant = os.clock()
+	if
+		not personnage
+		or not racine
+		or not arme
+		or typeof(id) ~= "string"
+		or not ReglesArmes.coupPermis(derniersCoups[joueur], maintenant, arme)
+	then
+		return
+	end
+	derniersCoups[joueur] = maintenant
+	local protection = personnage:FindFirstChildOfClass("ForceField")
+	if protection then
+		protection:Destroy() -- frapper met fin à sa propre protection d'apparition
+	end
+
+	local candidats, parametres = combattants()
+	local origine, point = racine.Position, visee :: Vector3
+	local cible = ReglesArmes.cible(joueur, origine, point, arme, candidats, function(position)
+		return Workspace:Raycast(origine, position - origine, parametres) == nil
+	end, racine.CFrame.LookVector)
+	local degats = ReglesArmes.degats(arme, joueur:GetAttribute(ATTRIBUTS.bonusDegats))
+	local n = ReglesArmes.numero(numero)
+	local axe = (if cible then cible.position else point) - origine
+	local direction = if axe.Magnitude > 1e-3 then axe.Unit else racine.CFrame.LookVector
+
+	local fin = origine
+	if arme.projectile then
+		-- Il part vers la cible choisie (aide à la visée) ou la visée ; seul ce qu'il touchera en vol sera blessé.
+		fin = origine + direction * arme.portee
+		table.insert(tirs, {
+			auteur = joueur,
+			numero = n,
+			projectile = arme.projectile,
+			portee = arme.portee,
+			degats = degats,
+			position = origine,
+			direction = direction,
+			parcouru = 0,
+		})
+	elseif arme.distance then
+		local obstacle = if cible then nil else Workspace:Raycast(origine, direction * arme.portee, parametres)
+		fin = if cible then cible.position elseif obstacle then obstacle.Position else origine + direction * arme.portee
+	end
+	Remotes.obtenir("Coup"):FireAllClients(joueur, id, n, origine, fin)
+	if cible and not arme.projectile then
+		blesser(joueur, cible.joueur, degats)
+	end
 end
 
 -- Apparition et portail -----------------------------------------------------------------------------------------------
@@ -380,6 +481,7 @@ function Armes.demarrer()
 		brancher(batiment)
 	end
 	Remotes.obtenir("Attaquer").OnServerEvent:Connect(attaquer)
+	RunService.Heartbeat:Connect(avancerTirs)
 	Players.PlayerAdded:Connect(arriver)
 	for _, joueur in Players:GetPlayers() do
 		arriver(joueur)
@@ -392,6 +494,11 @@ end
 function Armes.partir(joueur: Player)
 	solder(joueur, true)
 	derniersCoups[joueur] = nil
+	for i = #tirs, 1, -1 do -- ses projectiles encore en vol disparaissent avec lui
+		if tirs[i].auteur == joueur then
+			table.remove(tirs, i)
+		end
+	end
 	for victime, marque in marques do
 		if marque.attaquant == joueur then
 			marques[victime] = nil

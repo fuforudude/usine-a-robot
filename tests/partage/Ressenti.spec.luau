@@ -117,6 +117,46 @@ return function()
 		end)
 	end)
 
+	describe("Geste du corps à corps (spec 2026-12-17-armes-etages)", function()
+		local R = Reglages.RESSENTI
+		-- Où pointe le haut d'une arme tenue tête en haut, dans le repère de la main (-Z devant), pour ce côté poignée C1.
+		local function tete(c1)
+			return c1:Inverse():VectorToWorldSpace(Vector3.new(0, 1, 0))
+		end
+
+		it("bascule la tête de l'arme vers l'avant à la frappe, en arrière à l'élan", function()
+			expect(tete(Ressenti.basculeC1(CFrame.new(), R.angleCoup)).Z < -0.5).to.equal(true)
+			expect(tete(Ressenti.basculeC1(CFrame.new(), -R.elan)).Z > 0.3).to.equal(true)
+		end)
+
+		it(
+			"part de la tenue de l'arme : une arme modelée à plat, redressée par son Grip, frappe aussi vers l'avant",
+			function()
+				local grip = CFrame.new(0, -0.6, 0) * CFrame.Angles(math.rad(-90), 0, 0) -- sa tête (-Z du modèle) en haut
+				local function pointe(c1)
+					return c1:Inverse():VectorToWorldSpace(Vector3.new(0, 0, -1))
+				end
+				expect(pointe(grip).Y > 0.99).to.equal(true)
+				expect(pointe(Ressenti.basculeC1(grip, R.angleCoup)).Z < -0.5).to.equal(true)
+			end
+		)
+
+		it("lève le bras tendu à l'élan, autour de l'épaule, même pour une épaule tournée (R6)", function()
+			for _, c0 in { CFrame.new(1, 0.5, 0), CFrame.new(1, 0.5, 0) * CFrame.Angles(0, math.rad(90), 0) } do
+				local leve = Ressenti.leverBras(c0, R.bras)
+				local devant = (leve * c0:Inverse()):VectorToWorldSpace(Vector3.new(0, 0, -1))
+				expect(devant.Y > 0.5).to.equal(true)
+				expect((leve.Position - c0.Position).Magnitude < 1e-6).to.equal(true)
+			end
+		end)
+
+		it("est ample et lisible : plus d'un demi-tour de bascule, moins d'une demi-seconde", function()
+			expect(R.elan + R.angleCoup >= 100).to.equal(true)
+			expect(R.dureeGeste > 0.2 and R.dureeGeste <= 0.6).to.equal(true)
+			expect(R.dureeRayon > 0 and R.dureeRayon <= 0.5).to.equal(true)
+		end)
+	end)
+
 	describe("Les réglages du ressenti", function()
 		it("sont bornés : un clic bref, des étincelles peu nombreuses, un recul discret", function()
 			local R = Reglages.RESSENTI
@@ -125,7 +165,7 @@ return function()
 			expect(R.enfoncement > 0 and R.enfoncement <= 0.5).to.equal(true)
 			expect(R.recul > 0 and R.recul <= 1).to.equal(true)
 			expect(R.cabrage > 0 and R.cabrage <= 30).to.equal(true)
-			expect(R.dureeCoup > 0 and R.dureeCoup <= 0.5).to.equal(true)
+			expect(R.dureeCoup > 0 and R.dureeCoup <= 0.5).to.equal(true) -- recul d'un tir
 			expect(R.volume > 0 and R.volume <= 1).to.equal(true)
 		end)
 	end)

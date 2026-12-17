@@ -63,6 +63,15 @@
 --   ServerStorage.Armes (World, hors de Workspace) : un Tool par arme, nommé par son id d'achat, avec sa Part
 --     « Handle » (RequiresHandle). Gameplay le clone dans le Backpack (nom affiché : Reglages.PAR_ID[id].nom) ; s'il
 --     manque, Gameplay fabrique un Tool de secours (une simple poignée grise).
+--   ReplicatedStorage.Projectiles (World, spec 2026-12-17-armes-etages) : visuels des tirs, clonés par le client (le
+--     serveur ne s'en sert pas). Toutes leurs Parts Anchored, CanCollide, CanTouch et CanQuery = false. Chacun facultatif :
+--     sans lui, le client dessine un visuel simple.
+--     <id d'arme à projectile> (cheminee, entrepot) : Part ou Model (avec PrimaryPart), avancé par PivotTo, -Z dans le
+--         sens du vol.
+--     <id d'arme à rayon> (panneaux_solaires, lance_eclairs) : Part étirée le long de son axe Z (Size.Z = longueur du
+--         rayon, centrée au milieu, -Z vers la fin), puis effacée par Transparency ; pour lance_eclairs, une par segment
+--         de l'arc.
+--     Explosion : Part sphérique, agrandie au diamètre de l'explosion (Reglages : projectile.explosion) puis effacée.
 --   Aucun script dans la carte. Le point d'apparition d'une parcelle n'a pas d'instance : Gameplay place le personnage
 --   avec APPARITION. Les pièces n'existent pas côté serveur : chaque client les crée et les anime chez lui.
 --   Player (posé par Gameplay) : attribut Parcelle : number (1 à 6), absent tant qu'aucune parcelle n'est attribuée.
@@ -167,6 +176,8 @@ Disposition.NOMS = {
 	porteArme = "PorteArme", -- Part d'un porte-arme, dans son bâtiment
 	champForce = "ChampForce", -- Part du portail de sécurité, dans la porte
 	armes = "Armes", -- ServerStorage : un Tool par arme, nommé par son id d'achat
+	projectiles = "Projectiles", -- ReplicatedStorage : visuels des tirs, par id d'arme, et « Explosion »
+	explosion = "Explosion", -- dans Projectiles : visuel de l'explosion du canon à plasma
 	cabine = "Cabine", -- Model de la cabine, dans Batiments/ascenseur
 	plancherCabine = "Plancher", -- PrimaryPart de la cabine
 	boutonNiveau = "BoutonNiveau", -- OBSOLÈTE (spec 2026-12-17-ressenti-ascenseur) : plus lu par le serveur, World retire ces Parts
@@ -182,6 +193,8 @@ Disposition.ATTRIBUTS = {
 	achatId = "AchatId",
 	etage = "Etage",
 	arme = "Arme", -- sur le Tool d'une arme (posé par Gameplay) : son id d'achat
+	-- sur le Player (posé par la potion de force), number : multiplicateur des dégâts de ses armes ; absent = 1
+	bonusDegats = "BonusDegats",
 	niveau = "Niveau", -- sur la Cabine (posé par Gameplay) : dernier arrêt atteint, 0 à 2
 	enTrajet = "EnTrajet", -- sur la Cabine (posé par Gameplay), boolean : vrai du départ jusqu'au calage (portes fermées)
 }
