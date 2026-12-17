@@ -40,5 +40,17 @@
     "sortie": "monde/Armes.rbxm",
     "auteur": "claude",
     "note": "Les 5 armes (Tool nommé par l'id d'achat, Handle et pièces soudées), pour ServerStorage.Armes, d'après Reglages ; Parcelles en pose une copie agrandie sur chaque porte-arme."
+  },
+  "Potions": {
+    "generateur": "outils/monde/Potions.luau",
+    "sortie": "monde/Potions.rbxm",
+    "auteur": "claude",
+    "note": "Les 2 potions (Tool nommé par l'id d'achat, Handle et pièces soudées), pour ServerStorage.Potions ; Parcelles en reprend la couleur sur chaque distributeur."
+  },
+  "Projectiles": {
+    "generateur": "outils/monde/Projectiles.luau",
+    "sortie": "monde/Projectiles.rbxm",
+    "auteur": "claude",
+    "note": "Visuels des tirs (rivet, plasma et son explosion, laser, arc électrique), pour ReplicatedStorage.Projectiles, clonés par le client."
   }
 }

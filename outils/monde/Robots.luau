@@ -428,6 +428,122 @@ return function(R, _Disposition, Reglages)
 				end
 			end,
 		},
+		-- Étage 1, usines ajoutées (spec 2026-12-17-armes-etages) : automate de laiton, exosquelette, golem, goliath.
+		-- Automate de laiton à remontoir : clé dans le dos, œil vert d'horloge.
+		atelier_automates = {
+			pieces = function(m)
+				local laiton = rgb(200, 160, 70)
+				piece(m, "Jambe", { 0.28, 0.75, 0.32 }, { -0.22, 0.375, 0 }, SOMBRE)
+				piece(m, "Jambe", { 0.28, 0.75, 0.32 }, { 0.22, 0.375, 0 }, SOMBRE)
+				piece(m, "Corps", { 0.85, 0.85, 0.6 }, { 0, 1.175, 0 }, laiton)
+				piece(m, "Tete", { 0.55, 0.5, 0.5 }, { 0, 1.85, 0 }, laiton)
+				piece(m, "Oeil", { 0.35, 0.12, 0.05 }, { 0, 1.88, -0.275 }, VERT, NEON)
+				piece(m, "Cle", { 0.12, 0.12, 0.5 }, { 0, 1.25, 0.55 }, CUIVRE, { axe = "Z" })
+				piece(m, "Bras", { 0.2, 0.75, 0.25 }, { -0.55, 1.15, 0 }, CUIVRE)
+				piece(m, "Bras", { 0.2, 0.75, 0.25 }, { 0.55, 1.15, 0 }, CUIVRE)
+			end,
+		},
+		-- Exosquelette : pilote sombre dans un cadre orange de sécurité, jambes et bras renforcés, visière jaune.
+		atelier_exosquelettes = {
+			pieces = function(m)
+				piece(m, "Jambe", { 0.38, 0.85, 0.42 }, { -0.3, 0.425, 0 }, ORANGE)
+				piece(m, "Jambe", { 0.38, 0.85, 0.42 }, { 0.3, 0.425, 0 }, ORANGE)
+				piece(m, "Corps", { 1, 0.9, 0.6 }, { 0, 1.3, 0 }, NOIR)
+				piece(m, "Cadre", { 1.2, 0.4, 0.2 }, { 0, 1.75, 0.4 }, ORANGE) -- haut du dos : les marques du dos restent visibles
+				piece(m, "Tete", { 0.55, 0.5, 0.55 }, { 0, 2, 0 }, ORANGE)
+				piece(m, "Oeil", { 0.45, 0.16, 0.05 }, { 0, 2.02, -0.3 }, JAUNE, NEON)
+				piece(m, "Bras", { 0.3, 0.9, 0.36 }, { -0.68, 1.25, 0 }, ORANGE)
+				piece(m, "Bras", { 0.3, 0.9, 0.36 }, { 0.68, 1.25, 0 }, ORANGE)
+			end,
+		},
+		-- Golem de pierre et de fer, massif, œil vert de rune.
+		atelier_golems = {
+			pieces = function(m)
+				local pierre, rune = rgb(120, 118, 112), rgb(110, 255, 140)
+				local roche = { materiau = MATERIAU.Slate }
+				piece(m, "Jambe", { 0.5, 0.7, 0.55 }, { -0.36, 0.35, 0 }, pierre, roche)
+				piece(m, "Jambe", { 0.5, 0.7, 0.55 }, { 0.36, 0.35, 0 }, pierre, roche)
+				piece(m, "Corps", { 1.4, 1.05, 0.95 }, { 0, 1.225, 0 }, pierre, roche)
+				piece(m, "Tete", { 0.6, 0.45, 0.55 }, { 0, 1.975, 0 }, rgb(95, 92, 88), roche)
+				piece(m, "Oeil", { 0.4, 0.12, 0.05 }, { 0, 2, -0.3 }, rune, NEON)
+				piece(m, "Bras", { 0.45, 1.2, 0.55 }, { -0.95, 1.1, 0 }, rgb(95, 92, 88), roche)
+				piece(m, "Bras", { 0.45, 1.2, 0.55 }, { 0.95, 1.1, 0 }, rgb(95, 92, 88), roche)
+			end,
+		},
+		-- Goliath d'acier bleu-gris à cornes d'or, le plus grand de l'étage 1.
+		forge_goliaths = {
+			pieces = function(m)
+				local acier = rgb(80, 95, 115)
+				piece(m, "Jambe", { 0.5, 0.75, 0.6 }, { -0.42, 0.375, 0 }, SOMBRE)
+				piece(m, "Jambe", { 0.5, 0.75, 0.6 }, { 0.42, 0.375, 0 }, SOMBRE)
+				piece(m, "Corps", { 1.6, 1.05, 1 }, { 0, 1.275, 0 }, acier)
+				piece(m, "Tete", { 0.65, 0.45, 0.6 }, { 0, 2.025, 0 }, acier)
+				piece(m, "Oeil", { 0.5, 0.12, 0.05 }, { 0, 2.05, -0.3 }, ROUGE, NEON)
+				piece(m, "Cornes", { 1, 0.15, 0.15 }, { 0, 2.3, 0 }, OR, { materiau = MATERIAU.Foil })
+				piece(m, "Bras", { 0.4, 1.15, 0.5 }, { -1, 1.2, 0 }, SOMBRE)
+				piece(m, "Bras", { 0.4, 1.15, 0.5 }, { 1, 1.2, 0 }, SOMBRE)
+			end,
+		},
+		-- Étage 2, usines ajoutées : mastodonte, béhémoth, hydre, dragon.
+		-- Mastodonte : éléphant de fonte sur quatre pattes, trompe en avant, œil ambre.
+		atelier_mastodontes = {
+			pieces = function(m)
+				local fonte = rgb(90, 80, 100)
+				for _, p in { { -0.4, -0.4 }, { 0.4, -0.4 }, { -0.4, 0.4 }, { 0.4, 0.4 } } do
+					piece(m, "Patte", { 0.35, 0.7, 0.35 }, { p[1], 0.35, p[2] }, SOMBRE)
+				end
+				piece(m, "Corps", { 1.2, 0.9, 1.5 }, { 0, 1.15, 0.1 }, fonte)
+				-- Tête assez en arrière pour que la nuée de nanites (marque de l'étage 2) tienne devant elle.
+				piece(m, "Tete", { 0.75, 0.7, 0.55 }, { 0, 1.6, -0.7 }, fonte)
+				piece(m, "Oeil", { 0.5, 0.1, 0.05 }, { 0, 1.75, -1 }, rgb(255, 170, 40), NEON)
+				piece(m, "Trompe", { 0.22, 0.9, 0.22 }, { 0, 0.95, -0.9 }, SOMBRE)
+			end,
+		},
+		-- Béhémoth vert sombre, massif et voûté, corne frontale d'ivoire.
+		atelier_behemoths = {
+			pieces = function(m)
+				local vert = rgb(40, 90, 60)
+				piece(m, "Jambe", { 0.55, 0.7, 0.6 }, { -0.42, 0.35, 0 }, SOMBRE)
+				piece(m, "Jambe", { 0.55, 0.7, 0.6 }, { 0.42, 0.35, 0 }, SOMBRE)
+				piece(m, "Corps", { 1.5, 1.1, 1.1 }, { 0, 1.25, 0 }, vert)
+				piece(m, "Tete", { 0.7, 0.5, 0.6 }, { 0, 1.85, -0.35 }, vert)
+				piece(m, "Oeil", { 0.5, 0.1, 0.05 }, { 0, 1.88, -0.675 }, rgb(200, 255, 80), NEON)
+				piece(m, "Corne", { 0.14, 0.45, 0.14 }, { 0, 2.15, -0.4 }, rgb(235, 225, 200), { axe = "Y" })
+				piece(m, "Bras", { 0.45, 1.1, 0.55 }, { -0.97, 1.05, 0 }, SOMBRE)
+				piece(m, "Bras", { 0.45, 1.1, 0.55 }, { 0.97, 1.05, 0 }, SOMBRE)
+			end,
+		},
+		-- Hydre turquoise à trois têtes sur un même corps.
+		atelier_hydres = {
+			pieces = function(m)
+				local ecaille, ventre = rgb(30, 150, 150), rgb(20, 100, 110)
+				piece(m, "Socle", { 1.1, 0.5, 1.2 }, { 0, 0.25, 0.1 }, ventre)
+				piece(m, "Corps", { 1, 0.8, 1 }, { 0, 0.9, 0 }, ecaille)
+				piece(m, "Tete", { 0.55, 0.5, 0.65 }, { 0, 1.55, -0.3 }, ecaille)
+				piece(m, "Oeil", { 0.45, 0.1, 0.05 }, { 0, 1.62, -0.65 }, JAUNE, NEON)
+				-- Les deux têtes de côté, au bout de leur cou penché vers l'extérieur.
+				for _, cote in { -1, 1 } do
+					local options = { angles = { 0, 0, -25 * cote } }
+					piece(m, "Cou", { 0.3, 1, 0.3 }, { 0.55 * cote, 1.55, -0.1 }, ecaille, options)
+					piece(m, "Crane", { 0.4, 0.4, 0.5 }, { 0.75 * cote, 2.05, -0.2 }, ecaille)
+				end
+			end,
+		},
+		-- Dragon pourpre aux ailes de cuivre, tête en avant, œil de braise.
+		forge_dragons = {
+			pieces = function(m)
+				local pourpre = rgb(110, 30, 60)
+				piece(m, "Jambe", { 0.45, 0.7, 0.55 }, { -0.35, 0.35, 0.1 }, SOMBRE)
+				piece(m, "Jambe", { 0.45, 0.7, 0.55 }, { 0.35, 0.35, 0.1 }, SOMBRE)
+				piece(m, "Corps", { 1.1, 0.9, 1.2 }, { 0, 1.15, 0.1 }, pourpre)
+				piece(m, "Tete", { 0.6, 0.5, 0.75 }, { 0, 1.85, -0.55 }, pourpre)
+				piece(m, "Oeil", { 0.5, 0.1, 0.05 }, { 0, 1.92, -0.95 }, ORANGE, NEON)
+				for _, cote in { -1, 1 } do
+					local options = { angles = { 0, 0, 30 * cote }, materiau = MATERIAU.Foil }
+					piece(m, "Aile", { 0.9, 0.08, 0.8 }, { 0.75 * cote, 1.75, 0.3 }, CUIVRE, options)
+				end
+			end,
+		},
 	}
 
 	-- Les marques, posées d'après la boîte de Corps (c) et de Tete (t) : chacune a sa place.
@@ -618,6 +734,81 @@ return function(R, _Disposition, Reglages)
 		end,
 		singularite = function()
 			return { Couleur = rgb(28, 16, 48), Matiere = "Glass", Cible = "Corps,Tete" }
+		end,
+		-- Étage 1, portes ajoutées (spec 2026-12-17-armes-etages), aux places encore libres : réservoir d'azote en haut du
+		-- dos, gyroscopes sur les flancs, gravure en haut de l'avant, plaque de titane en bas du dos, antenne de l'IA sur
+		-- la tête.
+		refroidissement_azote = function(d, c)
+			local centre = { 0, c.y + c.h * 0.3, c.dos + 0.12 }
+			piece(
+				d,
+				"Azote",
+				{ c.l * 0.5, 0.22, 0.22 },
+				centre,
+				rgb(170, 230, 255),
+				{ axe = "X", materiau = MATERIAU.Ice }
+			)
+		end,
+		gyroscopes = function(d, c)
+			for _, cote in { -1, 1 } do
+				local diametre = math.min(c.h, c.p) * 0.5
+				local centre = { cote * (c.l / 2 + 0.03), c.y, c.z }
+				piece(d, "Gyroscope", { 0.06, diametre, diametre }, centre, rgb(120, 255, 210), {
+					axe = "X",
+					materiau = MATERIAU.Neon,
+				})
+			end
+		end,
+		gravure_laser = function(d, c)
+			local y = c.y + c.h * 0.28
+			piece(d, "Gravure", { c.l * 0.5, 0.05, 0.04 }, { 0, y, c.avant - 0.02 }, ROUGE, NEON)
+			piece(d, "Gravure", { 0.05, c.h * 0.3, 0.04 }, { 0, y - c.h * 0.12, c.avant - 0.02 }, ROUGE, NEON)
+		end,
+		alliage_titane = function(d, c)
+			local centre = { 0, c.y - c.h * 0.28, c.dos + 0.03 }
+			piece(d, "Titane", { c.l * 0.7, c.h * 0.3, 0.06 }, centre, rgb(170, 180, 195), {
+				materiau = MATERIAU.DiamondPlate,
+			})
+		end,
+		-- Sur le côté droit de la tête (au-dessus, elle dépasserait les 2,4 studs des plus grands).
+		ia_embarquee = function(d, _, t)
+			local x, z = t.x + t.l / 2 + 0.03, t.z
+			piece(d, "Antenne", { 0.05, 0.3, 0.05 }, { x, t.y + 0.05, z }, SOMBRE, { axe = "Y" })
+			piece(d, "Led", { 0.12, 0.12, 0.12 }, { x, t.y + 0.24, z }, rgb(80, 255, 120), {
+				boule = true,
+				materiau = MATERIAU.Neon,
+			})
+		end,
+		-- Étage 2, portes ajoutées : cristaux sur les épaules, œil d'antimatière, anneau temporel au bas du corps, synapse
+		-- en bas de l'avant, étoile naine derrière la tête (au-dessus, elle dépasserait les 2,4 studs).
+		cristaux_energie = function(d, c)
+			for _, cote in { -1, 1 } do
+				local centre = { cote * c.l * 0.32, c.haut + 0.1, c.z }
+				piece(d, "Cristal", { 0.2, 0.2, 0.2 }, centre, rgb(90, 255, 200), {
+					materiau = MATERIAU.Neon,
+					angles = { 45, 0, 45 },
+				})
+			end
+		end,
+		coeur_antimatiere = function()
+			return { Couleur = rgb(250, 250, 255), Matiere = "Neon", Cible = "Oeil" }
+		end,
+		distorsion_temporelle = function(d, c)
+			local diametre = math.max(c.l, c.p) + 0.2
+			piece(d, "Anneau", { diametre, 0.08, diametre }, { c.x, c.bas + 0.08, c.z }, VIOLET, {
+				axe = "Y",
+				materiau = MATERIAU.Neon,
+			})
+		end,
+		conscience_artificielle = function(d, c)
+			local y = c.y - c.h * 0.3
+			piece(d, "Synapse", { c.l * 0.45, 0.08, 0.05 }, { 0, y, c.avant - 0.025 }, rgb(255, 120, 220), NEON)
+		end,
+		etoile_naine = function(d, _, t)
+			piece(d, "Etoile", { 0.25, 0.25, 0.25 }, { t.x, t.y + t.h * 0.2, t.dos + 0.18 }, rgb(255, 240, 150), {
+				boule = true,
+				materiau = MATERIAU.Neon,
+			})
 		end,
 	}
 
