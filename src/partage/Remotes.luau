@@ -54,8 +54,8 @@
 --     (ouvert par l'invite « Utiliser » de la cabine, Disposition.NOMS.inviteCabine). niveau : entier de 0
 --     (rez-de-chaussée) à n, n <= EtatJoueur.etages (niveau desservi : étage acheté) ; le client n'envoie que ce nombre.
 --     Le serveur, à la cabine la plus proche, ignore sans réponse : niveau pas un entier fini dans la plage (NaN, texte,
---     table...), niveau pas encore acheté, joueur à plus de Reglages.ASCENSEUR.porteeCabine du Plancher (hors de la
---     cabine) ou mort, demande moins de Reglages.ASCENSEUR.delaiDemande s après sa précédente (celle d'un palier
+--     table...), niveau pas encore acheté, joueur hors de la cabine (ReglesCabine.dansLaCabine : sur le palier, par
+--     exemple) ou mort, demande moins de Reglages.ASCENSEUR.delaiDemande s après sa précédente (celle d'un palier
 --     comprise). Succès : la cabine part (ou met le niveau en file) ; rien n'est renvoyé, le client suit l'attribut
 --     EnTrajet de la Cabine et son attribut Niveau.
 -- Prendre une arme : aucun RemoteEvent, le serveur écoute le ProximityPrompt de chaque porte-arme (Disposition).

@@ -26,7 +26,7 @@ local Attaque = {}
 
 -- Fait bouger l'arme dans la main : la soudure RightGrip (créée par Roblox à l'équipement) tient la poignée, on déplace
 -- seulement son côté poignée (C1), côté client, puis on le remet. Sans soudure trouvée, pas de geste (le son et l'éclat
--- restent). Corps à corps : la poignée bascule ; à distance : elle recule et se cabre un peu.
+-- restent). Corps à corps : la poignée bascule ; à distance : elle recule et la bouche se relève (Ressenti.reculC1).
 local function geste(personnage: Model, arme: Reglages.Arme)
 	local main = personnage:FindFirstChild("RightHand") or personnage:FindFirstChild("Right Arm")
 	local soudure = if main then main:FindFirstChild("RightGrip") else nil
@@ -36,7 +36,7 @@ local function geste(personnage: Model, arme: Reglages.Arme)
 	gestes[soudure] = true
 	local origine = soudure.C1
 	local cible = if arme.distance
-		then origine * CFrame.new(0, 0, R.recul) * CFrame.Angles(math.rad(12), 0, 0)
+		then Ressenti.reculC1(origine, R.recul, R.cabrage)
 		else origine * CFrame.Angles(math.rad(-R.angleCoup), 0, 0)
 	local aller = TweenService:Create(soudure, TweenInfo.new(R.dureeCoup * 0.35, Enum.EasingStyle.Quad), { C1 = cible })
 	local retour = TweenService:Create(
@@ -54,6 +54,17 @@ local function geste(personnage: Model, arme: Reglages.Arme)
 	aller:Play()
 end
 
+-- La bouche de l'arme : le bout de la pièce « Canon » quand elle existe, en suivant son axe (le cylindre est long de Size.X,
+-- l'arme pointe vers -Z de sa poignée) ; sinon le bout de la poignée, côté avant.
+local function bouche(outil: Tool, poignee: BasePart): Vector3
+	local canon = outil:FindFirstChild("Canon", true)
+	local avant = poignee.CFrame.LookVector
+	if canon and canon:IsA("BasePart") then
+		return Ressenti.boucheCanon(canon.Position, canon.CFrame.RightVector, canon.Size.X, avant)
+	end
+	return poignee.Position + avant * (poignee.Size.Z / 2)
+end
+
 local function ressentir(outil: Tool, visee: Vector3)
 	local arme = ReglesArmes.arme(outil:GetAttribute(Disposition.ATTRIBUTS.arme))
 	local personnage = outil.Parent
@@ -69,8 +80,7 @@ local function ressentir(outil: Tool, visee: Vector3)
 	geste(personnage, arme)
 	RetourClic.son(Ressenti.sonArme(arme), poignee)
 	if arme.distance then
-		-- La bouche : le bout de la poignée, côté avant (-Z, comme un outil tenu par sa poignée).
-		RetourClic.flash((poignee.CFrame * CFrame.new(0, 0, -poignee.Size.Z / 2)).Position)
+		RetourClic.flash(bouche(outil, poignee))
 	else
 		local racine = personnage:FindFirstChild("HumanoidRootPart")
 		local origine = if racine and racine:IsA("BasePart") then racine.Position else poignee.Position

@@ -42,6 +42,17 @@ return function()
 			expect(ReglesCabine.dedans({ x = 0, y = -4, z = 0 })).to.equal(false) -- sous la cabine
 			expect(ReglesCabine.dedans({ x = 0, y = 14, z = 0 })).to.equal(false) -- sur le toit
 		end)
+
+		it("juge un joueur dans le monde par la même règle (serveur, popup et caméra)", function()
+			local plancher = CFrame.new(100, 20, 50) * CFrame.Angles(0, math.pi / 2, 0) -- cabine tournée
+			local function dedans(p)
+				return ReglesCabine.dansLaCabine(plancher, p)
+			end
+			expect(dedans(plancher.Position + Vector3.new(0, 3.25, 0))).to.equal(true)
+			expect(dedans(plancher:PointToWorldSpace(Vector3.new(-5, 3.25, 0)))).to.equal(false) -- sur le palier
+			expect(dedans(plancher:PointToWorldSpace(Vector3.new(0, 3.25, 5)))).to.equal(false) -- à côté de la cage
+			expect(dedans(Vector3.new(0 / 0, 0, 0))).to.equal(false) -- valeur absurde : jamais dedans
+		end)
 	end)
 
 	describe("popup", function()

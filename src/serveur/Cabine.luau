@@ -97,8 +97,7 @@ end
 
 local function verifier(
 	niveau: unknown,
-	distance: number,
-	portee: number,
+	aPortee: boolean,
 	derniere: number?,
 	maintenant: number,
 	etages: number?
@@ -107,7 +106,7 @@ local function verifier(
 		return "niveau"
 	elseif etages ~= nil and not (niveau <= etages) then -- forme négative : un nombre d'étages NaN refuse tout
 		return "non_desservi"
-	elseif not (distance <= portee) then -- forme négative : une distance NaN est refusée
+	elseif aPortee ~= true then
 		return "trop_loin"
 	elseif derniere ~= nil and maintenant - derniere < REGLAGES.delaiDemande then
 		return "trop_souvent"
@@ -120,20 +119,20 @@ end
 --- retenue (nil : aucune) ; etages : étages achetés par le propriétaire (nil : pas de contrôle), le niveau n est desservi
 --- si n <= etages.
 function Cabine.refus(niveau: unknown, distance: number, derniere: number?, maintenant: number, etages: number?): Refus?
-	return verifier(niveau, distance, REGLAGES.portee + MARGE_PORTEE, derniere, maintenant, etages)
+	return verifier(niveau, distance <= REGLAGES.portee + MARGE_PORTEE, derniere, maintenant, etages) -- une distance NaN est refusée
 end
 
 --- Raison de refuser le choix d'un étage (remote ChoisirNiveau, popup de la cabine), ou nil : comme `refus`, mais le
---- joueur doit être dans la cabine (distance de sa racine au Plancher au plus Reglages.ASCENSEUR.porteeCabine) et le
+--- joueur doit être dans la cabine (`dedans` : ReglesCabine.dansLaCabine, la règle commune au popup et à la caméra) et le
 --- niveau, tel que le client l'envoie, peut être n'importe quoi.
 function Cabine.refusChoix(
 	niveau: unknown,
-	distance: number,
+	dedans: boolean,
 	derniere: number?,
 	maintenant: number,
 	etages: number
 ): Refus?
-	return verifier(niveau, distance, REGLAGES.porteeCabine, derniere, maintenant, etages)
+	return verifier(niveau, dedans, derniere, maintenant, etages)
 end
 
 --- Un personnage est-il coincé dans le puits, hors de la cabine ? x, y, z : sa racine dans le repère du dessus du

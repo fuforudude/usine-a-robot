@@ -3,7 +3,7 @@
 -- prendre une arme, appeler ou utiliser l'ascenseur, entrer dans l'arène ; ou achat d'un bouton), l'objet s'enfonce et
 -- s'éclaire un instant, un clic sonne et quelques étincelles partent. Purement visuel et local : rien n'est envoyé au
 -- serveur, rien ne change ce qu'il valide. Réutilisable : RetourClic.sur(objet), .achat(id), .etincelles(position), .son().
--- Valeurs : Reglages.RESSENTI ; identifiants des sons : Reglages.SONS (vides tant que World n'en a pas posé).
+-- Valeurs : Reglages.RESSENTI ; identifiants des sons : Reglages.SONS (une chaîne vide = pas de son).
 -- Une pièce qui bouge physiquement (le plancher de la cabine) ne s'enfonce pas : elle s'éclaire seulement.
 local CollectionService = game:GetService("CollectionService")
 local Debris = game:GetService("Debris")

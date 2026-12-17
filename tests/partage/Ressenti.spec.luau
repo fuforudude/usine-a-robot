@@ -60,17 +60,56 @@ return function()
 			expect(Ressenti.sonArme({ distance = true, degats = 1, cadence = 1, portee = 1 })).to.equal("tir")
 		end)
 
-		it(
-			"existe pour chaque arme du catalogue dans Reglages.SONS (vide tant que World n'a pas posé l'identifiant)",
-			function()
-				for _, achat in Reglages.ACHATS do
-					if achat.effet.genre == "arme" then
-						expect(typeof(Reglages.SONS[Ressenti.sonArme(achat.effet.arme)])).to.equal("string")
-					end
+		it("existe pour chaque arme du catalogue dans Reglages.SONS", function()
+			for _, achat in Reglages.ACHATS do
+				if achat.effet.genre == "arme" then
+					expect(typeof(Reglages.SONS[Ressenti.sonArme(achat.effet.arme)])).to.equal("string")
 				end
-				expect(typeof(Reglages.SONS.clic)).to.equal("string")
 			end
-		)
+			expect(typeof(Reglages.SONS.clic)).to.equal("string")
+		end)
+	end)
+
+	describe("Le recul d'une arme à distance", function()
+		-- Poignée dans la main : Part1.CFrame = Part0.CFrame * C0 * C1:Inverse() (soudure RightGrip), ici dans le repère de la main.
+		local C0 = CFrame.new(0, -1, 0) * CFrame.Angles(-math.pi / 2, 0, 0)
+		local function poignee(c1)
+			return C0 * c1:Inverse()
+		end
+
+		for nom, c1 in { identite = CFrame.new(), ["main en haut de la crosse"] = CFrame.new(0, 0.35, 0) } do
+			it(`recule vers l'arrière et cabre la bouche vers le haut ({nom})`, function()
+				local repos = poignee(c1)
+				local tir = poignee(Ressenti.reculC1(c1, 0.45, 12))
+				local relatif = repos:Inverse() * tir -- le mouvement dans le repère de l'arme (-Z : la bouche, +Y : le haut)
+				expect(relatif.Position.Z > 0.3 and relatif.Position.Z <= 0.45 + 1e-6).to.equal(true) -- vers l'arrière
+				local cabrage = math.deg(math.asin(relatif.LookVector.Y))
+				expect(math.abs(cabrage - 12) < 1e-3).to.equal(true) -- la bouche monte de 12 degrés
+			end)
+		end
+
+		it("ne bouge pas sans recul ni cabrage", function()
+			local c1 = CFrame.new(0, 0.35, 0)
+			local relatif = poignee(c1):Inverse() * poignee(Ressenti.reculC1(c1, 0, 0))
+			expect(relatif.Position.Magnitude < 1e-6).to.equal(true)
+		end)
+	end)
+
+	describe("La bouche d'une arme", function()
+		local centre, avant = Vector3.new(0, 1, -2.4), Vector3.new(0, 0, -1)
+
+		it("est au bout du canon, côté pointe, quel que soit le sens de son axe", function()
+			for _, axe in { Vector3.new(0, 0, -1), Vector3.new(0, 0, 1), Vector3.new(0, 0, -3) } do
+				local bouche = Ressenti.boucheCanon(centre, axe, 1.4, avant)
+				expect((bouche - Vector3.new(0, 1, -3.1)).Magnitude < 1e-6).to.equal(true)
+			end
+		end)
+
+		it("reste au centre d'un axe nul ou absurde", function()
+			for _, axe in { Vector3.zero, Vector3.new(0 / 0, 0, 0) } do
+				expect((Ressenti.boucheCanon(centre, axe, 1.4, avant) - centre).Magnitude < 1e-6).to.equal(true)
+			end
+		end)
 	end)
 
 	describe("Les réglages du ressenti", function()
@@ -80,6 +119,7 @@ return function()
 			expect(R.etincelles >= 1 and R.etincelles <= 20).to.equal(true)
 			expect(R.enfoncement > 0 and R.enfoncement <= 0.5).to.equal(true)
 			expect(R.recul > 0 and R.recul <= 1).to.equal(true)
+			expect(R.cabrage > 0 and R.cabrage <= 30).to.equal(true)
 			expect(R.dureeCoup > 0 and R.dureeCoup <= 0.5).to.equal(true)
 			expect(R.volume > 0 and R.volume <= 1).to.equal(true)
 		end)
