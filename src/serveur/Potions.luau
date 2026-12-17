@@ -53,8 +53,12 @@ local function potionsDe(joueur: Player): { Tool }
 	return liste
 end
 
--- Plus d'effet : l'attribut tombe, et tout délai en cours devient sans objet.
+-- Plus d'effet : l'attribut tombe, et tout délai en cours devient sans objet. Un joueur déjà parti (mort qui suit son
+-- départ) n'a plus d'entrée : on ne la recrée pas (fuite).
 local function effacer(joueur: Player)
+	if not jetons[joueur] then
+		return
+	end
 	jetons[joueur] = {}
 	for _, attribut in ATTRIBUT_EFFET do
 		joueur:SetAttribute(attribut :: string, nil)

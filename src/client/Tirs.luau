@@ -177,6 +177,16 @@ function Tirs.lancer(cle: string, id: string, arme: Reglages.Arme, depart: Vecto
 	}
 end
 
+--- Le projectile `cle` encore en vol change de route vers `fin` (bout du trajet annoncé par le serveur, Coup), d'où il
+--- est : le tir montré rejoint celui qui compte.
+function Tirs.recaler(cle: string, fin: Vector3)
+	local vol = enVol[cle]
+	local axe = if vol then fin - vol.position else Vector3.zero
+	if vol and vol.objet and axe.Magnitude > 1e-3 then
+		vol.direction, vol.reste = axe.Unit, axe.Magnitude
+	end
+end
+
 --- Le projectile `cle` s'arrête en `position` (décidé par le serveur) : il disparaît, et explose si son arme explose.
 function Tirs.impact(cle: string, position: Vector3)
 	local vol = enVol[cle]

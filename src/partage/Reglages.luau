@@ -231,6 +231,9 @@ Reglages.JOUEURS = {
 	invulnerabilite = 5, -- s de protection (ForceField) à chaque apparition ; frapper l'arrête aussitôt
 	angleCorpsACorps = 60, -- degrés au plus entre la visée et la cible, corps à corps
 	angleTir = 12, -- degrés au plus entre la visée et la cible, à distance (aide à la visée, utile sur mobile)
+	-- Part de l'intervalle entre deux coups (1 / cadence) exigée par le serveur : le réseau rapproche parfois deux coups
+	-- que le client a bien espacés. Le client, lui, exige l'intervalle entier (il ne montre que des coups acceptés).
+	toleranceCadence = 0.85,
 	porteePrise = 10, -- studs au plus entre le personnage et le porte-arme pour prendre une arme
 	-- s : une victime qui meurt (coup, Reset, chute dans le vide) ou quitte le serveur moins de delaiVol après le dernier
 	-- coup reçu donne une part de son argent à l'auteur de ce coup (spec, « Après la relecture »)

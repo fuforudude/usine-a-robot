@@ -28,9 +28,11 @@ function ReglesArmes.viseeValable(visee: unknown): boolean
 	return typeof(visee) == "Vector3" and fini(visee.X) and fini(visee.Y) and fini(visee.Z)
 end
 
---- Un coup est-il permis à `maintenant`, le précédent (retenu) ayant eu lieu à `dernier` (nil : aucun) ?
-function ReglesArmes.coupPermis(dernier: number?, maintenant: number, arme: Reglages.Arme): boolean
-	return dernier == nil or maintenant - dernier >= 1 / arme.cadence
+--- Un coup est-il permis à `maintenant`, le précédent (retenu, compté par joueur) ayant eu lieu à `dernier` (nil :
+--- aucun) ? `tolerance` (1 par défaut) : la fraction de l'intervalle 1 / cadence exigée ; le serveur passe
+--- Reglages.JOUEURS.toleranceCadence, car le réseau rapproche deux coups que le client a espacés.
+function ReglesArmes.coupPermis(dernier: number?, maintenant: number, arme: Reglages.Arme, tolerance: number?): boolean
+	return dernier == nil or maintenant - dernier >= (tolerance or 1) / arme.cadence
 end
 
 -- L'angle (radians) entre deux directions, compté à plat (hauteur ignorée) au corps à corps : un coup au contact se
@@ -89,6 +91,38 @@ function ReglesArmes.cible(
 		end
 	end
 	return choisi
+end
+
+-- Le trajet d'un coup : la cible touchée (nil : aucune), la direction du tir (unitaire) et son bout, envoyé dans Coup.
+export type Trajet = { cible: Candidat?, direction: Vector3, fin: Vector3 }
+
+--- Le trajet d'un coup de cette arme tiré de `origine` (la racine du tireur) vers `visee`, le même pour le serveur qui le
+--- joue et pour le client du tireur qui le montre aussitôt (spec 2026-12-17-armes-etages : ce qu'on voit toucher touche).
+--- Cible : ReglesArmes.cible. Direction : vers la cible (aide à la visée), sinon la visée, sinon `devant`. Bout : au corps
+--- à corps l'origine ; un projectile, le bout de sa portée (seul ce qu'il touchera en vol sera blessé) ; un rayon, la
+--- cible, sinon le premier obstacle (`obstacle(origine, axe)` : point touché ou nil), sinon le bout de sa portée.
+function ReglesArmes.trajet(
+	attaquant: any,
+	origine: Vector3,
+	visee: Vector3,
+	arme: Reglages.Arme,
+	candidats: { Candidat },
+	visible: (Vector3) -> boolean,
+	devant: Vector3,
+	obstacle: (Vector3, Vector3) -> Vector3?
+): Trajet
+	local cible = ReglesArmes.cible(attaquant, origine, visee, arme, candidats, visible, devant)
+	local axe = (if cible then cible.position else visee) - origine
+	local direction = if axe.Magnitude > 1e-3 then axe.Unit else devant
+	local fin = origine
+	if arme.projectile then
+		fin = origine + direction * arme.portee
+	elseif arme.distance then
+		fin = if cible
+			then cible.position
+			else obstacle(origine, direction * arme.portee) or origine + direction * arme.portee
+	end
+	return { cible = cible, direction = direction, fin = fin }
 end
 
 local function bornee(x: number): number
@@ -151,8 +185,14 @@ function ReglesArmes.impact(
 end
 
 --- Les candidats blessés par une explosion de `rayon` studs en `centre` : racine dans le rayon, vivants, non protégés,
---- jamais le tireur.
-function ReglesArmes.souffle(centre: Vector3, rayon: number, attaquant: any, candidats: { Candidat }): { Candidat }
+--- jamais le tireur, et en vue du centre (`visible(position)` : rien de solide entre eux, le souffle ne passe pas un mur).
+function ReglesArmes.souffle(
+	centre: Vector3,
+	rayon: number,
+	attaquant: any,
+	candidats: { Candidat },
+	visible: (Vector3) -> boolean
+): { Candidat }
 	local touches = {}
 	for _, candidat in candidats do
 		if
@@ -160,6 +200,7 @@ function ReglesArmes.souffle(centre: Vector3, rayon: number, attaquant: any, can
 			and candidat.vivant
 			and not candidat.protege
 			and (candidat.position - centre).Magnitude <= rayon
+			and visible(candidat.position)
 		then
 			table.insert(touches, candidat)
 		end

@@ -5,28 +5,6 @@ return function()
 	local Reglages = require(ReplicatedStorage.Partage.Reglages)
 	local Ressenti = require(ReplicatedStorage.Partage.Ressenti)
 
-	local ORIGINE = Vector3.new(0, 3, 0)
-
-	describe("Le point d'impact d'un coup", function()
-		it("reste au point visé quand il est à portée", function()
-			local p = Ressenti.pointImpact(ORIGINE, Vector3.new(0, 3, -5), 7)
-			expect((p - Vector3.new(0, 3, -5)).Magnitude < 1e-6).to.equal(true)
-		end)
-
-		it("est ramené à la portée de l'arme quand la visée est plus loin", function()
-			local p = Ressenti.pointImpact(ORIGINE, Vector3.new(0, 3, -100), 7)
-			expect((p - Vector3.new(0, 3, -7)).Magnitude < 1e-6).to.equal(true)
-		end)
-
-		it("ne produit jamais de point absurde (visée NaN ou infinie, visée sur soi)", function()
-			for _, visee in { Vector3.new(0 / 0, 0, 0), Vector3.new(math.huge, 0, 0), ORIGINE } do
-				local p = Ressenti.pointImpact(ORIGINE, visee, 7)
-				expect(p.X == p.X and p.Y == p.Y and p.Z == p.Z and p.Magnitude < math.huge).to.equal(true)
-				expect((p - ORIGINE).Magnitude <= 7 + 1e-6).to.equal(true)
-			end
-		end)
-	end)
-
 	local function etat(achats, etages)
 		return { achats = achats, etages = etages or 0 }
 	end
@@ -141,13 +119,31 @@ return function()
 			end
 		)
 
-		it("lève le bras tendu à l'élan, autour de l'épaule, même pour une épaule tournée (R6)", function()
-			for _, c0 in { CFrame.new(1, 0.5, 0), CFrame.new(1, 0.5, 0) * CFrame.Angles(0, math.rad(90), 0) } do
-				local leve = Ressenti.leverBras(c0, R.bras)
-				local devant = (leve * c0:Inverse()):VectorToWorldSpace(Vector3.new(0, 0, -1))
-				expect(devant.Y > 0.5).to.equal(true)
-				expect((leve.Position - c0.Position).Magnitude < 1e-6).to.equal(true)
+		-- La jointure de l'épaule (AnimationConstraint de l'Avatar Joint Upgrade, ou Motor6D) place le bras par
+		-- repère * Transform : le décalage du geste, ajouté à gauche de Transform, doit tourner le bras autour de l'axe
+		-- gauche-droite du torse, quelle que soit l'orientation du repère (attache R15, C0 tourné du R6).
+		it("lève le bras à l'élan, autour de l'épaule, quelle que soit l'orientation de la jointure", function()
+			local reperes = { CFrame.new(1, 0.5, 0), CFrame.new(1, 0.5, 0) * CFrame.Angles(0, math.rad(90), 0) }
+			for _, repere in reperes do
+				local decalage = Ressenti.leverBras(repere, R.bras)
+				local bras = (repere * decalage):VectorToWorldSpace(repere:VectorToObjectSpace(Vector3.new(0, -1, 0)))
+				expect(bras.Z < -0.5).to.equal(true) -- le bras pendant part vers l'avant (-Z du torse) et monte
+				expect(bras.Y > -0.5).to.equal(true)
+				expect(decalage.Position.Magnitude < 1e-6).to.equal(true) -- il tourne sur l'épaule
 			end
+		end)
+
+		it("lève le bras, frappe plus bas que le repos, puis le rend au repos à la fin du geste", function()
+			expect(math.abs(Ressenti.angleBras(0))).to.equal(0)
+			expect(math.abs(Ressenti.angleBras(R.dureeGeste * 0.3) - R.bras) < 1e-6).to.equal(true)
+			expect(math.abs(Ressenti.angleBras(R.dureeGeste * 0.55) + R.bras / 2) < 1e-6).to.equal(true)
+			expect(math.abs(Ressenti.angleBras(R.dureeGeste))).to.equal(0)
+			expect(math.abs(Ressenti.angleBras(R.dureeGeste + 5))).to.equal(0)
+			expect(Ressenti.angleBras(R.dureeGeste * 0.15) > 0).to.equal(true)
+		end)
+
+		it("est un grand mouvement du bras : au moins 90 degrés de l'élan à la frappe", function()
+			expect(R.bras * 1.5 >= 90).to.equal(true)
 		end)
 
 		it("est ample et lisible : plus d'un demi-tour de bascule, moins d'une demi-seconde", function()

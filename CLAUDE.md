@@ -22,7 +22,7 @@ Rojo : `default.project.json` (jeu), `test.project.json` (tests). Studio n'est j
 - `Regles` : règles d'achat (`refusAchat`, `boutonVisible`, `prix`), revenu, `dureeTrajet` (source unique de l'instant de vente).
 - `ReglesPotions` : potion d'un achat, cadence des distributeurs, vitesse et dégâts sous effet.
 - `ReglesCombat` : stats, améliorations, validation d'une demande, simulation déterministe, récompenses.
-- `Remotes` : création et accès des RemoteEvent, type `EtatJoueur`. `Nombres` : affichage des nombres (arrondi vers le bas). `Ressenti` : règles pures du retour au clic et des effets d'arme (point d'impact, achats nouveaux, son d'une arme).
+- `Remotes` : création et accès des RemoteEvent, type `EtatJoueur`. `Nombres` : affichage des nombres (arrondi vers le bas). `Ressenti` : règles pures du retour au clic et des effets d'arme (achats nouveaux, son d'une arme, geste du bras). `Visee` : le trajet d'un coup (`ReglesArmes.trajet` sur les personnages et la ligne de vue du jeu), le même pour le serveur qui le joue et le client du tireur qui le montre aussitôt.
 - `PlacementRobots`, `MarquesRobots` : où est un robot sur le tapis, sa chute, quelles portes il a franchies.
 - `CollecteurAffichage`, `MiseEnPage`, `MiseEnPageCombat`, `EquipeCombat`, `DeroulCombat`, `CameraCombat` : logique pure de l'interface et de la lecture des combats.
 
@@ -42,7 +42,7 @@ Rojo : `default.project.json` (jeu), `test.project.json` (tests). Studio n'est j
 **Remotes** (`src/partage/Remotes.luau`, créés par le serveur dans `ReplicatedStorage.Remotes`) :
 - Serveur vers client (armes, spec `2026-12-17-armes-etages`) : `Coup(auteur, arme, numero, depart, fin)` à tous pour chaque coup accepté ; `Impact(auteur, numero, position)` à tous quand un projectile (simulé par le serveur, `Armes.avancerTirs`) s'arrête. Dégâts déjà donnés.
 - Serveur vers client : `EtatJoueur(etat)` au propriétaire, état complet à chaque changement ; `NaissancePiece(parcelle, trajet, depart)` à tous (trajet = id du générateur, depart = `GetServerTimeNow()`) ; `Message(texte, genre)` ; `Combat(deroule)` (déjà calculé, gains déjà crédités).
-- Client vers serveur (armes) : `Attaquer(visee, numero?)` ; le serveur choisit la cible (`ReglesArmes.cible`, corps à corps à plat avec le regard), simule les projectiles (`ReglesArmes.impact`, `souffle`) et lit l'attribut `MultiplicateurDegats` du joueur (`ReglesPotions.degats`).
+- Client vers serveur (armes) : `Attaquer(visee, numero?)` ; le serveur choisit la cible (`ReglesArmes.cible`, corps à corps à plat avec le regard ; trajet par `Visee.trajet`, que le client du tireur prédit à l'identique et recale sur `Coup`), cadence par joueur avec la marge `JOUEURS.toleranceCadence`, simule les projectiles (`ReglesArmes.impact`, `souffle`) et lit l'attribut `MultiplicateurDegats` du joueur (`ReglesPotions.degats`).
 - Client vers serveur : `LancerCombat(equipe, niveau)` (3 types débloqués, niveau 1 à `niveauJouable`) ; `AmeliorerRobot(type)` ; `ChoisirNiveau(niveau)` (étage choisi dans le popup de la cabine : entier de 0 à `EtatJoueur.etages`, joueur dans la cabine (`ReglesCabine.dansLaCabine`, règle commune au serveur, au popup et à la caméra), cadence `ASCENSEUR.delaiDemande` ; refus silencieux). Demande malformée ou trop rapprochée (`COMBAT.delaiDemande`) ignorée.
 - Potions : aucun remote (invite du distributeur, puis `Tool.Activated`, vérifiés par le serveur : portée, vivant, potion en main, délai).
 - Achats et vidage du collecteur : aucun remote, le serveur écoute `Touched` sur les boutons et sur la plaque.

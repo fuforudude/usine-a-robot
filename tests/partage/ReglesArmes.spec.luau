@@ -232,9 +232,66 @@ return function()
 		it("blesse par l'explosion tous les joueurs dans son rayon, sauf le tireur", function()
 			local pres, loin = candidat(LUI, 3, 0), candidat(AUTRE, 10, 0)
 			local soi, protege = candidat(MOI, 1, 0), candidat("p", 0, 2, { protege = true })
-			local touches = ReglesArmes.souffle(Vector3.new(0, 3, 0), 6, MOI, { pres, loin, soi, protege })
+			local touches = ReglesArmes.souffle(Vector3.new(0, 3, 0), 6, MOI, { pres, loin, soi, protege }, toujours)
 			expect(#touches).to.equal(1)
 			expect(touches[1]).to.equal(pres)
+		end)
+
+		it("n'atteint pas par son souffle un joueur derrière un mur", function()
+			local cache = candidat(LUI, 3, 0)
+			expect(#ReglesArmes.souffle(Vector3.new(0, 3, 0), 6, MOI, { cache }, jamais)).to.equal(0)
+		end)
+	end)
+
+	-- Le serveur joue ce trajet (Armes.attaquer) et le client du tireur le prédit avec la même règle (Visee.trajet) :
+	-- le tir montré part là où le serveur l'envoie (aide à la visée comprise).
+	describe("Trajet d'un coup, le même pour le serveur et le tir montré au tireur", function()
+		local rivet = assert(ReglesArmes.arme("cheminee"))
+		local laser = assert(ReglesArmes.arme("panneaux_solaires"))
+		local eclairs = Reglages.ARMES_ETAGES.lance_eclairs
+		local NORD = Vector3.new(0, 0, -1)
+		local function aucun(): Vector3?
+			return nil
+		end
+		-- La cible est à 5 degrés de la visée : l'aide à la visée la choisit.
+		local lui = candidat(LUI, -20 * math.tan(math.rad(5)), -20)
+
+		it("envoie le projectile vers la cible choisie par l'aide à la visée, pas vers la souris", function()
+			local t = ReglesArmes.trajet(MOI, ORIGINE, DEVANT, rivet, { lui }, toujours, NORD, aucun)
+			expect(t.cible).to.equal(lui)
+			expect((t.direction - (lui.position - ORIGINE).Unit).Magnitude < 1e-6).to.equal(true)
+			expect((t.fin - (ORIGINE + t.direction * rivet.portee)).Magnitude < 1e-6).to.equal(true)
+		end)
+
+		it("arrête le laser et l'éclair sur la cible choisie", function()
+			for _, arme in { laser, eclairs } do
+				local t = ReglesArmes.trajet(MOI, ORIGINE, DEVANT, arme, { lui }, toujours, NORD, aucun)
+				expect(t.cible).to.equal(lui)
+				expect(t.fin).to.equal(lui.position)
+			end
+		end)
+
+		it("sans cible, arrête un rayon sur le premier obstacle, sinon au bout de sa portée", function()
+			local mur = Vector3.new(0, 3, -12)
+			local t = ReglesArmes.trajet(MOI, ORIGINE, DEVANT, laser, {}, toujours, NORD, function()
+				return mur
+			end)
+			expect(t.cible).never.to.be.ok()
+			expect(t.fin).to.equal(mur)
+			local libre = ReglesArmes.trajet(MOI, ORIGINE, DEVANT, laser, {}, toujours, NORD, aucun)
+			expect((libre.fin - (ORIGINE + NORD * laser.portee)).Magnitude < 1e-6).to.equal(true)
+		end)
+
+		it("tire droit devant quand la visée tombe sur l'origine", function()
+			local t = ReglesArmes.trajet(MOI, ORIGINE, ORIGINE, rivet, { lui }, toujours, NORD, aucun)
+			expect((t.direction - NORD).Magnitude < 1e-6).to.equal(true)
+		end)
+
+		it("ne tire rien au corps à corps : le coup reste sur le tireur", function()
+			local contact = candidat(LUI, 0, -3)
+			local t = ReglesArmes.trajet(MOI, ORIGINE, DEVANT, corps, { contact }, toujours, NORD, aucun)
+			expect(t.cible).to.equal(contact)
+			expect(t.fin).to.equal(ORIGINE)
 		end)
 	end)
 
@@ -252,6 +309,15 @@ return function()
 			expect(ReglesArmes.coupPermis(nil, 10, corps)).to.equal(true)
 			expect(ReglesArmes.coupPermis(0, 0.9 / corps.cadence, corps)).to.equal(false)
 			expect(ReglesArmes.coupPermis(0, 1 / corps.cadence, corps)).to.equal(true)
+		end)
+
+		it("laisse au serveur une petite marge pour la gigue du réseau, jamais au client", function()
+			local marge = Reglages.JOUEURS.toleranceCadence
+			expect(marge >= 0.7 and marge < 1).to.equal(true)
+			local proche = (marge + 0.05) / corps.cadence -- deux clics rapprochés par le réseau
+			expect(ReglesArmes.coupPermis(0, proche, corps, marge)).to.equal(true)
+			expect(ReglesArmes.coupPermis(0, proche, corps)).to.equal(false)
+			expect(ReglesArmes.coupPermis(0, (marge - 0.05) / corps.cadence, corps, marge)).to.equal(false)
 		end)
 	end)
 

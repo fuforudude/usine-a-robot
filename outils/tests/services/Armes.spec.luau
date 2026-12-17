@@ -73,6 +73,16 @@ return function()
 			expect(vie(victime)).to.equal(Reglages.JOUEURS.vie - Reglages.PAR_ID.cuve.effet.arme.degats)
 		end)
 
+		essai("accepte un coup que le réseau a un peu rapproché du précédent (marge de cadence)", function(b)
+			local tueur, victime, _, racine = duel(b)
+			armer(b, tueur, "cuve")
+			local arme = Reglages.PAR_ID.cuve.effet.arme
+			b.envoyer(tueur, "Attaquer", racine.Position)
+			b.avancer((Reglages.JOUEURS.toleranceCadence + 0.05) / arme.cadence)
+			b.envoyer(tueur, "Attaquer", racine.Position)
+			expect(vie(victime)).to.equal(Reglages.JOUEURS.vie - 2 * arme.degats)
+		end)
+
 		essai("refuse une cible trop loin, et un tir sans ligne de vue", function(b)
 			local tueur, victime, _, racine = duel(b)
 			armer(b, tueur, "cuve")
@@ -206,6 +216,38 @@ return function()
 			expect(vie(victime)).to.equal(Reglages.JOUEURS.vie - degats)
 			expect(vie(voisin)).to.equal(Reglages.JOUEURS.vie - degats)
 			expect(vie(tueur)).to.equal(Reglages.JOUEURS.vie)
+		end)
+
+		essai("le souffle de l'explosion ne passe pas à travers un mur", function(b)
+			local tueur, victime, _, racine = duel(b)
+			local voisin = b.rejoindre(3)
+			b.avancer(0.2)
+			local racineVoisin = b.apparaitre(voisin)
+			b.avancer(PROTECTION + 0.1)
+			racineVoisin.Position = Vector3.new(4, 3, -5)
+			-- Un mur entre le point d'explosion et le voisin, et seulement là.
+			b.Workspace.Raycast = function(_, origine, direction)
+				local vise = origine + direction
+				return if (vise - racineVoisin.Position).Magnitude < 1e-3 then { Position = origine } else nil
+			end
+			armer(b, tueur, "entrepot")
+			b.envoyer(tueur, "Attaquer", racine.Position)
+			voler(b, 0.5)
+			expect(vie(victime)).to.equal(Reglages.JOUEURS.vie - Reglages.PAR_ID.entrepot.effet.arme.degats)
+			expect(vie(voisin)).to.equal(Reglages.JOUEURS.vie)
+		end)
+
+		essai("envoie le projectile vers la cible de l'aide à la visée, comme le tir montré au tireur", function(b)
+			local tueur, victime, racineTueur, racine = duel(b)
+			armer(b, tueur, "cheminee")
+			-- Visée à 5 degrés de la cible : l'aide à la visée la choisit, le serveur annonce le tir dans sa direction.
+			local visee = racineTueur.Position + Vector3.new(math.tan(math.rad(5)) * 5, 0, -5)
+			b.envoyer(tueur, "Attaquer", visee)
+			local coup = dernier(b, "Coup", "tous")
+			local direction = (coup[7] - coup[6]).Unit
+			expect((direction - (racine.Position - racineTueur.Position).Unit).Magnitude < 1e-6).to.equal(true)
+			voler(b, 0.5)
+			expect(vie(victime)).to.equal(Reglages.JOUEURS.vie - Reglages.PAR_ID.cheminee.effet.arme.degats)
 		end)
 
 		essai("le fusil laser touche aussitôt, son rayon s'arrête sur la cible", function(b)

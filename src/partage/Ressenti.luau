@@ -6,17 +6,6 @@ local Reglages = require(ReplicatedStorage.Partage.Reglages)
 
 local Ressenti = {}
 
---- Le point où un coup « tombe » (bout d'un rayon prédit par le tireur) : le point visé, ramené à `portee` studs de `origine` s'il est plus
---- loin. Une visée illisible (NaN, infinie) ou sur soi donne le point à `portee` droit devant (-Z).
-function Ressenti.pointImpact(origine: Vector3, visee: Vector3, portee: number): Vector3
-	local vers = visee - origine
-	local longueur = vers.Magnitude
-	if not (longueur > 1e-3 and longueur < math.huge) then
-		return origine + Vector3.new(0, 0, -portee)
-	end
-	return origine + vers * (math.min(longueur, portee) / longueur)
-end
-
 export type Achats = { achats: { [string]: boolean }, etages: number }
 
 --- Les identifiants d'achat de `apres` absents de `avant` (un étage acheté compte : l'id de son bouton). Au premier état
@@ -53,11 +42,45 @@ function Ressenti.basculeC1(origine: CFrame, degres: number): CFrame
 	return origine * CFrame.Angles(math.rad(degres), 0, 0)
 end
 
---- Le C0 de l'épaule droite (Motor6D) qui lève le bras de `degres` vers le haut (négatif : vers le bas), autour de
---- l'épaule et de l'axe gauche-droite du torse, quelle que soit l'orientation de la jointure (R15 ou R6).
-function Ressenti.leverBras(origine: CFrame, degres: number): CFrame
-	local epaule = CFrame.new(origine.Position)
-	return epaule * CFrame.Angles(math.rad(degres), 0, 0) * epaule:Inverse() * origine
+--- Le décalage à ajouter à gauche du Transform de l'épaule droite (AnimationConstraint de l'Avatar Joint Upgrade, ou
+--- Motor6D) pour lever le bras de `degres` vers le haut (négatif : vers le bas), autour de l'épaule et de l'axe
+--- gauche-droite du torse. `repere` : le repère de la jointure dans le torse (Attachment0.CFrame, ou C0 d'un Motor6D),
+--- dont seule l'orientation compte (R15 ou R6 tourné).
+function Ressenti.leverBras(repere: CFrame, degres: number): CFrame
+	local orientation = repere.Rotation
+	return orientation:Inverse() * CFrame.Angles(math.rad(degres), 0, 0) * orientation
+end
+
+-- Quadratique : accélère (In), freine (Out) ou les deux (InOut), de 0 à 1.
+local function adoucir(x: number, sens: "In" | "Out" | "InOut"): number
+	if sens == "In" then
+		return x * x
+	elseif sens == "Out" then
+		return 1 - (1 - x) * (1 - x)
+	end
+	return if x < 0.5 then 2 * x * x else 1 - (-2 * x + 2) ^ 2 / 2
+end
+
+-- Le geste du bras au corps à corps : élan (lever de `bras`), frappe (jusqu'à `bras / 2` sous le repos), retour.
+local ETAPES_BRAS: { { part: number, vers: number, sens: "In" | "Out" | "InOut" } } = {
+	{ part = 0.3, vers = 1, sens = "Out" },
+	{ part = 0.25, vers = -0.5, sens = "In" },
+	{ part = 0.45, vers = 0, sens = "InOut" },
+}
+
+--- L'angle (degrés, positif vers le haut) du bras qui frappe au corps à corps, `t` secondes après le début du geste
+--- (Reglages.RESSENTI : bras, dureeGeste) ; 0 avant et après. Mêmes temps que la bascule de l'arme (Attaque).
+function Ressenti.angleBras(t: number): number
+	local R = Reglages.RESSENTI
+	local debut, depuis = 0, 0
+	for _, etape in ETAPES_BRAS do
+		local duree = R.dureeGeste * etape.part
+		if t < debut + duree and t >= 0 then
+			return R.bras * (depuis + (etape.vers - depuis) * adoucir((t - debut) / duree, etape.sens))
+		end
+		debut, depuis = debut + duree, etape.vers
+	end
+	return 0
 end
 
 --- La bouche d'une arme : le bout du canon (cylindre de `longueur` studs centré en `centre`, d'axe `axe`), du côté où l'arme
