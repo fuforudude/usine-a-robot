@@ -109,9 +109,11 @@ return function(R, Disposition)
 		{ "Baril", 35.5, -38.6 },
 		{ "Baril", 37.9, -37.8 },
 		{ "Cone", 31.5, -47.5 },
-		{ "Caisses", -5.5, 46.5 }, -- au fond, à droite de l'escalier de l'étage (coin gauche)
-		{ "Baril", -0.8, 48 },
-		{ "Baril", 2.6, 48 },
+		-- Au fond, entre le pied de l'escalier de l'étage (x = -10) et le palier de l'ascenseur (z < 45) : deux barils et un
+		-- cône, la caisse n'y tient plus.
+		{ "Baril", -3.4, 47.6 },
+		{ "Baril", -7.4, 47.9 },
+		{ "Cone", -0.4, 47.4 },
 		{ "Cone", -7.6, -48.3 }, -- devant le portail (z de -52 à -50), sans le toucher
 		{ "Cone", -13.4, -48.6 }, -- contre le mur avant, derrière le bouton du mur (z de -46 à -42)
 	}

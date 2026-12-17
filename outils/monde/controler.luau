@@ -24,7 +24,8 @@ local TOLERANCE = 0.01
 -- toute l'emprise, en agrandissant les pièces ; piliers des pans tous les 30 à 45 studs).
 -- Armes (2026-12-16) : 6 988 comptées (cinq porte-armes de 7 pièces et le champ de force du portail, 36 par parcelle, à
 -- la place des cinq décors de la rangée de droite, 37 par parcelle). Les Tools (ServerStorage.Armes) ne comptent pas.
-local BUDGET = 7000
+-- Étage 2 et ascenseur (2026-12-17) : plafond relevé à 12 000 (décision de l'utilisateur, avec StreamingEnabled).
+local BUDGET = 12000
 -- Peinture au sol : plaques plates dont le dessus est à y <= 0,4 (couches du sol de Parcelles.luau, jusqu'à 0,36).
 local SOL_PEINT = 0.4
 

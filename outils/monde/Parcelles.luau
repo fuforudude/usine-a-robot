@@ -126,6 +126,12 @@ return function(R, Disposition, Reglages)
 		atelier_mechas = rgb(200, 60, 40),
 		atelier_titans = rgb(40, 70, 140),
 		forge_colosses = rgb(48, 44, 52),
+		-- Étage 2 : palette néon, propre à l'étage (magenta, émeraude, ivoire, cuivre, bleu abysse).
+		atelier_cyborgs = rgb(215, 70, 150),
+		atelier_sentinelles = rgb(40, 180, 130),
+		atelier_gardiens = rgb(235, 225, 200),
+		fonderie_geants = rgb(190, 105, 60),
+		forge_leviathans = rgb(24, 70, 120),
 	}
 
 	local machines = {}
@@ -247,6 +253,56 @@ return function(R, Disposition, Reglages)
 		poser("Chapeau", { 5.6, 0.6, 5 }, { 0, 9.5, 0.6 }, SOMBRE)
 	end
 
+	-- Étage 2 : une tête de cyborg mi-chrome, une parabole de guet, un bouclier et sa lance, un creuset qui coule, un
+	-- serpent de mer qui sort de ses anneaux.
+	function machines.atelier_cyborgs(poser)
+		poser("Cou", { 1.2, 1, 1.2 }, { 0, 6.3, 0.6 }, SOMBRE, { axe = "Y" })
+		poser("Crane", { 3, 3, 2.6 }, { 0, 8.3, 0.6 }, rgb(215, 70, 150))
+		poser("Demi", { 1.6, 3.2, 2.8 }, { 0.8, 8.3, 0.6 }, rgb(205, 212, 222), { reflet = 0.3 })
+		poser("OeilRouge", { 0.8, 0.8, 0.2 }, { 0.8, 8.6, -0.85 }, ROUGE, NEON)
+		poser("Oeil", { 0.6, 0.6, 0.2 }, { -0.75, 8.6, -0.75 }, CYAN, NEON)
+	end
+
+	function machines.atelier_sentinelles(poser)
+		poser("Mat", { 0.8, 2, 0.8 }, { 0, 6.8, 0.6 }, SOMBRE, { axe = "Y" })
+		poser("Parabole", { 3.8, 3.8, 0.4 }, { 0, 8.1, 1.2 }, BLANC, { axe = "Z", angles = { 20, 0, 0 } })
+		poser(
+			"Oeil",
+			{ 1.1, 1.1, 1.1 },
+			{ 0, 8.1, 0.55 },
+			rgb(150, 255, 120),
+			{ boule = true, materiau = MATERIAU.Neon }
+		)
+		poser("Cornet", { 0.3, 0.3, 1.6 }, { 0, 8.1, -0.4 }, SOMBRE, { axe = "Z", traversable = true })
+	end
+
+	function machines.atelier_gardiens(poser)
+		poser("Bordure", { 4.6, 4.2, 0.4 }, { 0, 7.9, 0.8 }, OR)
+		poser("Bouclier", { 4.2, 3.8, 0.6 }, { 0, 7.9, 0.5 }, rgb(70, 95, 180))
+		poser("Umbo", { 1.2, 1.2, 1.2 }, { 0, 7.9, 0.2 }, OR, { boule = true, reflet = 0.2 })
+		poser("Lance", { 0.3, 3.6, 0.3 }, { 2.7, 7.6, 0.6 }, ACIER, { axe = "Y" })
+		poser("Pointe", { 0.5, 0.6, 0.5 }, { 2.7, 9.7, 0.6 }, OR, { angles = { 0, 45, 0 } })
+	end
+
+	function machines.fonderie_geants(poser)
+		for _, x in { -2.6, 2.6 } do
+			poser("Montant", { 0.6, 3.6, 0.6 }, { x, 7.6, 0.6 }, SOMBRE)
+		end
+		poser("Axe", { 5.8, 0.5, 0.5 }, { 0, 9.1, 0.6 }, ACIER, { axe = "X" })
+		poser("Creuset", { 3, 2.8, 3 }, { 0, 7.9, 0.8 }, rgb(70, 55, 45), { axe = "Y", angles = { -25, 0, 0 } })
+		poser("Coulee", { 0.6, 2.7, 0.6 }, { 0, 7.15, -1.4 }, ORANGE, NEON)
+	end
+
+	function machines.forge_leviathans(poser)
+		local abysse, nageoire = rgb(24, 70, 120), rgb(40, 170, 180)
+		poser("Anneau", { 2.6, 1.4, 1.4 }, { -1.3, 6.5, 1.8 }, abysse, { axe = "X" })
+		poser("Anneau", { 2.6, 1.4, 1.4 }, { 1.3, 6.5, -0.6 }, abysse, { axe = "X" })
+		poser("Cou", { 1.1, 2.6, 1.1 }, { 0.2, 7.9, 0.6 }, abysse, { axe = "Y", angles = { 0, 0, 12 } })
+		poser("Tete", { 2, 1.1, 2.6 }, { -0.1, 9.3, 0.1 }, abysse)
+		poser("Oeil", { 1.6, 0.3, 0.2 }, { -0.1, 9.5, -1.25 }, CYAN, NEON)
+		poser("Nageoire", { 0.3, 1.6, 1.6 }, { 0.3, 8.4, 1.6 }, nageoire, { angles = { 35, 0, 0 } })
+	end
+
 	local function generateur(id, poser)
 		-- Deux dalles posées au sol, dessus à 0,4 (liseré jaune, un peu plus large) et 0,6 (tôle sombre) : jamais deux
 		-- dessus à la même hauteur (controler.luau : couchesDistinctes).
@@ -278,6 +334,11 @@ return function(R, Disposition, Reglages)
 		turbo = rgb(235, 100, 40),
 		hologramme = rgb(120, 220, 230),
 		noyau_quantique = rgb(120, 70, 200),
+		aimants_supra = rgb(70, 80, 200),
+		reacteur_fusion = rgb(240, 120, 40),
+		nanites = rgb(60, 200, 150),
+		matrice_neurale = rgb(200, 60, 170),
+		singularite = rgb(60, 30, 100),
 	}
 
 	local portiques = {}
@@ -404,6 +465,59 @@ return function(R, Disposition, Reglages)
 		end
 	end
 
+	-- Étage 2 : un aimant rouge et bleu et son champ, un tore et son plasma, une cuve de nanites, une matrice lumineuse,
+	-- un trou noir et son disque.
+	function portiques.aimants_supra(poser)
+		poser("Aimant", { 2.6, 1.1, 2.4 }, { -1.5, 8.45, 0 }, ROUGE)
+		poser("Aimant", { 2.6, 1.1, 2.4 }, { 1.5, 8.45, 0 }, BLEU)
+		poser("Champ", { 4.4, 0.2, 1.2 }, { 0, 7.1, 0 }, CYAN, NEON)
+	end
+
+	function portiques.reacteur_fusion(poser)
+		poser("Tore", { 3.6, 0.9, 3.6 }, { 0, 8.35, 0 }, SOMBRE, { axe = "Y" })
+		poser(
+			"Plasma",
+			{ 1.2, 1.2, 1.2 },
+			{ 0, 8.4, 0 },
+			rgb(255, 210, 140),
+			{ boule = true, materiau = MATERIAU.Neon }
+		)
+		for _, x in { -3.2, 3.2 } do
+			poser("Bobine", { 0.2, 4, 2 }, { x, 4, 0 }, ORANGE, NEON)
+		end
+	end
+
+	function portiques.nanites(poser)
+		poser("Cuve", { 4.4, 1.1, 2.8 }, { 0, 8.45, 0 }, VERRE, { transparence = 0.5, traversable = true })
+		for _, c in { { -1.2, 8.3, 0.4 }, { 0.3, 8.55, -0.5 }, { 1.4, 8.2, 0.3 } } do
+			poser("Nanite", { 0.35, 0.35, 0.35 }, c, rgb(120, 255, 200), {
+				materiau = MATERIAU.Neon,
+				angles = { 45, 45, 0 },
+				traversable = true,
+			})
+		end
+		for _, x in { -1.5, 1.5 } do
+			poser("Diffuseur", { 0.5, 0.2, 0.5 }, { x, 7.1, 0 }, rgb(120, 255, 200), NEON)
+		end
+	end
+
+	function portiques.matrice_neurale(poser)
+		poser("Boitier", { 5, 1, 2.6 }, { 0, 8.4, 0 }, SOMBRE)
+		poser("Grille", { 4.4, 0.1, 2 }, { 0, 8.95, 0 }, rgb(230, 70, 200), NEON)
+		for _, x in { -3.1, 3.1 } do
+			poser("Fibre", { 0.2, 5.6, 0.3 }, { x, 4, 0 }, rgb(230, 70, 200), NEON)
+		end
+	end
+
+	function portiques.singularite(poser)
+		poser("Trou", { 1.6, 1.6, 1.6 }, { 0, 8.2, 0 }, rgb(10, 8, 16), { boule = true, reflet = 0.4 })
+		poser("Disque", { 3.4, 0.12, 3.4 }, { 0, 8.2, 0 }, rgb(170, 90, 255), {
+			axe = "Y",
+			materiau = MATERIAU.Neon,
+			traversable = true,
+		})
+	end
+
 	local function ameliorateur(id, poser)
 		local couleur = COULEUR_AMELIORATEUR[id]
 		for _, x in { -4, 4 } do
@@ -463,6 +577,115 @@ return function(R, Disposition, Reglages)
 	decors.mur_gauche, decors.mur_droit, decors.mur_fond = mur, mur, mur
 	decors.mur_gauche_etage_1, decors.mur_droit_etage_1 = mur, mur
 	decors.mur_fond_etage_1, decors.mur_avant_etage_1 = mur, mur
+	decors.mur_gauche_etage_2, decors.mur_droit_etage_2 = mur, mur
+	decors.mur_fond_etage_2, decors.mur_avant_etage_2 = mur, mur
+
+	-- Ascenseur (Disposition.ASCENSEUR, spec 2026-12-17-etage-2-ascenseur) : cage vitrée sur toute la hauteur, à quatre
+	-- poteaux, ceinturée d'un socle, d'un linteau à la couleur de la parcelle au-dessus de chaque porte et d'un chapeau ;
+	-- porte côté -X à chaque niveau (PortePalier<n>), voyant de la couleur du niveau au-dessus. Tout le décor est dans
+	-- l'épaisseur de la paroi (0,5 stud) : le puits reste libre pour la cabine, qui y glisse avec 0,5 stud de jeu.
+	-- Cabine (Model « Cabine », PrimaryPart Plancher) à l'arrêt du bas : parois sur trois côtés (soubassement plein, verre
+	-- au-dessus), ouverte côté -X, toit et plafonnier, main courante, tableau de trois boutons (BoutonNiveau0 à 2,
+	-- espacés de 2 studs) de la couleur de leur niveau.
+	local COULEUR_NIVEAU = { VERT, ORANGE, VIOLET }
+	function decors.ascenseur(poser, accent, taille, batiment)
+		local A = Disposition.ASCENSEUR
+		local H, demi = taille.y, taille.x / 2
+		local paroi = demi - 0.5 -- face intérieure de la cage
+		local milieu = demi - 0.3 -- axe des ceintures (0,4 d'épaisseur) ; le voyant dépasse devant elles
+		local VITRE = { transparence = 0.6, materiau = MATERIAU.Glass }
+		for _, sx in { -1, 1 } do
+			for _, sz in { -1, 1 } do
+				poser("Poteau", { 0.5, H, 0.5 }, { sx * (demi - 0.25), H / 2, sz * (demi - 0.25) }, SOMBRE)
+			end
+		end
+		-- Une ceinture : quatre bandes entre les poteaux, de y1 à y2 (sans la face -X pour le socle : les portes).
+		local function ceinture(nom, y1, y2, couleur, sansPorte)
+			local h, l = y2 - y1, 2 * paroi
+			for _, face in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+				if not (sansPorte and face[1] == -1) then
+					local t = if face[1] ~= 0 then { 0.4, h, l } else { l, h, 0.4 }
+					poser(nom, t, { face[1] * milieu, (y1 + y2) / 2, face[2] * milieu }, couleur)
+				end
+			end
+		end
+		ceinture("Socle", 0, 0.6, SOMBRE, true)
+		ceinture("Chapeau", H - 0.6, H, SOMBRE)
+		poser("Toit", { 2 * paroi, 0.5, 2 * paroi }, { 0, H - 0.25, 0 }, SOMBRE, { materiau = MATERIAU.DiamondPlate })
+		-- Vitrage plein sur +X, +Z et -Z ; côté -X, deux bandes de verre et deux chambranles autour des portes.
+		local hautVitre = H - 0.6
+		poser("Vitre", { 0.2, hautVitre - 0.6, 2 * paroi }, { demi - 0.25, H / 2, 0 }, VERRE, VITRE)
+		for _, sz in { -1, 1 } do
+			poser("Vitre", { 2 * paroi, hautVitre - 0.6, 0.2 }, { 0, H / 2, sz * (demi - 0.25) }, VERRE, VITRE)
+			local bord = A.porte.largeur / 2
+			poser("Chambranle", { 0.4, hautVitre, 0.3 }, { -milieu, hautVitre / 2, sz * (bord + 0.15) }, SOMBRE)
+			local large = paroi - bord - 0.3
+			local z = sz * (bord + 0.3 + large / 2)
+			poser("Vitre", { 0.2, hautVitre, large }, { -(demi - 0.25), hautVitre / 2, z }, VERRE, VITRE)
+			-- Guides de la cabine, dans l'épaisseur de la paroi : traversables.
+			poser("Guide", { 0.4, H - 1.2, 0.15 }, { 0, H / 2, sz * (paroi + 0.075) }, ACIER, { traversable = true })
+		end
+		for n, y in A.arrets do
+			ceinture("Linteau", y + A.porte.hauteur, y + A.porte.hauteur + 1, accent)
+			-- Jusque dans l'épaisseur du plancher du dessus : pas de dessus au niveau de sa trappe (couchesDistinctes).
+			local haut = if A.arrets[n + 1] then A.arrets[n + 1] - 0.5 else hautVitre
+			local bas = y + A.porte.hauteur + 1
+			poser("Vitre", { 0.2, haut - bas, A.porte.largeur }, { -(demi - 0.25), (bas + haut) / 2, 0 }, VERRE, VITRE)
+			poser(NOMS.portePalier .. (n - 1), { 0.3, A.porte.hauteur, A.porte.largeur }, {
+				-(demi - 0.25),
+				y + A.porte.hauteur / 2,
+				0,
+			}, rgb(120, 130, 145), { reflet = 0.15 })
+			poser(
+				"Voyant",
+				{ 0.1, 0.5, 1.2 },
+				{ -(demi - 0.05), y + A.porte.hauteur + 0.5, 0 },
+				COULEUR_NIVEAU[n],
+				NEON
+			)
+		end
+
+		-- La cabine, centrée dans la cage, dessous à l'arrêt du rez-de-chaussée.
+		local cabine = nouveau("Model", NOMS.cabine, batiment)
+		local c, y0 = A.cabine, A.arrets[1]
+		local cx, cz = c.x / 2, c.z / 2
+		local function dans(nom, t, centre, couleur, options)
+			local p = poser(nom, t, { centre[1], y0 + centre[2], centre[3] }, couleur, options)
+			p.Parent = cabine
+			return p
+		end
+		local ep = A.epaisseurPlancher
+		cabine.PrimaryPart = dans(NOMS.plancherCabine, { c.x, ep, c.z }, { 0, ep / 2, 0 }, SOMBRE, {
+			materiau = MATERIAU.DiamondPlate,
+		})
+		local bas, toit = 3, c.y - 0.4 -- soubassement de ep à bas, verre de bas au toit
+		dans("Paroi", { 0.3, bas - ep, c.z }, { cx - 0.15, (ep + bas) / 2, 0 }, accent)
+		dans("Vitre", { 0.2, toit - bas, c.z }, { cx - 0.15, (bas + toit) / 2, 0 }, VERRE, VITRE)
+		for _, sz in { -1, 1 } do
+			dans("Paroi", { c.x, bas - ep, 0.3 }, { 0, (ep + bas) / 2, sz * (cz - 0.15) }, accent)
+			dans("Vitre", { c.x, toit - bas, 0.2 }, { 0, (bas + toit) / 2, sz * (cz - 0.15) }, VERRE, VITRE)
+			dans(
+				"Montant",
+				{ 0.3, toit + 0.2 - ep, 0.3 },
+				{ -(cx - 0.15), (ep + toit + 0.2) / 2, sz * (cz - 0.15) },
+				SOMBRE
+			)
+		end
+		dans("Toit", { c.x, 0.4, c.z }, { 0, c.y - 0.2, 0 }, SOMBRE)
+		local plafonnier = dans("Plafonnier", { 3, 0.1, 3 }, { 0, toit - 0.05, 0 }, rgb(255, 236, 205), NEON)
+		local lumiere = R.Instance.new("PointLight")
+		lumiere.Color, lumiere.Range, lumiere.Brightness, lumiere.Shadows = rgb(255, 236, 205), 12, 1.2, false
+		lumiere.Parent = plafonnier
+		dans("MainCourante", { 0.15, 0.15, 3.3 }, { cx - 0.4, 3.4, -0.85 }, ACIER, { axe = "Z" })
+		dans("Tableau", { 0.1, 5.2, 1.2 }, { cx - 0.35, 5, 1.6 }, SOMBRE)
+		for n = 1, #A.arrets do
+			dans(NOMS.boutonNiveau .. (n - 1), { 0.12, 0.7, 0.7 }, { cx - 0.46, 1 + 2 * n, 1.6 }, COULEUR_NIVEAU[n], {
+				axe = "X",
+				materiau = MATERIAU.Neon,
+				traversable = true,
+			})
+		end
+	end
 
 	-- Mur avant : deux pans de part et d'autre de son ouverture (Disposition, le portail la comble, la porte y passe).
 	function decors.mur_avant(poser, accent, taille)
@@ -942,7 +1165,7 @@ return function(R, Disposition, Reglages)
 		{ 41, 27 },
 		{ -32, -49 },
 		{ 20, -49 },
-		{ 5.5, 49 },
+		{ 14.5, 49 }, -- entre l'établi et la vente : le bouton du mur du fond est à côté de la cage de l'ascenseur
 		{ 28, 49 },
 	}
 	local REGLETTES = { { -30, -26 }, { -30, 14 }, { -3, -26 }, { -3, 14 }, { 22, -26 }, { 22, 14 } }
@@ -1016,6 +1239,62 @@ return function(R, Disposition, Reglages)
 		end
 	end
 
+	-- Palette propre à chaque étage : dalle du plancher, carrelage du U (couleur de la parcelle tirée vers `carrelage` de
+	-- `melange`). Étage 1 : béton clair et carrelage pastel ; étage 2 : béton ardoise et dalles de verre sombre.
+	local STYLE_ETAGE = {
+		{ dalle = rgb(205, 209, 214), carrelage = BLANC, melange = 0.65, materiau = MATERIAU.CeramicTiles },
+		{ dalle = rgb(150, 156, 172), carrelage = rgb(36, 38, 52), melange = 0.55, materiau = MATERIAU.Glass },
+	}
+
+	-- Rectangles (x1, x2, z1, z2) qui couvrent la dalle moins les trous : découpe en grille sur les bords des trous, puis
+	-- fusion des cases libres voisines (en x dans une bande, puis des bandes identiques en z). Peu de pièces, aucune ne se
+	-- recouvre.
+	local function decouper(x1, x2, z1, z2, trous)
+		local xs, zs = { x1, x2 }, { z1, z2 }
+		for _, t in trous do
+			for _, x in { t[1], t[2] } do
+				if x > x1 and x < x2 and not table.find(xs, x) then
+					table.insert(xs, x)
+				end
+			end
+			for _, z in { t[3], t[4] } do
+				if z > z1 and z < z2 and not table.find(zs, z) then
+					table.insert(zs, z)
+				end
+			end
+		end
+		table.sort(xs)
+		table.sort(zs)
+		local function libre(x, z)
+			for _, t in trous do
+				if x > t[1] and x < t[2] and z > t[3] and z < t[4] then
+					return false
+				end
+			end
+			return true
+		end
+		local rectangles = {}
+		for j = 1, #zs - 1 do
+			local zm, debut = (zs[j] + zs[j + 1]) / 2, nil
+			for i = 1, #xs do
+				local ouvert = i < #xs and libre((xs[i] + xs[i + 1]) / 2, zm)
+				if ouvert and not debut then
+					debut = xs[i]
+				elseif not ouvert and debut then
+					local dernier = rectangles[#rectangles]
+					if dernier and dernier[1] == debut and dernier[2] == xs[i] and dernier[4] == zs[j] then
+						dernier[4] = zs[j + 1] -- même largeur que la bande du dessous : on l'allonge
+					else
+						table.insert(rectangles, { debut, xs[i], zs[j], zs[j + 1] })
+					end
+					debut = nil
+				end
+			end
+		end
+		return rectangles
+	end
+	assert(#decouper(0, 4, 0, 4, { { 1, 2, 1, 2 } }) == 4, "decouper : un trou au milieu donne 4 rectangles")
+
 	-- Couches du sol peint d'un étage, comme decorParcelle : plaques pleines du plancher (h) à leur dessus, dessus à PAS
 	-- d'écart au moins d'une couche à l'autre (controler.luau : couchesDistinctes).
 	local function solEtage(poser, plan, accent)
@@ -1034,15 +1313,16 @@ return function(R, Disposition, Reglages)
 		local tx1, tx2, tz1, tz2 = q.x - u.x / 2, q.x + u.x / 2, q.z - u.z / 2, q.z + u.z / 2
 		-- Carrelage pastel dans le U du tapis, plaque de tôle sous chaque machine, bande de travail devant les portes de la
 		-- base, palier jaune en haut de l'escalier.
+		local style = STYLE_ETAGE[plan.numero]
 		local pastel = R.Color3.new(
-			accent.R + (1 - accent.R) * 0.65,
-			accent.G + (1 - accent.G) * 0.65,
-			accent.B + (1 - accent.B) * 0.65
+			accent.R + (style.carrelage.R - accent.R) * style.melange,
+			accent.G + (style.carrelage.G - accent.G) * style.melange,
+			accent.B + (style.carrelage.B - accent.B) * style.melange
 		)
 		local points, demi = plan.tapis.points, plan.tapis.largeur / 2
 		local ux1, ux2 = points[1].x + demi, points[4].x - demi
 		local uz1, uz2 = points[2].z + demi, points[1].z
-		couche("Carrelage", "carrelage", ux1, ux2, uz1, uz2, pastel, MATERIAU.CeramicTiles)
+		couche("Carrelage", "carrelage", ux1, ux2, uz1, uz2, pastel, style.materiau)
 		for _, achat in Reglages.catalogue(plan.numero) do
 			local place = plan.batiments[achat.id]
 			if achat.effet.genre == "generateur" then
@@ -1071,24 +1351,34 @@ return function(R, Disposition, Reglages)
 			return poseur(d, origine), d
 		end
 
-		-- Plancher : la dalle moins la trémie, en quatre plaques au plus (sud, nord, ouest et est de la trémie).
+		-- Plancher : la dalle moins la trémie et le trou de la cage de l'ascenseur, que bouche sa trappe (enfant direct de
+		-- l'étage : Gameplay la masque une fois l'ascenseur acheté).
 		local poserPlancher = dans("Plancher")
 		local p, t = plan.plancher.position, plan.plancher.taille
 		local fx1, fx2, fz1, fz2 = p.x - t.x / 2, p.x + t.x / 2, p.z - t.z / 2, p.z + t.z / 2
 		local q, u = plan.tremie.position, plan.tremie.taille
 		local tx1, tx2, tz1, tz2 = q.x - u.x / 2, q.x + u.x / 2, q.z - u.z / 2, q.z + u.z / 2
+		local cg = Disposition.ASCENSEUR.cage
+		local cx1, cx2 = cg.position.x - cg.taille.x / 2, cg.position.x + cg.taille.x / 2
+		local cz1, cz2 = cg.position.z - cg.taille.z / 2, cg.position.z + cg.taille.z / 2
+		local contreMur = tx1 <= fx1 + 0.01 -- trémie qui part du mur gauche (étage 1), sinon au milieu du mur du fond
 		local dalle = { materiau = MATERIAU.Concrete }
-		for _, r in { { fx1, fx2, fz1, tz1 }, { fx1, fx2, tz2, fz2 }, { fx1, tx1, tz1, tz2 }, { tx2, fx2, tz1, tz2 } } do
-			if r[2] - r[1] > 0.01 and r[4] - r[3] > 0.01 then
-				local taille = { r[2] - r[1], t.y, r[4] - r[3] }
-				local centre = { (r[1] + r[2]) / 2, p.y + t.y / 2, (r[3] + r[4]) / 2 }
-				poserPlancher("Dalle", taille, centre, rgb(205, 209, 214), dalle)
-			end
+		local style = STYLE_ETAGE[numero]
+		for _, r in decouper(fx1, fx2, fz1, fz2, { { tx1, tx2, tz1, tz2 }, { cx1, cx2, cz1, cz2 } }) do
+			local taille = { r[2] - r[1], t.y, r[4] - r[3] }
+			local centre = { (r[1] + r[2]) / 2, p.y + t.y / 2, (r[3] + r[4]) / 2 }
+			poserPlancher("Dalle", taille, centre, style.dalle, dalle)
 		end
+		piece(modele, repere, NOMS.trappeAscenseur, { cx2 - cx1, t.y, cz2 - cz1 }, {
+			(cx1 + cx2) / 2,
+			p.y + t.y / 2,
+			(cz1 + cz2) / 2,
+		}, rgb(120, 128, 140), { materiau = MATERIAU.DiamondPlate })
 
-		-- Structure : poutres de rive sous les bords (couleur de la parcelle), piliers d'acier sur platine jaune.
-		local poserStructure = dans("Structure")
+		-- Structure : poutres de rive sous les bords (couleur de la parcelle), piliers d'acier sur platine jaune. Au-dessus
+		-- de l'étage 1, le plancher repose sur les murs de l'étage du dessous (tous achetés avant lui) : pas de structure.
 		local yPoutre = p.y - 0.5
+		local poserStructure = if numero == 1 then dans("Structure") else function() end
 		poserStructure("Poutre", { t.x, 1, 1 }, { p.x, yPoutre, fz1 + 0.5 }, accent)
 		poserStructure("Poutre", { t.x, 1, 1 }, { p.x, yPoutre, fz2 - 0.5 }, accent)
 		-- Côté gauche, la poutre s'arrête à la trémie (contre ce bord, l'escalier porte le plancher).
@@ -1131,29 +1421,58 @@ return function(R, Disposition, Reglages)
 				return piece(parent, repereEscalier, nom, taille, centre, couleur, options)
 			end
 		end
-		escalier(dansEscalier(modeleEscalier), dansEscalier(dossierGardeCorps), plan.escalier.taille, h)
+		local montee = plan.escalier.taille.y -- de l'étage du dessous à celui-ci
+		escalier(dansEscalier(modeleEscalier), dansEscalier(dossierGardeCorps), plan.escalier.taille, montee)
 		-- Les murs de l'étage (achats) se posent sur le bord du plancher, un stud de large : le garde-corps court devant eux,
 		-- 0,3 en retrait de leur face intérieure. Au fond, il passe derrière le palier et l'escalier, hors du palier (qui
 		-- finit à tz2) : avant l'achat du mur du fond, on ne tombe pas derrière. Il est alors dans l'épaisseur de ce mur, caché
 		-- dans son soubassement (0,7 d'épaisseur au milieu du stud) une fois le mur acheté.
 		local r, mur, fond = 0.3, 1.3, fz2 - 0.6
-		gardeCorps(poserGardeCorps, {
-			{ tx2, tz1 - r },
-			{ fx1 + mur, tz1 - r },
-			{ fx1 + mur, fz1 + mur },
-			{ fx2 - mur, fz1 + mur },
-			{ fx2 - mur, fond },
-			{ fx1 + mur, fond },
-		}, h)
+		if contreMur then
+			gardeCorps(poserGardeCorps, {
+				{ tx2, tz1 - r },
+				{ fx1 + mur, tz1 - r },
+				{ fx1 + mur, fz1 + mur },
+				{ fx2 - mur, fz1 + mur },
+				{ fx2 - mur, fond },
+				{ fx1 + mur, fond },
+			}, h)
+		else
+			-- Trémie au milieu du mur du fond (étage 2) : le tour de l'étage, puis le bord de la trémie, 0,2 au-dessus de
+			-- son vide (hors du palier de l'ascenseur et des marches), coupé par la cage de l'ascenseur qui le borde, et
+			-- arrêté 6 studs avant l'arrivée (la main courante de l'escalier y sort du plancher).
+			gardeCorps(poserGardeCorps, {
+				{ fx1 + mur, fond },
+				{ fx1 + mur, fz1 + mur },
+				{ fx2 - mur, fz1 + mur },
+				{ fx2 - mur, fond },
+				{ fx1 + mur, fond },
+			}, h)
+			local bord = tz1 + 0.2
+			gardeCorps(poserGardeCorps, { { tx2 - 6, bord }, { cx2, bord } }, h)
+			gardeCorps(poserGardeCorps, { { cx1, bord }, { tx1 - 0.2, bord }, { tx1 - 0.2, fond } }, h)
+		end
 
 		-- Cage d'escalier : le mur gauche de l'étage s'arrête à la trémie ; au bout de celle-ci, un pan du même style ferme le
 		-- coin, du dessous du plancher au haut des murs (Disposition : 12 studs). Au-dessus du vide, hors du passage.
-		local poserCage = dans("CageEscalier")
-		local largeurCage, xCage, zCage = tz2 - tz1, fx1 + 0.5, (tz1 + tz2) / 2
-		poserCage("Bas", { 1, 5, largeurCage }, { xCage, p.y + 2.5, zCage }, BLANC, { materiau = MATERIAU.Concrete })
-		poserCage("Vitre", { 0.25, 5.5, largeurCage }, { xCage, h + 6.75, zCage }, VERRE, { transparence = 0.5 })
-		poserCage("Haut", { 0.7, 1.5, largeurCage }, { xCage, h + 10.25, zCage }, BLANC)
-		poserCage("Bandeau", { 1, 1, largeurCage }, { xCage, h + 11.5, zCage }, accent)
+		-- Seulement si la trémie part du mur gauche (étage 1) ; le pan monte aussi haut que les murs de l'étage.
+		if contreMur then
+			local poserCage = dans("CageEscalier")
+			local largeurCage, xCage, zCage = tz2 - tz1, fx1 + 0.5, (tz1 + tz2) / 2
+			local H = plan.batiments[`mur_gauche_etage_{numero}`].taille.y
+			poserCage(
+				"Bas",
+				{ 1, 5, largeurCage },
+				{ xCage, p.y + 2.5, zCage },
+				BLANC,
+				{ materiau = MATERIAU.Concrete }
+			)
+			local vitre = H - 6.5
+			local options = { transparence = 0.5 }
+			poserCage("Vitre", { 0.25, vitre, largeurCage }, { xCage, h + 4 + vitre / 2, zCage }, VERRE, options)
+			poserCage("Haut", { 0.7, 1.5, largeurCage }, { xCage, h + H - 1.75, zCage }, BLANC)
+			poserCage("Bandeau", { 1, 1, largeurCage }, { xCage, h + H - 0.5, zCage }, accent)
+		end
 
 		solEtage(dans("Sol"), plan, accent)
 
@@ -1171,6 +1490,27 @@ return function(R, Disposition, Reglages)
 			})
 		end
 
+		-- Étage 2 : trois baies de serveurs contre le mur droit, au fond, et deux réservoirs de refroidissement au fond à
+		-- gauche, hors des chaînes et des boutons.
+		if numero == 2 then
+			for i, z in { 26, 30.5, 35 } do
+				local voyant = ({ rgb(120, 255, 160), CYAN, rgb(230, 70, 200) })[i]
+				poserAccessoires("Baie", { 2.2, 6, 3.4 }, { 38.7, h + 3, z }, SOMBRE)
+				poserAccessoires("Facade", { 0.1, 5, 2.6 }, { 37.55, h + 3.1, z }, voyant, NEON)
+			end
+			for _, z in { 28, 36 } do
+				poserAccessoires("Reservoir", { 4, 7, 4 }, { -36, h + 3.5, z }, ACIER, { axe = "Y", reflet = 0.2 })
+				poserAccessoires(
+					"Jauge",
+					{ 4.2, 0.6, 4.2 },
+					{ -36, h + 4.5, z },
+					CYAN,
+					{ axe = "Y", materiau = MATERIAU.Neon }
+				)
+				poserAccessoires("Calotte", { 3, 0.8, 3 }, { -36, h + 7.4, z }, SOMBRE, { axe = "Y" })
+			end
+		end
+
 		-- Tapis de l'étage : la même construction que celui du bas, dans un repère relevé à la hauteur du plancher.
 		planTapis = { points = plan.tapis.points, largeur = plan.tapis.largeur, dessus = plan.tapis.dessus - h }
 		tapis(nouveau("Model", NOMS.tapis, modele), repere * R.CFrame.new(0, h, 0), accent)
@@ -1181,8 +1521,8 @@ return function(R, Disposition, Reglages)
 	local FAMILLES = {
 		generateur = generateur,
 		ameliorateur = ameliorateur,
-		decor = function(id, poser, accent, taille)
-			decors[id](poser, accent, taille)
+		decor = function(id, poser, accent, taille, batiment)
+			decors[id](poser, accent, taille, batiment)
 		end,
 		arme = porteArme,
 	}
@@ -1198,6 +1538,8 @@ return function(R, Disposition, Reglages)
 		parcelle:SetAttribute(ATTRIBUTS.parcelle, numero)
 		parcelle:SetAttribute(ATTRIBUTS.proprietaireId, 0)
 		parcelle:SetAttribute(ATTRIBUTS.proprietaireNom, "")
+		-- Streaming (Disposition, STREAMING) : le serveur y ajoute son propriétaire ; chez les autres, d'un bloc.
+		parcelle.ModelStreamingMode = R.Enum.ModelStreamingMode.PersistentPerPlayer
 
 		-- Pose des pièces dans le repère d'un emplacement de la parcelle.
 		local function poseur(parent, emplacement)
@@ -1254,7 +1596,7 @@ return function(R, Disposition, Reglages)
 				batiment:AddTag(TAGS.batiment)
 				batiment:SetAttribute(ATTRIBUTS.achatId, id)
 				batiment:SetAttribute(ATTRIBUTS.parcelle, numero)
-				FAMILLES[genre](id, poseur(batiment, place), accent, place.taille)
+				FAMILLES[genre](id, poseur(batiment, place), accent, place.taille, batiment)
 			end
 		end
 	end
