@@ -331,21 +331,33 @@ return function()
 		end
 	end)
 
-	describe("Étage 1", function()
+	-- Les machines des étages (spec 2026-12-17-armes-etages) : 9 par étage, de plus en plus rentables ; un étage produit
+	-- plus que le précédent. Les cinq premières de chaque étage gardent leur valeur d'avant (aucun joueur n'y perd).
+	describe("Étages", function()
 		local tousBas = {}
 		for _, achat in Reglages.ACHATS do
 			tousBas[achat.id] = true
 		end
 
-		-- Production d'une machine de l'étage 1 quand toutes les portes de l'étage sont achetées.
-		local function production(id)
+		-- Production d'une machine d'un étage quand toutes les portes de cet étage sont achetées.
+		local function production(numero, id)
 			local achats = { [id] = true }
-			for _, achat in Reglages.ETAGES[1].achats do
+			for _, achat in Reglages.ETAGES[numero].achats do
 				if achat.effet.genre == "ameliorateur" then
 					achats[achat.id] = true
 				end
 			end
 			return Regles.revenuParSeconde(achats)
+		end
+
+		local function usines(numero)
+			local liste = {}
+			for _, achat in Reglages.ETAGES[numero].achats do
+				if achat.effet.genre == "generateur" then
+					table.insert(liste, achat.id)
+				end
+			end
+			return liste
 		end
 
 		local chaineRobots = Regles.revenuParSeconde(tousBas)
@@ -355,53 +367,39 @@ return function()
 				return sans
 			end)())
 
-		it(
-			"l'étage 2 suit la même règle : sa 1re machine produit plus que la forge de colosses, sa dernière environ 20 fois plus",
-			function()
-				local function etage2(id)
-					local achats = { [id] = true }
-					for _, achat in Reglages.ETAGES[2].achats do
-						if achat.effet.genre == "ameliorateur" then
-							achats[achat.id] = true
-						end
-					end
-					return Regles.revenuParSeconde(achats)
-				end
-				local forge = production("forge_colosses")
-				local premiere, derniere = etage2("atelier_cyborgs"), etage2("forge_leviathans")
-				print(
-					string.format(
-						"[Équilibrage] forge de colosses %.0f /s ; étage 2 complet : 1re machine %.0f /s (x%.2f), dernière %.0f /s (x%.1f)",
-						forge,
-						premiere,
-						premiere / forge,
-						derniere,
-						derniere / forge
-					)
+		it("la 1re machine de l'étage 1 produit plus que la chaîne de robots du bas, étage complet", function()
+			local premiere = production(1, usines(1)[1])
+			print(
+				string.format(
+					"[Équilibrage] chaîne de robots %.0f /s ; étage 1 complet : 1re machine %.0f /s (x%.1f), dernière %.0f /s",
+					chaineRobots,
+					premiere,
+					premiere / chaineRobots,
+					production(1, usines(1)[#usines(1)])
 				)
-				expect(premiere > forge).to.equal(true)
-				expect(derniere / forge >= 18 and derniere / forge <= 22).to.equal(true)
-			end
-		)
+			)
+			expect(premiere > chaineRobots).to.equal(true)
+		end)
 
-		it(
-			"sa première machine produit plus que la chaîne de robots du bas, sa dernière environ 20 fois plus",
-			function()
-				local premiere, derniere = production("atelier_drones"), production("forge_colosses")
-				print(
-					string.format(
-						"[Équilibrage] chaîne de robots %.0f /s ; étage 1 complet : 1re machine %.0f /s (x%.2f), dernière %.0f /s (x%.1f)",
-						chaineRobots,
-						premiere,
-						premiere / chaineRobots,
-						derniere,
-						derniere / chaineRobots
-					)
-				)
-				expect(premiere > chaineRobots).to.equal(true)
-				expect(derniere / chaineRobots >= 18 and derniere / chaineRobots <= 22).to.equal(true)
+		it("chaque machine d'un étage produit plus que la précédente, et l'étage 2 plus que l'étage 1", function()
+			for numero = 1, #Reglages.ETAGES do
+				local liste = usines(numero)
+				expect(#liste).to.equal(9)
+				for rang = 2, #liste do
+					expect(production(numero, liste[rang]) > production(numero, liste[rang - 1])).to.equal(true)
+				end
 			end
-		)
+			local derniere1, premiere2 = production(1, usines(1)[9]), production(2, usines(2)[1])
+			print(
+				string.format(
+					"[Équilibrage] dernière machine de l'étage 1 %.0f /s ; 1re de l'étage 2 %.0f /s ; dernière de l'étage 2 %.0f /s",
+					derniere1,
+					premiere2,
+					production(2, usines(2)[9])
+				)
+			)
+			expect(premiere2 > derniere1).to.equal(true)
+		end)
 	end)
 
 	-- Les combats (spec 2026-12-16-collecteur-rythme, décisions après l'équilibrage) : la première victoire d'un niveau

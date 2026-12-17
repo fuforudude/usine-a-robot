@@ -142,11 +142,182 @@ return function()
 		end)
 	end)
 
+	describe("Corps à corps au contact (spec 2026-12-17-armes-etages)", function()
+		local SOI = Vector3.new(0, 0, -1) -- l'attaquant regarde droit devant (-Z)
+
+		it("touche un joueur au contact même quand la visée tombe à ses pieds", function()
+			local lui = candidat(LUI, 0, -2.5)
+			local auxPieds = Vector3.new(0, 0, -1.5) -- 63° sous l'horizontale : refusé quand l'angle comptait la hauteur
+			expect(ReglesArmes.cible(MOI, ORIGINE, auxPieds, corps, { lui }, toujours, SOI)).to.equal(lui)
+		end)
+
+		it("touche le joueur devant soi quand la souris tombe sur son propre corps", function()
+			local lui = candidat(LUI, 0, -3)
+			local surSoi = ORIGINE + Vector3.new(0.2, 1, 0.4) -- la tête ou le dos de l'attaquant
+			expect(ReglesArmes.cible(MOI, ORIGINE, surSoi, corps, { lui }, toujours, SOI)).to.equal(lui)
+		end)
+
+		it("refuse toujours une cible derrière soi, et à travers un mur", function()
+			local derriere = candidat(LUI, 0, 3)
+			expect(ReglesArmes.cible(MOI, ORIGINE, DEVANT, corps, { derriere }, toujours, SOI)).never.to.be.ok()
+			local devant = candidat(LUI, 0, -3)
+			expect(ReglesArmes.cible(MOI, ORIGINE, DEVANT, corps, { devant }, jamais, SOI)).never.to.be.ok()
+		end)
+
+		it("fait de la tronçonneuse un corps à corps plus fort que la masse", function()
+			local scie = Reglages.ARMES_ETAGES.tronconneuse
+			local masse = assert(ReglesArmes.arme("antenne"))
+			expect(scie.distance).to.equal(false)
+			expect(scie.degats * scie.cadence > masse.degats * masse.cadence).to.equal(true)
+		end)
+	end)
+
+	describe("Tirs à distance (spec 2026-12-17-armes-etages)", function()
+		local rivet = assert(ReglesArmes.arme("cheminee"))
+		local plasma = assert(ReglesArmes.arme("entrepot"))
+		local laser = assert(ReglesArmes.arme("panneaux_solaires"))
+		local eclairs = Reglages.ARMES_ETAGES.lance_eclairs
+		local A, B = Vector3.new(0, 3, 0), Vector3.new(0, 3, -10)
+
+		it("fait du pistolet un rivet lent, du canon une grosse boule lente qui explose un peu", function()
+			local p = assert(rivet.projectile)
+			expect(rivet.portee / p.vitesse >= 1).to.equal(true) -- au moins 1 s de vol à pleine portée : esquivable
+			local b = assert(plasma.projectile)
+			expect(b.vitesse <= p.vitesse and b.rayon > p.rayon).to.equal(true)
+			expect(b.explosion and b.explosion > 0 and b.explosion <= 8).to.equal(true)
+		end)
+
+		it(
+			"fait du fusil et du lance-éclairs des rayons instantanés, le lance-éclairs plus fort que le canon",
+			function()
+				expect(laser.projectile).never.to.be.ok()
+				expect(eclairs.projectile).never.to.be.ok()
+				expect(eclairs.distance and eclairs.eclair).to.equal(true)
+				expect(eclairs.degats * eclairs.cadence > plasma.degats * plasma.cadence).to.equal(true)
+				expect(eclairs.portee < 100).to.equal(true)
+			end
+		)
+
+		it("touche un joueur sur la trajectoire, au bon endroit", function()
+			local lui = candidat(LUI, 0, -5)
+			local touche, fraction = ReglesArmes.impact(A, B, 0.4, MOI, { lui })
+			expect(touche).to.equal(lui)
+			expect(math.abs(fraction - 0.5) < 1e-6).to.equal(true)
+		end)
+
+		it("ne touche pas un joueur qui s'est écarté (esquive), ni au-dessus de sa tête", function()
+			expect(ReglesArmes.impact(A, B, 0.4, MOI, { candidat(LUI, 3, -5) })).never.to.be.ok()
+			local enBas = { joueur = LUI, position = Vector3.new(0, -2, -5), vivant = true, protege = false }
+			expect(ReglesArmes.impact(A, B, 0.4, MOI, { enBas })).never.to.be.ok()
+		end)
+
+		it("touche un joueur frôlé, selon l'épaisseur du projectile", function()
+			local frole = candidat(LUI, 1.3, -5) -- 1,3 studs de l'axe : corps 1 + rivet 0,4
+			expect(ReglesArmes.impact(A, B, 0.4, MOI, { frole })).to.equal(frole)
+			expect(ReglesArmes.impact(A, B, 0.2, MOI, { frole })).never.to.be.ok()
+		end)
+
+		it("touche le premier joueur sur le trajet", function()
+			local loin, pres = candidat(AUTRE, 0, -8), candidat(LUI, 0, -4)
+			expect(ReglesArmes.impact(A, B, 0.4, MOI, { loin, pres })).to.equal(pres)
+		end)
+
+		it("traverse le tireur, un mort et un joueur protégé", function()
+			local soi = candidat(MOI, 0, -2)
+			local mort = candidat(LUI, 0, -4, { vivant = false })
+			local protege = candidat(AUTRE, 0, -6, { protege = true })
+			expect(ReglesArmes.impact(A, B, 0.4, MOI, { soi, mort, protege })).never.to.be.ok()
+		end)
+
+		it("blesse par l'explosion tous les joueurs dans son rayon, sauf le tireur", function()
+			local pres, loin = candidat(LUI, 3, 0), candidat(AUTRE, 10, 0)
+			local soi, protege = candidat(MOI, 1, 0), candidat("p", 0, 2, { protege = true })
+			local touches = ReglesArmes.souffle(Vector3.new(0, 3, 0), 6, MOI, { pres, loin, soi, protege }, toujours)
+			expect(#touches).to.equal(1)
+			expect(touches[1]).to.equal(pres)
+		end)
+
+		it("n'atteint pas par son souffle un joueur derrière un mur", function()
+			local cache = candidat(LUI, 3, 0)
+			expect(#ReglesArmes.souffle(Vector3.new(0, 3, 0), 6, MOI, { cache }, jamais)).to.equal(0)
+		end)
+	end)
+
+	-- Le serveur joue ce trajet (Armes.attaquer) et le client du tireur le prédit avec la même règle (Visee.trajet) :
+	-- le tir montré part là où le serveur l'envoie (aide à la visée comprise).
+	describe("Trajet d'un coup, le même pour le serveur et le tir montré au tireur", function()
+		local rivet = assert(ReglesArmes.arme("cheminee"))
+		local laser = assert(ReglesArmes.arme("panneaux_solaires"))
+		local eclairs = Reglages.ARMES_ETAGES.lance_eclairs
+		local NORD = Vector3.new(0, 0, -1)
+		local function aucun(): Vector3?
+			return nil
+		end
+		-- La cible est à 5 degrés de la visée : l'aide à la visée la choisit.
+		local lui = candidat(LUI, -20 * math.tan(math.rad(5)), -20)
+
+		it("envoie le projectile vers la cible choisie par l'aide à la visée, pas vers la souris", function()
+			local t = ReglesArmes.trajet(MOI, ORIGINE, DEVANT, rivet, { lui }, toujours, NORD, aucun)
+			expect(t.cible).to.equal(lui)
+			expect((t.direction - (lui.position - ORIGINE).Unit).Magnitude < 1e-6).to.equal(true)
+			expect((t.fin - (ORIGINE + t.direction * rivet.portee)).Magnitude < 1e-6).to.equal(true)
+		end)
+
+		it("arrête le laser et l'éclair sur la cible choisie", function()
+			for _, arme in { laser, eclairs } do
+				local t = ReglesArmes.trajet(MOI, ORIGINE, DEVANT, arme, { lui }, toujours, NORD, aucun)
+				expect(t.cible).to.equal(lui)
+				expect(t.fin).to.equal(lui.position)
+			end
+		end)
+
+		it("sans cible, arrête un rayon sur le premier obstacle, sinon au bout de sa portée", function()
+			local mur = Vector3.new(0, 3, -12)
+			local t = ReglesArmes.trajet(MOI, ORIGINE, DEVANT, laser, {}, toujours, NORD, function()
+				return mur
+			end)
+			expect(t.cible).never.to.be.ok()
+			expect(t.fin).to.equal(mur)
+			local libre = ReglesArmes.trajet(MOI, ORIGINE, DEVANT, laser, {}, toujours, NORD, aucun)
+			expect((libre.fin - (ORIGINE + NORD * laser.portee)).Magnitude < 1e-6).to.equal(true)
+		end)
+
+		it("tire droit devant quand la visée tombe sur l'origine", function()
+			local t = ReglesArmes.trajet(MOI, ORIGINE, ORIGINE, rivet, { lui }, toujours, NORD, aucun)
+			expect((t.direction - NORD).Magnitude < 1e-6).to.equal(true)
+		end)
+
+		it("ne tire rien au corps à corps : le coup reste sur le tireur", function()
+			local contact = candidat(LUI, 0, -3)
+			local t = ReglesArmes.trajet(MOI, ORIGINE, DEVANT, corps, { contact }, toujours, NORD, aucun)
+			expect(t.cible).to.equal(contact)
+			expect(t.fin).to.equal(ORIGINE)
+		end)
+	end)
+
+	describe("Numéro de tir envoyé par le client (affichage seulement)", function()
+		it("garde un entier positif raisonnable, sinon 0", function()
+			expect(ReglesArmes.numero(12)).to.equal(12)
+			for _, n in { nil, -1, 1.5, 0 / 0, math.huge, "3", 2 ^ 40 } do
+				expect(ReglesArmes.numero(n)).to.equal(0)
+			end
+		end)
+	end)
+
 	describe("Cadence", function()
 		it("refuse un coup trop rapproché du précédent", function()
 			expect(ReglesArmes.coupPermis(nil, 10, corps)).to.equal(true)
 			expect(ReglesArmes.coupPermis(0, 0.9 / corps.cadence, corps)).to.equal(false)
 			expect(ReglesArmes.coupPermis(0, 1 / corps.cadence, corps)).to.equal(true)
+		end)
+
+		it("laisse au serveur une petite marge pour la gigue du réseau, jamais au client", function()
+			local marge = Reglages.JOUEURS.toleranceCadence
+			expect(marge >= 0.7 and marge < 1).to.equal(true)
+			local proche = (marge + 0.05) / corps.cadence -- deux clics rapprochés par le réseau
+			expect(ReglesArmes.coupPermis(0, proche, corps, marge)).to.equal(true)
+			expect(ReglesArmes.coupPermis(0, proche, corps)).to.equal(false)
+			expect(ReglesArmes.coupPermis(0, (marge - 0.05) / corps.cadence, corps, marge)).to.equal(false)
 		end)
 	end)
 

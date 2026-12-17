@@ -14,6 +14,16 @@
 --     Tapis d'un étage : Disposition.chaine(etage).tapis ; pointTapis / longueurTapis prennent l'étage en second argument.
 --     Quand le bâtiment d'un générateur disparaît (départ du joueur : signal de retrait du tag
 --     Disposition.TAGS.batiment), le client efface ses pièces encore en route.
+-- - Coup(auteur: Player, arme: string, numero: number, depart: Vector3, fin: Vector3), à tous (spec
+--     2026-12-17-armes-etages) : un coup accepté par le serveur, de l'arme `arme` (id d'achat) de `auteur`. numero : celui
+--     que le client de l'auteur a joint à Attaquer (0 s'il était illisible). Corps à corps : depart = fin = sa racine, le
+--     client joue le geste. Rayon instantané : de depart (racine de l'auteur) à fin (le joueur touché, le premier obstacle
+--     ou la portée), dégâts déjà donnés. Projectile : il part de depart vers fin (fin = depart + portée dans le sens du
+--     vol) à projectile.vitesse ; le serveur le simule et dira où il s'arrête (Impact). Le client de l'auteur l'ignore :
+--     il a déjà affiché son coup.
+-- - Impact(auteur: Player, numero: number, position: Vector3), à tous : le projectile `numero` de `auteur` s'arrête là
+--     (joueur touché, obstacle ou bout de sa portée) ; explosion à montrer si son arme a projectile.explosion. Dégâts
+--     déjà donnés.
 -- - Message(texte: string, genre: GenreMessage), au joueur seul : texte français prêt à afficher, quelques secondes.
 -- - Combat(deroule: ReglesCombat.Deroule), au joueur seul, juste après un lancement accepté. Le combat est déjà
 --     entièrement calculé et ses gains déjà crédités (l'EtatJoueur qui suit les contient) : le client le joue. Au même
@@ -39,12 +49,16 @@
 --     d'une demande bien formée : un Message « erreur ».
 -- - AmeliorerRobot(type: string). type : un type de robot débloqué ; coût ReglesCombat.coutAmelioration(niveau
 --     actuel) en pièces de combat. Succès : EtatJoueur ; pièces insuffisantes ou robot verrouillé : un Message.
--- - Attaquer(visee: Vector3) (spec 2026-12-16-armes-course-portail) : un coup de l'arme tenue en main (Tool équipé,
---     attribut Arme = id d'achat d'effet « arme »), vers ce point visé du monde. Le serveur choisit seul la cible
---     (ReglesArmes.cible : vivante, sans ForceField, pas soi, à portée, dans l'angle de visée, en vue : exigé pour toutes les armes) et
---     les dégâts (Reglages). Ignoré sans réponse : visée pas un Vector3 fini, pas d'arme en main, personnage mort, coup
---     plus rapproché que 1 / cadence. Frapper retire sa propre protection d'apparition. Un coup mortel fait passer
---     25 % de l'argent de la victime (Reglages.JOUEURS.partVol) au tueur : EtatJoueur et Message aux deux.
+-- - Attaquer(visee: Vector3, numero: number?) (spec 2026-12-16-armes-course-portail) : un coup de l'arme tenue en main
+--     (Tool équipé, attribut Arme = id d'achat d'effet « arme »), vers ce point visé du monde. numero : compteur des
+--     coups du client, renvoyé dans Coup et Impact pour relier l'affichage (ReglesArmes.numero : entier sinon 0). Le
+--     serveur choisit seul la cible (ReglesArmes.cible : vivante, sans ForceField, pas soi, à portée, dans l'angle de
+--     visée, en vue : exigé pour toutes les armes ; au corps à corps, angle à plat et le regard vaut visée) et les dégâts
+--     (Reglages, fois l'attribut MultiplicateurDegats du joueur : ReglesPotions.degats). Tir à projectile (spec 2026-12-17-armes-etages) : il part vers
+--     la cible choisie (sinon vers la visée), le serveur le simule et blesse seulement ce qu'il touche (ReglesArmes.impact,
+--     souffle). Ignoré sans réponse : visée pas un Vector3 fini, pas d'arme en main, personnage mort, coup plus
+--     rapproché que 1 / cadence. Accepté : Coup à tous. Frapper retire sa propre protection d'apparition. Un coup mortel
+--     fait passer 25 % de l'argent de la victime (Reglages.JOUEURS.partVol) au tueur : EtatJoueur et Message aux deux.
 -- - ArgentTest() (spec 2026-12-17-argent-de-test) : le bouton d'argent de test. Sans argument. Le serveur décide seul du
 --     droit (Studio, place de test ou compte de Reglages.TEST.comptes : ArgentTest.droit) et du montant (ArgentTest.montant) ;
 --     il verse la somme qui manque pour tout acheter dans le collecteur du joueur. Sans droit, joueur pas chargé ou appui
@@ -89,6 +103,8 @@ export type Nom =
 	| "LancerCombat"
 	| "AmeliorerRobot"
 	| "Attaquer"
+	| "Coup"
+	| "Impact"
 	| "ArgentTest"
 	| "ChoisirNiveau"
 
@@ -100,6 +116,8 @@ local NOMS: { Nom } = {
 	"LancerCombat",
 	"AmeliorerRobot",
 	"Attaquer",
+	"Coup",
+	"Impact",
 	"ArgentTest",
 	"ChoisirNiveau",
 }

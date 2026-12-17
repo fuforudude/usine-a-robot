@@ -239,10 +239,21 @@ return function()
 		end)
 
 		it(
-			"donne à l'étage 1 ses 5 portes, dans l'ordre de son tapis (circuits dorés à noyau quantique)",
+			"donne à l'étage 1 ses 10 portes, dans l'ordre de son tapis (refroidissement à l'azote à noyau quantique)",
 			function()
 				local portes = parEtage()[1]
-				local attendu = { "circuits_dores", "bouclier_plasma", "turbo", "hologramme", "noyau_quantique" }
+				local attendu = {
+					"refroidissement_azote",
+					"circuits_dores",
+					"gyroscopes",
+					"bouclier_plasma",
+					"gravure_laser",
+					"turbo",
+					"alliage_titane",
+					"hologramme",
+					"ia_embarquee",
+					"noyau_quantique",
+				}
 				expect(#portes).to.equal(#attendu)
 				for rang, id in attendu do
 					expect(portes[rang].id).to.equal(id)

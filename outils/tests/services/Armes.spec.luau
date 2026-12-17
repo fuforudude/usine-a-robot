@@ -73,6 +73,16 @@ return function()
 			expect(vie(victime)).to.equal(Reglages.JOUEURS.vie - Reglages.PAR_ID.cuve.effet.arme.degats)
 		end)
 
+		essai("accepte un coup que le réseau a un peu rapproché du précédent (marge de cadence)", function(b)
+			local tueur, victime, _, racine = duel(b)
+			armer(b, tueur, "cuve")
+			local arme = Reglages.PAR_ID.cuve.effet.arme
+			b.envoyer(tueur, "Attaquer", racine.Position)
+			b.avancer((Reglages.JOUEURS.toleranceCadence + 0.05) / arme.cadence)
+			b.envoyer(tueur, "Attaquer", racine.Position)
+			expect(vie(victime)).to.equal(Reglages.JOUEURS.vie - 2 * arme.degats)
+		end)
+
 		essai("refuse une cible trop loin, et un tir sans ligne de vue", function(b)
 			local tueur, victime, _, racine = duel(b)
 			armer(b, tueur, "cuve")
@@ -80,7 +90,7 @@ return function()
 			b.envoyer(tueur, "Attaquer", racine.Position)
 			expect(vie(victime)).to.equal(Reglages.JOUEURS.vie)
 			tueur.Character.cuve.Parent = nil
-			armer(b, tueur, "entrepot")
+			armer(b, tueur, "panneaux_solaires")
 			b.obstacle = true
 			b.envoyer(tueur, "Attaquer", racine.Position)
 			expect(vie(victime)).to.equal(Reglages.JOUEURS.vie)
@@ -127,6 +137,155 @@ return function()
 				expect(victime.Character:FindFirstChildOfClass("ForceField")).never.to.be.ok()
 			end
 		)
+	end)
+
+	describe("Corps à corps et tirs (spec 2026-12-17-armes-etages)", function()
+		-- Fait voler les projectiles `duree` secondes, par pas de 1/20 s.
+		local function voler(b, duree)
+			for _ = 1, math.ceil(duree * 20) do
+				b.Heartbeat:Fire(0.05)
+				b.avancer(0.05)
+			end
+		end
+
+		essai("frappe au contact même quand la visée tombe sur soi ou aux pieds de la cible", function(b)
+			local tueur, victime, racineTueur, racine = duel(b)
+			armer(b, tueur, "cuve")
+			racine.Position = Vector3.new(0, 3, -2.5)
+			b.envoyer(tueur, "Attaquer", racineTueur.Position + Vector3.new(0, 1, 0.3))
+			expect(vie(victime)).to.equal(Reglages.JOUEURS.vie - Reglages.PAR_ID.cuve.effet.arme.degats)
+			b.avancer(1)
+			b.envoyer(tueur, "Attaquer", Vector3.new(0, 0, -1.5))
+			expect(vie(victime)).to.equal(Reglages.JOUEURS.vie - 2 * Reglages.PAR_ID.cuve.effet.arme.degats)
+		end)
+
+		essai("un coup accepté est montré à tous, avec le numéro du client", function(b)
+			local tueur, _, _, racine = duel(b)
+			armer(b, tueur, "cuve")
+			b.envoyer(tueur, "Attaquer", racine.Position, 7)
+			local coup = dernier(b, "Coup", "tous")
+			expect(coup[3]).to.equal(tueur)
+			expect(coup[4]).to.equal("cuve")
+			expect(coup[5]).to.equal(7)
+		end)
+
+		essai("un rivet blesse à son arrivée sur la cible, pas au tir", function(b)
+			local tueur, victime, _, racine = duel(b)
+			armer(b, tueur, "cheminee")
+			b.envoyer(tueur, "Attaquer", racine.Position, 1)
+			expect(vie(victime)).to.equal(Reglages.JOUEURS.vie)
+			voler(b, 0.5)
+			expect(vie(victime)).to.equal(Reglages.JOUEURS.vie - Reglages.PAR_ID.cheminee.effet.arme.degats)
+			local impact = dernier(b, "Impact", "tous")
+			expect(impact[3]).to.equal(tueur)
+			expect(impact[4]).to.equal(1)
+		end)
+
+		essai("un rivet esquivé (la cible s'écarte pendant le vol) ne blesse pas", function(b)
+			local tueur, victime, _, racine = duel(b)
+			racine.Position = Vector3.new(0, 3, -30)
+			armer(b, tueur, "cheminee")
+			b.envoyer(tueur, "Attaquer", racine.Position)
+			voler(b, 0.2)
+			racine.Position = Vector3.new(6, 3, -30)
+			voler(b, 2)
+			expect(vie(victime)).to.equal(Reglages.JOUEURS.vie)
+			expect(dernier(b, "Impact", "tous")).to.be.ok() -- arrêté au bout de sa portée
+		end)
+
+		essai("un projectile arrêté par un mur ne blesse personne", function(b)
+			local tueur, victime, _, racine = duel(b)
+			armer(b, tueur, "cheminee")
+			b.envoyer(tueur, "Attaquer", racine.Position)
+			b.obstacle = true
+			voler(b, 0.5)
+			expect(vie(victime)).to.equal(Reglages.JOUEURS.vie)
+		end)
+
+		essai("l'explosion du canon à plasma blesse aussi un voisin de la cible", function(b)
+			local tueur, victime, _, racine = duel(b)
+			local voisin = b.rejoindre(3)
+			b.avancer(0.2)
+			local racineVoisin = b.apparaitre(voisin)
+			b.avancer(PROTECTION + 0.1)
+			racineVoisin.Position = Vector3.new(4, 3, -5)
+			armer(b, tueur, "entrepot")
+			b.envoyer(tueur, "Attaquer", racine.Position)
+			voler(b, 0.5)
+			local degats = Reglages.PAR_ID.entrepot.effet.arme.degats
+			expect(vie(victime)).to.equal(Reglages.JOUEURS.vie - degats)
+			expect(vie(voisin)).to.equal(Reglages.JOUEURS.vie - degats)
+			expect(vie(tueur)).to.equal(Reglages.JOUEURS.vie)
+		end)
+
+		essai("le souffle de l'explosion ne passe pas à travers un mur", function(b)
+			local tueur, victime, _, racine = duel(b)
+			local voisin = b.rejoindre(3)
+			b.avancer(0.2)
+			local racineVoisin = b.apparaitre(voisin)
+			b.avancer(PROTECTION + 0.1)
+			racineVoisin.Position = Vector3.new(4, 3, -5)
+			-- Un mur entre le point d'explosion et le voisin, et seulement là.
+			b.Workspace.Raycast = function(_, origine, direction)
+				local vise = origine + direction
+				return if (vise - racineVoisin.Position).Magnitude < 1e-3 then { Position = origine } else nil
+			end
+			armer(b, tueur, "entrepot")
+			b.envoyer(tueur, "Attaquer", racine.Position)
+			voler(b, 0.5)
+			expect(vie(victime)).to.equal(Reglages.JOUEURS.vie - Reglages.PAR_ID.entrepot.effet.arme.degats)
+			expect(vie(voisin)).to.equal(Reglages.JOUEURS.vie)
+		end)
+
+		essai("envoie le projectile vers la cible de l'aide à la visée, comme le tir montré au tireur", function(b)
+			local tueur, victime, racineTueur, racine = duel(b)
+			armer(b, tueur, "cheminee")
+			-- Visée à 5 degrés de la cible : l'aide à la visée la choisit, le serveur annonce le tir dans sa direction.
+			local visee = racineTueur.Position + Vector3.new(math.tan(math.rad(5)) * 5, 0, -5)
+			b.envoyer(tueur, "Attaquer", visee)
+			local coup = dernier(b, "Coup", "tous")
+			local direction = (coup[7] - coup[6]).Unit
+			expect((direction - (racine.Position - racineTueur.Position).Unit).Magnitude < 1e-6).to.equal(true)
+			voler(b, 0.5)
+			expect(vie(victime)).to.equal(Reglages.JOUEURS.vie - Reglages.PAR_ID.cheminee.effet.arme.degats)
+		end)
+
+		essai("le fusil laser touche aussitôt, son rayon s'arrête sur la cible", function(b)
+			local tueur, victime, _, racine = duel(b)
+			armer(b, tueur, "panneaux_solaires")
+			b.envoyer(tueur, "Attaquer", racine.Position + Vector3.new(0.5, 0, 0))
+			expect(vie(victime)).to.equal(Reglages.JOUEURS.vie - Reglages.PAR_ID.panneaux_solaires.effet.arme.degats)
+			expect(dernier(b, "Coup", "tous")[7]).to.equal(racine.Position)
+		end)
+
+		essai(
+			"la potion de force (attribut MultiplicateurDegats) multiplie les dégâts, projectiles compris",
+			function(b)
+				local tueur, victime, _, racine = duel(b)
+				tueur:SetAttribute(Disposition.ATTRIBUTS.multiplicateurDegats, 1.5)
+				armer(b, tueur, "cuve")
+				b.envoyer(tueur, "Attaquer", racine.Position)
+				local coup = Reglages.PAR_ID.cuve.effet.arme.degats
+				expect(vie(victime)).to.equal(Reglages.JOUEURS.vie - 1.5 * coup)
+				tueur.Character.cuve.Parent = nil
+				armer(b, tueur, "cheminee")
+				b.avancer(1) -- cadence
+				b.envoyer(tueur, "Attaquer", racine.Position)
+				voler(b, 0.5)
+				expect(vie(victime)).to.equal(
+					Reglages.JOUEURS.vie - 1.5 * (coup + Reglages.PAR_ID.cheminee.effet.arme.degats)
+				)
+			end
+		)
+
+		essai("les projectiles d'un joueur qui part disparaissent avec lui", function(b)
+			local tueur, victime, _, racine = duel(b)
+			armer(b, tueur, "cheminee")
+			b.envoyer(tueur, "Attaquer", racine.Position)
+			b.partir(tueur)
+			voler(b, 0.5)
+			expect(vie(victime)).to.equal(Reglages.JOUEURS.vie)
+		end)
 	end)
 
 	describe("Mort", function()

@@ -60,9 +60,22 @@
 --         qui bouche toute la porte (CHAMP_FORCE), Anchored, CanCollide (Gameplay le force), CanTouch = false,
 --         CanQuery = false. Gameplay lui donne son groupe de collision : seul le propriétaire de la parcelle passe.
 --         Hors du bouton, rien d'autre de cet achat dans la parcelle.
+--     Distributeurs de potions (spec 2026-12-17-armes-etages) : Batiments/<id> de chaque potion (potion_vitesse à
+--         l'étage 1, potion_force à l'étage 2), à l'emplacement de ETAGES[n].batiments[id], montré une fois la potion
+--         achetée. Il contient une Part « Distributeur » (NOMS.distributeur), tag « Distributeur », attribut AchatId
+--         (l'id de la potion), Anchored : là où le joueur prend une potion. Un Model « Distributeur » convient aussi
+--         (Gameplay prend sa PrimaryPart, sinon sa première Part). Gameplay y crée le ProximityPrompt « Prendre » (World
+--         n'en pose pas). Sans Distributeur (vieille carte), Gameplay prend la première Part du bâtiment. Les porte-armes
+--         des étages (tronconneuse, lance_eclairs) suivent le contrat des porte-armes ci-dessus.
+--   ServerStorage.Potions (World, hors de Workspace) : un Tool par potion, nommé par son id d'achat, avec sa Part
+--     « Handle ». Gameplay le clone dans le Backpack (nom affiché : Reglages.PAR_ID[id].nom) ; s'il manque, Gameplay
+--     fabrique un Tool de secours (une petite fiole).
 --   ServerStorage.Armes (World, hors de Workspace) : un Tool par arme, nommé par son id d'achat, avec sa Part
 --     « Handle » (RequiresHandle). Gameplay le clone dans le Backpack (nom affiché : Reglages.PAR_ID[id].nom) ; s'il
 --     manque, Gameplay fabrique un Tool de secours (une simple poignée grise).
+--   ReplicatedStorage.Projectiles (World, spec 2026-12-17-armes-etages) : visuels des tirs (Rivet, Plasma,
+--     ExplosionPlasma, Laser, Arc), clonés par le client (src/client/Tirs.luau) ; contrat en tête de
+--     outils/monde/Projectiles.luau. Chacun facultatif : sans lui, le client dessine un visuel simple.
 --   Aucun script dans la carte. Le point d'apparition d'une parcelle n'a pas d'instance : Gameplay place le personnage
 --   avec APPARITION. Les pièces n'existent pas côté serveur : chaque client les crée et les anime chez lui.
 --   Player (posé par Gameplay) : attribut Parcelle : number (1 à 6), absent tant qu'aucune parcelle n'est attribuée.
@@ -167,12 +180,15 @@ Disposition.NOMS = {
 	porteArme = "PorteArme", -- Part d'un porte-arme, dans son bâtiment
 	champForce = "ChampForce", -- Part du portail de sécurité, dans la porte
 	armes = "Armes", -- ServerStorage : un Tool par arme, nommé par son id d'achat
+	projectiles = "Projectiles", -- ReplicatedStorage : visuels des tirs (outils/monde/Projectiles.luau)
 	cabine = "Cabine", -- Model de la cabine, dans Batiments/ascenseur
 	plancherCabine = "Plancher", -- PrimaryPart de la cabine
 	boutonNiveau = "BoutonNiveau", -- OBSOLÈTE (spec 2026-12-17-ressenti-ascenseur) : plus lu par le serveur, World retire ces Parts
 	inviteCabine = "Utiliser", -- ProximityPrompt unique de la cabine (sur le Plancher, posé par Gameplay) : ouvre le popup des étages
 	portePalier = "PortePalier", -- suivi du niveau (0 à 2) : Part de la porte de la cage à ce niveau
 	trappeAscenseur = "TrappeAscenseur", -- Part d'un étage qui bouche le trou de la cage tant que l'ascenseur manque
+	distributeur = "Distributeur", -- Part (ou Model) d'un distributeur de potions, dans son bâtiment
+	potions = "Potions", -- ServerStorage : un Tool par potion, nommé par son id d'achat
 }
 
 Disposition.ATTRIBUTS = {
@@ -184,6 +200,9 @@ Disposition.ATTRIBUTS = {
 	arme = "Arme", -- sur le Tool d'une arme (posé par Gameplay) : son id d'achat
 	niveau = "Niveau", -- sur la Cabine (posé par Gameplay) : dernier arrêt atteint, 0 à 2
 	enTrajet = "EnTrajet", -- sur la Cabine (posé par Gameplay), boolean : vrai du départ jusqu'au calage (portes fermées)
+	potion = "Potion", -- sur le Tool d'une potion (posé par Gameplay) : son id d'achat
+	multiplicateurVitesse = "MultiplicateurVitesse", -- sur le Player (Gameplay), number : potion de vitesse en cours
+	multiplicateurDegats = "MultiplicateurDegats", -- sur le Player (Gameplay), number : potion de force en cours
 }
 
 Disposition.TAGS = {
@@ -195,6 +214,7 @@ Disposition.TAGS = {
 	plaqueCollecteur = "PlaqueCollecteur", -- plaque du collecteur d'une parcelle : la toucher le vide (serveur)
 	porteArme = "PorteArme", -- présentoir d'un porte-arme : son ProximityPrompt met l'arme dans le Backpack (serveur)
 	champForce = "ChampForce", -- champ de force du portail de sécurité, dans la porte
+	distributeur = "Distributeur", -- distributeur de potions : son ProximityPrompt « Prendre » donne une potion (serveur)
 }
 
 local function point(x: number, y: number, z: number): Point
@@ -432,7 +452,23 @@ Disposition.BATIMENTS = BATIMENTS
 
 local PAS_ETAGE = 20
 
--- La chaîne d'un étage posé à y = h : machines (5) et portes (5) dans l'ordre du tapis. Le même plan à chaque étage.
+-- La chaîne d'un étage posé à y = h : machines (9) et portes (10) dans l'ordre du catalogue. Le même plan à chaque étage
+-- (spec 2026-12-17-armes-etages, posée par Gameplay, retenue par World : controler.luau la valide) : les cinq premières
+-- machines du côté intérieur de la première branche, les quatre suivantes face à elles, côté mur gauche (décalées comme
+-- au rez-de-chaussée) ; les portes sur la base du U (cinq) et sur la seconde branche (cinq).
+local MACHINES_ETAGE = {
+	{ x = -16, z = -20 },
+	{ x = -16, z = -8 },
+	{ x = -16, z = 4 },
+	{ x = -16, z = 16 },
+	{ x = -16, z = 28 },
+	{ x = -32, z = -20 },
+	{ x = -32, z = -8 },
+	{ x = -32, z = 4 },
+	{ x = -32, z = 28 }, -- z = 16 : la grande décoration
+}
+local PORTES_BASE = { -12, 4, -20, -4, 12 } -- x des portes de la base du U, par rang 1, 2, 6, 7, 8 (8 studs d'écart)
+local PORTES_BRANCHE = { -14, 2, 18, -6, 10 } -- z des portes de la seconde branche, par rang 3, 4, 5, 9, 10
 local function chaineEtage(h: number, machines: { string }, portes: { string }): PlanEtage
 	local dessus = h + DESSUS
 	local boutons: { [string]: Emplacement } = {}
@@ -441,21 +477,30 @@ local function chaineEtage(h: number, machines: { string }, portes: { string }):
 		boutons[id] = { position = point(x, h, z), taille = point(4, 0.5, 4), lacet = 0 }
 	end
 	for rang, id in machines do
-		local z = -20 + 12 * (rang - 1)
-		batiments[id] = { position = point(-16, h, z), taille = point(8, 10, 8), lacet = 90, distanceTapis = 36 - z }
-		b(id, -9, z)
+		local place = MACHINES_ETAGE[rang]
+		local interieur = place.x > -24 -- le tapis est en x = -24
+		batiments[id] = {
+			position = point(place.x, h, place.z),
+			taille = point(8, 10, 8),
+			lacet = if interieur then 90 else -90,
+			distanceTapis = 36 - place.z,
+			decalage = if interieur then nil else 3, -- face à face : comme au rez-de-chaussée
+		}
+		b(id, if interieur then -9 else -38.5, place.z)
 	end
-	for rang = 1, 2 do
-		local x = -22 + 12 * rang
-		batiments[portes[rang]] =
-			{ position = point(x, h, -30), taille = point(4, 9, 10), lacet = -90, distanceTapis = 66 + (x + 24) }
-		b(portes[rang], x, -39)
-	end
-	for rang = 1, 3 do
-		local z = -30 + 16 * rang
-		batiments[portes[rang + 2]] =
-			{ position = point(16, h, z), taille = point(10, 9, 4), lacet = 180, distanceTapis = 106 + (z + 30) }
-		b(portes[rang + 2], 8, z)
+	for rang, id in portes do
+		local base = if rang <= 2 then rang elseif rang >= 6 and rang <= 8 then rang - 3 else nil
+		if base then
+			local x = PORTES_BASE[base]
+			batiments[id] =
+				{ position = point(x, h, -30), taille = point(4, 9, 10), lacet = -90, distanceTapis = 66 + (x + 24) }
+			b(id, x, -39)
+		else
+			local z = PORTES_BRANCHE[if rang <= 5 then rang - 2 else rang - 5]
+			batiments[id] =
+				{ position = point(16, h, z), taille = point(10, 9, 4), lacet = 180, distanceTapis = 106 + (z + 30) }
+			b(id, 8, z)
+		end
 	end
 	return {
 		hauteur = h,
@@ -471,6 +516,16 @@ local function chaineEtage(h: number, machines: { string }, portes: { string }):
 		boutons = boutons,
 		batiments = batiments,
 	}
+end
+
+-- L'arme et la potion d'un étage (spec 2026-12-17-armes-etages) : le porte-arme et le distributeur, contre le mur droit,
+-- entre la seconde branche et le mur, hors des chaînes, de la vente et des boutons des murs. Bouton côté tapis.
+local function utilitairesEtage(plan: PlanEtage, arme: string, potion: string)
+	local h = plan.hauteur
+	plan.batiments[arme] = { position = point(34, h, 22), taille = point(6, 12, 6), lacet = 0 }
+	plan.boutons[arme] = { position = point(26, h, 22), taille = point(4, 0.5, 4), lacet = 0 }
+	plan.batiments[potion] = { position = point(34, h, 34), taille = point(4, 7, 4), lacet = 0 }
+	plan.boutons[potion] = { position = point(26, h, 34), taille = point(4, 0.5, 4), lacet = 0 }
 end
 
 -- Murs d'un étage (spec 2026-12-16-collecteur-rythme) : 1 stud d'épaisseur, posés sur le bord du plancher (x = -42 à 42,
@@ -510,7 +565,7 @@ local function decorationsEtage(plan: PlanEtage, ids: { string })
 		{ x = -37, z = -40, taille = point(4, 4, 4), xBouton = -31, zBouton = -40 }, -- coin avant gauche
 		{ x = 38, z = -40, taille = point(3, 5, 3), xBouton = 32, zBouton = -40 }, -- coin avant droit
 		{ x = 38, z = -14, taille = point(3, 6, 4), xBouton = 32, zBouton = -14 }, -- contre le mur droit, au milieu
-		{ x = -34, z = 20, taille = point(8, 16, 8), xBouton = -34, zBouton = 10 }, -- la grande, le long du mur gauche
+		{ x = -34, z = 20, taille = point(8, 16, 8), xBouton = -34, zBouton = 12 }, -- la grande, le long du mur gauche
 	}
 	for rang, id in ids do
 		local place = places[rang]
@@ -520,38 +575,74 @@ local function decorationsEtage(plan: PlanEtage, ids: { string })
 end
 
 local function etage1(): PlanEtage
-	local plan = chaineEtage(
-		PAS_ETAGE,
-		{ "atelier_drones", "atelier_androides", "atelier_mechas", "atelier_titans", "forge_colosses" },
-		{ "circuits_dores", "bouclier_plasma", "turbo", "hologramme", "noyau_quantique" }
-	)
+	local plan = chaineEtage(PAS_ETAGE, {
+		"atelier_drones",
+		"atelier_androides",
+		"atelier_mechas",
+		"atelier_titans",
+		"forge_colosses",
+		"atelier_automates",
+		"atelier_exosquelettes",
+		"atelier_golems",
+		"forge_goliaths",
+	}, {
+		"circuits_dores",
+		"bouclier_plasma",
+		"turbo",
+		"hologramme",
+		"noyau_quantique",
+		"refroidissement_azote",
+		"gyroscopes",
+		"gravure_laser",
+		"alliage_titane",
+		"ia_embarquee",
+	})
 	plan.boutons.etage_1 = { position = point(-38, 0, 42), taille = point(4, 0.5, 4), lacet = 0 } -- au pied de l'escalier
 	escalierEtage(plan, -42, 45)
 	-- Murs jusque sous le plancher de l'étage 2 (19 studs). La gauche s'arrête avant la trémie (x = -42 à -10, z = 45 à 49).
 	local hauteur = PAS_ETAGE - 1
-	murEtage(plan, "mur_gauche_etage_1", -41.5, -2.5, 1, 95, hauteur, -37, -8)
+	murEtage(plan, "mur_gauche_etage_1", -41.5, -2.5, 1, 95, hauteur, -37, -30)
 	murEtage(plan, "mur_droit_etage_1", 41.5, 0, 1, 100, hauteur, 36, 4)
 	murEtage(plan, "mur_fond_etage_1", -0.5, 49.5, 83, 1, hauteur, 35, 46) -- bouton hors de l'escalier de l'étage 2
-	murEtage(plan, "mur_avant_etage_1", 0, -49.5, 82, 1, hauteur, -20, -42)
+	murEtage(plan, "mur_avant_etage_1", 0, -49.5, 82, 1, hauteur, -25, -46)
 	decorationsEtage(plan, { "caisses", "fontaine", "etagere", "maquette_fusee" })
+	utilitairesEtage(plan, "tronconneuse", "potion_vitesse")
 	return plan
 end
 
 local function etage2(): PlanEtage
-	local plan = chaineEtage(
-		2 * PAS_ETAGE,
-		{ "atelier_cyborgs", "atelier_sentinelles", "atelier_gardiens", "fonderie_geants", "forge_leviathans" },
-		{ "aimants_supra", "reacteur_fusion", "nanites", "matrice_neurale", "singularite" }
-	)
+	local plan = chaineEtage(2 * PAS_ETAGE, {
+		"atelier_cyborgs",
+		"atelier_sentinelles",
+		"atelier_gardiens",
+		"fonderie_geants",
+		"forge_leviathans",
+		"atelier_mastodontes",
+		"atelier_behemoths",
+		"atelier_hydres",
+		"forge_dragons",
+	}, {
+		"aimants_supra",
+		"reacteur_fusion",
+		"nanites",
+		"matrice_neurale",
+		"singularite",
+		"cristaux_energie",
+		"coeur_antimatiere",
+		"distorsion_temporelle",
+		"conscience_artificielle",
+		"etoile_naine",
+	})
 	-- Sur le plancher de l'étage 1, à l'arrivée de son escalier, à côté du pied de celui de l'étage 2.
 	plan.boutons.etage_2 = { position = point(-13, PAS_ETAGE, 41), taille = point(4, 0.5, 4), lacet = 0 }
 	escalierEtage(plan, -5, 45)
 	-- Dernier étage : murs de 12 studs, hors de la trémie (x = -5 à 27, z = 45 à 49) et de son palier.
-	murEtage(plan, "mur_gauche_etage_2", -41.5, 0, 1, 100, 12, -37, -8)
+	murEtage(plan, "mur_gauche_etage_2", -41.5, 0, 1, 100, 12, -37, -30)
 	murEtage(plan, "mur_droit_etage_2", 41.5, 0, 1, 100, 12, 36, 4)
 	murEtage(plan, "mur_fond_etage_2", 0, 49.5, 82, 1, 12, 35, 46)
-	murEtage(plan, "mur_avant_etage_2", 0, -49.5, 82, 1, 12, -20, -42)
+	murEtage(plan, "mur_avant_etage_2", 0, -49.5, 82, 1, 12, -25, -46)
 	decorationsEtage(plan, { "chariot", "ventilateur", "tableau_plans", "globe_holographique" })
+	utilitairesEtage(plan, "lance_eclairs", "potion_force")
 	return plan
 end
 

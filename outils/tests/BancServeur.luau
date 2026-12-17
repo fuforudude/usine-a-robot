@@ -257,6 +257,8 @@ function Banc.nouveau(options)
 			i.Triggered = signal()
 		elseif classe == "Player" then
 			i.CharacterAdded = signal()
+		elseif classe == "Tool" then
+			i.Activated = signal()
 		end
 		if classe == "BindableFunction" then
 			function i.Invoke(_, ...)
@@ -287,9 +289,9 @@ function Banc.nouveau(options)
 	local ReplicatedStorage = instance("ReplicatedStorage", "ReplicatedStorage")
 	banc.Workspace, banc.Players = Workspace, Players
 	banc.obstacle = false -- Workspace:Raycast touche-t-il quelque chose (un mur entre deux joueurs) ?
-	Workspace.Raycast = function(_, _origine, _direction, parametres)
+	Workspace.Raycast = function(_, origine, _direction, parametres)
 		banc.parametresRayon = parametres -- les derniers RaycastParams, pour vérifier ce qui est exclu
-		return if banc.obstacle then {} else nil
+		return if banc.obstacle then { Position = origine } else nil -- le mur est collé au départ du rayon
 	end
 	Workspace.GetServerTimeNow = function()
 		return temps + 5000
@@ -513,6 +515,7 @@ function Banc.nouveau(options)
 		local personnage = instance("Model", "Perso" .. joueur.UserId, Workspace)
 		local racine = instance("Part", "HumanoidRootPart", personnage)
 		racine.Position = position
+		racine.CFrame = roblox.CFrame.new() -- regarde vers -Z ; seule son orientation est lue
 		instance("Humanoid", "Humanoid", personnage).Health = 100
 		personnage.PivotTo = function(_, cframe)
 			racine.Position = cframe.Position
