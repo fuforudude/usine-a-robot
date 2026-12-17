@@ -11,6 +11,12 @@ function ArgentTest.droit(estStudio: boolean, placeId: number, userId: number): 
 	return estStudio or placeId == Reglages.TEST.placeId or table.find(Reglages.TEST.comptes, userId) ~= nil
 end
 
+--- Joueur qu'on ne peut pas voler : un testeur en production (hors Studio et hors place de test). Il reste attaquable,
+--- mais aucun argent ne passe à son tueur ni au dernier attaquant ; sur la place de test et dans Studio, le vol est normal.
+function ArgentTest.protegeDuVol(estStudio: boolean, placeId: number, userId: number): boolean
+	return ArgentTest.droit(estStudio, placeId, userId) and not estStudio and placeId ~= Reglages.TEST.placeId
+end
+
 --- Somme à verser au collecteur pour tout pouvoir acheter : le prix de tout ce qui n'est pas encore acheté (catalogue du
 --- rez-de-chaussée et des étages, et bouton de chaque étage pas encore atteint), moins argent et collecteur, jamais
 --- négative. Lue dans Reglages.CATALOGUE et Reglages.ETAGES : un étage ajouté y compte sans rien changer ici.
