@@ -39,3 +39,7 @@ Une fois l'étage 1 complet, le joueur achète l'étage 2 : une nouvelle chaîne
 - Les robots de l'étage 2 battent le boss du niveau 10 sans amélioration : accepté jusqu'à la refonte des combats en V3 (tâche 106). Option écartée : ajouter des niveaux maintenant, ou exclure ces robots des combats.
 - Bouton « Appeler » sur chaque porte de palier (ajout de Gameplay) : gardé.
 - Streaming : rayon 96 / 192, parcelles `PersistentPerPlayer` pour le propriétaire (Atomic pour les autres), carte `Persistent`, arènes `Atomic`.
+
+## Après la QA (2026-12-17)
+- Ascenseur 1,5 fois plus rapide (décision de l'utilisateur) : 15 studs/s, portes ouvertes 2 s, rez → étage 2 en 4,2 s environ. Option écartée : ×2.
+- Départ retardé tant qu'un personnage occupe le seuil ; toit et puits vidés à chaque départ ; boutons de cabine sur V, F et R (pas de conflit avec la barre d'armes).
