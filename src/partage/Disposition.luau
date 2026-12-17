@@ -169,7 +169,8 @@ Disposition.NOMS = {
 	armes = "Armes", -- ServerStorage : un Tool par arme, nommé par son id d'achat
 	cabine = "Cabine", -- Model de la cabine, dans Batiments/ascenseur
 	plancherCabine = "Plancher", -- PrimaryPart de la cabine
-	boutonNiveau = "BoutonNiveau", -- suivi du niveau (0 à 2) : Part d'un bouton de la cabine
+	boutonNiveau = "BoutonNiveau", -- OBSOLÈTE (spec 2026-12-17-ressenti-ascenseur) : plus lu par le serveur, World retire ces Parts
+	inviteCabine = "Utiliser", -- ProximityPrompt unique de la cabine (sur le Plancher, posé par Gameplay) : ouvre le popup des étages
 	portePalier = "PortePalier", -- suivi du niveau (0 à 2) : Part de la porte de la cage à ce niveau
 	trappeAscenseur = "TrappeAscenseur", -- Part d'un étage qui bouche le trou de la cage tant que l'ascenseur manque
 }
@@ -182,6 +183,7 @@ Disposition.ATTRIBUTS = {
 	etage = "Etage",
 	arme = "Arme", -- sur le Tool d'une arme (posé par Gameplay) : son id d'achat
 	niveau = "Niveau", -- sur la Cabine (posé par Gameplay) : dernier arrêt atteint, 0 à 2
+	enTrajet = "EnTrajet", -- sur la Cabine (posé par Gameplay), boolean : vrai du départ jusqu'au calage (portes fermées)
 }
 
 Disposition.TAGS = {
@@ -566,9 +568,11 @@ Disposition.ETAGES = ETAGES
 --   Cabine : Model, PrimaryPart « Plancher » (NOMS.plancherCabine), posée par World à l'arrêt du rez-de-chaussée (dessous
 --     de la cabine à y = ARRETS[1]), toutes ses parts Anchored dans la carte : le serveur les soude au plancher, les
 --     désancre et la fait glisser (PrismaticConstraint) ; il pose l'attribut Niveau (dernier arrêt atteint, 0 à 2).
---     Encombrement ASCENSEUR.cabine (plancher, parois sur trois côtés, toit) ; côté -X ouvert. Elle contient une Part
---     par niveau, BoutonNiveau0 à BoutonNiveau2 (NOMS.boutonNiveau .. n), espacées d'au moins 2 studs en hauteur : le
---     serveur y met le ProximityPrompt (« Rez-de-chaussée », « Étage 1 », « Étage 2 »).
+--     Encombrement ASCENSEUR.cabine (plancher, parois sur trois côtés, toit) ; côté -X ouvert. Plus de bouton par niveau
+--     (spec 2026-12-17-ressenti-ascenseur : les Parts BoutonNiveau<n> sont retirées) : le serveur pose une seule invite
+--     « Utiliser » (NOMS.inviteCabine) sur le Plancher ; l'interface l'écoute et ouvre le popup des étages, le client
+--     envoie alors le remote ChoisirNiveau(niveau). Attribut EnTrajet (boolean, ATTRIBUTS.enTrajet) : vrai du départ
+--     jusqu'au calage à l'arrivée ; l'interface y règle la caméra (vue fixe intérieure).
 --   PortePalier0 à PortePalier2 (NOMS.portePalier .. n) : Part qui bouche l'ouverture de la cage à chaque niveau (côté
 --     -X, 4 x 8 studs, au ras du palier). Le serveur l'ouvre (CanCollide = false, Transparency = 1) quand la cabine est
 --     arrêtée à ce niveau, la referme sinon, et y met le ProximityPrompt d'appel.

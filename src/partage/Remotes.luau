@@ -50,6 +50,14 @@
 --     il verse la somme qui manque pour tout acheter dans le collecteur du joueur. Sans droit, joueur pas chargé ou appui
 --     plus rapproché que Reglages.TEST.delaiAppui : ignoré sans réponse. Succès : EtatJoueur (le client n'affiche le
 --     bouton que si EtatJoueur.testeur).
+-- - ChoisirNiveau(niveau: number) (spec 2026-12-17-ressenti-ascenseur) : l'étage choisi dans le popup de la cabine
+--     (ouvert par l'invite « Utiliser » de la cabine, Disposition.NOMS.inviteCabine). niveau : entier de 0
+--     (rez-de-chaussée) à n, n <= EtatJoueur.etages (niveau desservi : étage acheté) ; le client n'envoie que ce nombre.
+--     Le serveur, à la cabine la plus proche, ignore sans réponse : niveau pas un entier fini dans la plage (NaN, texte,
+--     table...), niveau pas encore acheté, joueur hors de la cabine (ReglesCabine.dansLaCabine : sur le palier, par
+--     exemple) ou mort, demande moins de Reglages.ASCENSEUR.delaiDemande s après sa précédente (celle d'un palier
+--     comprise). Succès : la cabine part (ou met le niveau en file) ; rien n'est renvoyé, le client suit l'attribut
+--     EnTrajet de la Cabine et son attribut Niveau.
 -- Prendre une arme : aucun RemoteEvent, le serveur écoute le ProximityPrompt de chaque porte-arme (Disposition).
 -- Les achats (machines, portes, décors et étages) ne passent par aucun RemoteEvent : le serveur écoute Touched sur
 -- les boutons. De même pour vider le collecteur : le serveur écoute Touched sur la plaque (tag PlaqueCollecteur).
@@ -82,6 +90,7 @@ export type Nom =
 	| "AmeliorerRobot"
 	| "Attaquer"
 	| "ArgentTest"
+	| "ChoisirNiveau"
 
 local NOMS: { Nom } = {
 	"EtatJoueur",
@@ -92,6 +101,7 @@ local NOMS: { Nom } = {
 	"AmeliorerRobot",
 	"Attaquer",
 	"ArgentTest",
+	"ChoisirNiveau",
 }
 local DELAI = 30 -- s d'attente côté client
 

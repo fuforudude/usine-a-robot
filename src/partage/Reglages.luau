@@ -58,6 +58,29 @@ Reglages.ASCENSEUR = {
 	sondage = 0.5, -- s entre deux recherches de joueurs coincés dans le puits (hors de la cabine), ramenés dedans
 }
 
+-- Sons du jeu (spec 2026-12-17-ressenti-ascenseur) : identifiants Roblox du type "rbxassetid://123456". Une chaîne vide =
+-- pas de son (le jeu marche très bien sans). World dépose ici les identifiants trouvés ; le client ne lit que ceci.
+-- Creator Store, bibliothèque Pro Sound Effects de Roblox (gratuite, utilisable partout) ; chacun joué dans Studio.
+Reglages.SONS = {
+	-- un clic mécanique court : invite déclenchée (prendre une arme, appeler, utiliser) ou bouton d'achat acheté
+	clic = "rbxassetid://9119717523", -- Switch Click On Or Off Toggle Button 2 (0,23 s)
+	coup = "rbxassetid://9125672726", -- une arme au corps à corps frappe : Sledge Hammer Hits On I-Beam (1,3 s)
+	tir = "rbxassetid://9116227010", -- une arme à distance tire : Laser Blasts Transporter Elements 4 (0,8 s)
+}
+
+-- Ressenti des actions (spec 2026-12-17-ressenti-ascenseur) : purement visuel et sonore, côté client ; rien ici ne
+-- change ce que le serveur valide ou accorde.
+Reglages.RESSENTI = {
+	enfoncement = 0.2, -- studs dont un bouton ou un présentoir s'enfonce quand on l'actionne
+	dureeClic = 0.25, -- s : durée du retour au clic (enfoncement et éclat, puis retour)
+	etincelles = 8, -- étincelles lancées par un clic ou un impact
+	angleCoup = 70, -- degrés : amplitude du geste d'une arme au corps à corps
+	dureeCoup = 0.22, -- s : durée du geste de coup, ou du recul d'un tir
+	recul = 0.45, -- studs : recul d'une arme à distance au tir (la poignée recule dans la main)
+	cabrage = 12, -- degrés : de combien la bouche d'une arme à distance se relève au tir
+	volume = 0.6, -- volume des sons de ressenti (0 à 1)
+}
+
 -- Bouton d'argent de test (spec 2026-12-17-argent-de-test) : remplit le collecteur de tout ce qu'il faut pour tout acheter.
 -- Droit : Studio, ou la place de test, ou un compte de la liste (le serveur décide, le client n'affiche que).
 Reglages.TEST = {

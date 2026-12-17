@@ -3,10 +3,13 @@
 -- Style de l'usine : métal peint, formes trapues, une touche lumineuse pour les armes à distance.
 --
 -- Repère d'une arme : la poignée (Handle) à l'origine, l'arme pointe vers -Z (devant le joueur, bras tendu), le haut vers
--- +Y. Avec Grip à l'identité, Roblox tient le Handle ainsi. Au plus 5 pièces par arme : Parcelles.luau en pose une copie
--- agrandie sur chaque porte-arme (budget de pièces de la carte).
--- Les pièces sont rangées sous le Handle et soudées à lui par une WeldConstraint rangée dans la pièce : ses deux bouts
--- sont ses ancêtres, donc existent avant elle quand rojo serve la crée (voir le piège des Ref dans CLAUDE.md).
+-- +Y. Avec Grip à l'identité, la main tient le centre du Handle ainsi (R15 et R6) ; GRIPS remonte la main en haut d'une
+-- crosse de pistolet. Au plus 5 pièces par arme : Parcelles.luau en pose une copie agrandie sur chaque porte-arme
+-- (budget de pièces de la carte).
+-- Les pièces sont rangées sous le Handle et soudées à lui par une Weld rangée dans la pièce : ses deux bouts sont ses
+-- ancêtres, donc existent avant elle quand rojo serve la crée (voir le piège des Ref dans CLAUDE.md). Pas de
+-- WeldConstraint : son décalage (CFrame0/CFrame1, cachés) n'est pas écrit par Lune, les pièces tombaient toutes au
+-- centre du Handle dans la main.
 return function(R, _Disposition, Reglages)
 	local MATERIAU = R.Enum.Material
 	local function rgb(r, v, b)
@@ -49,7 +52,7 @@ return function(R, _Disposition, Reglages)
 		panneaux_solaires = {
 			{ "Handle", { 0.45, 1.2, 0.6 }, { 0, -0.2, 0 }, SOMBRE, GAINE },
 			{ "Corps", { 0.7, 0.9, 3.6 }, { 0, 0.75, -0.8 }, BLANC },
-			{ "Crosse", { 0.55, 1.1, 1.6 }, { 0, 0.5, 1.8 }, SOMBRE },
+			{ "Crosse", { 0.55, 0.7, 0.8 }, { 0, 0.75, 1.2 }, SOMBRE }, -- courte : plus longue, elle traverse le bras
 			{ "Canon", { 0.4, 0.4, 1.6 }, { 0, 0.8, -3.4 }, ACIER, { axe = "Z" } },
 			{ "Cellule", { 0.3, 0.3, 3 }, { 0, 1.3, -0.9 }, CYAN, NEON },
 		},
@@ -63,6 +66,9 @@ return function(R, _Disposition, Reglages)
 			{ "Noyau", { 0.9, 0.9, 0.9 }, { 0, 0.8, -3.15 }, ROSE, { boule = true, materiau = MATERIAU.Neon } },
 		},
 	}
+
+	-- Hauteur de la main sur le Handle (studs) : en haut de la crosse des armes à feu, au milieu sinon.
+	local GRIPS = { cheminee = 0.35, panneaux_solaires = 0.35, entrepot = 0.35 }
 
 	local function piece(d)
 		local nom, taille, centre, couleur, o = d[1], d[2], d[3], d[4], d[5] or {}
@@ -105,15 +111,16 @@ return function(R, _Disposition, Reglages)
 		outil.Name = achat.id
 		outil.RequiresHandle = true
 		outil.CanBeDropped = false
-		outil.Grip = R.CFrame.new()
+		outil.Grip = R.CFrame.new(0, GRIPS[achat.id] or 0, 0)
 		local handle = piece(modele[1])
 		handle.Parent = outil
 		for i = 2, #modele do
 			local p = piece(modele[i])
 			p.Parent = handle
-			local soudure = R.Instance.new("WeldConstraint")
+			local soudure = R.Instance.new("Weld")
 			soudure.Part0 = handle
 			soudure.Part1 = p
+			soudure.C0 = handle.CFrame:Inverse() * p.CFrame
 			soudure.Parent = p
 		end
 		outil.Parent = armes

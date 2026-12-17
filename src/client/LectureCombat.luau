@@ -17,6 +17,7 @@ local DeroulCombat = require(ReplicatedStorage.Partage.DeroulCombat)
 local Disposition = require(ReplicatedStorage.Partage.Disposition)
 local Nombres = require(ReplicatedStorage.Partage.Nombres)
 local ReglesCombat = require(ReplicatedStorage.Partage.ReglesCombat)
+local CameraCabine = require(script.Parent.CameraCabine)
 local Style = require(script.Parent.Interface.Style)
 
 type Robot = {
@@ -106,6 +107,7 @@ local function prendreCamera(parcelle: number)
 		return
 	end
 	rendreCamera()
+	CameraCabine.liberer() -- la caméra de la cabine (Scriptable) ne doit pas devenir la « caméra d'avant » du combat
 	cameraAvant = { type = camera.CameraType, sujet = camera.CameraSubject, champ = camera.FieldOfView }
 	origineArene = Vector3.new(origine.x, origine.y, origine.z)
 	camera.CameraType = Enum.CameraType.Scriptable
