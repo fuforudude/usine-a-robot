@@ -18,7 +18,7 @@ export type Etat = {
 	file: { number }, -- niveaux demandés, dans l'ordre des demandes, sans doublon
 }
 export type Evenement = "depart" | "arrivee"
-export type Refus = "niveau" | "trop_loin" | "trop_souvent"
+export type Refus = "niveau" | "non_desservi" | "trop_loin" | "trop_souvent"
 
 local Cabine = {}
 
@@ -95,18 +95,45 @@ function Cabine.reprendre(etat: Etat, maintenant: number)
 	table.clear(etat.file)
 end
 
---- Raison de refuser la demande d'un joueur (bouton de la cabine ou appel d'un palier), ou nil. niveau : celui du bouton
---- (fixé par le serveur, vérifié quand même) ; distance : de la racine du personnage au bouton ; derniere : instant de
---- sa dernière demande retenue (nil : aucune).
-function Cabine.refus(niveau: unknown, distance: number, derniere: number?, maintenant: number): Refus?
+local function verifier(
+	niveau: unknown,
+	distance: number,
+	portee: number,
+	derniere: number?,
+	maintenant: number,
+	etages: number?
+): Refus?
 	if typeof(niveau) ~= "number" or niveau % 1 ~= 0 or niveau < 0 or niveau >= Cabine.niveaux() then
 		return "niveau"
-	elseif not (distance <= REGLAGES.portee + MARGE_PORTEE) then -- forme négative : une distance NaN est refusée
+	elseif etages ~= nil and not (niveau <= etages) then -- forme négative : un nombre d'étages NaN refuse tout
+		return "non_desservi"
+	elseif not (distance <= portee) then -- forme négative : une distance NaN est refusée
 		return "trop_loin"
 	elseif derniere ~= nil and maintenant - derniere < REGLAGES.delaiDemande then
 		return "trop_souvent"
 	end
 	return nil
+end
+
+--- Raison de refuser l'appel d'un palier (invite « Appeler »), ou nil. niveau : celui du palier (fixé par le serveur,
+--- vérifié quand même) ; distance : de la racine du personnage à la porte ; derniere : instant de sa dernière demande
+--- retenue (nil : aucune) ; etages : étages achetés par le propriétaire (nil : pas de contrôle), le niveau n est desservi
+--- si n <= etages.
+function Cabine.refus(niveau: unknown, distance: number, derniere: number?, maintenant: number, etages: number?): Refus?
+	return verifier(niveau, distance, REGLAGES.portee + MARGE_PORTEE, derniere, maintenant, etages)
+end
+
+--- Raison de refuser le choix d'un étage (remote ChoisirNiveau, popup de la cabine), ou nil : comme `refus`, mais le
+--- joueur doit être dans la cabine (distance de sa racine au Plancher au plus Reglages.ASCENSEUR.porteeCabine) et le
+--- niveau, tel que le client l'envoie, peut être n'importe quoi.
+function Cabine.refusChoix(
+	niveau: unknown,
+	distance: number,
+	derniere: number?,
+	maintenant: number,
+	etages: number
+): Refus?
+	return verifier(niveau, distance, REGLAGES.porteeCabine, derniere, maintenant, etages)
 end
 
 --- Un personnage est-il coincé dans le puits, hors de la cabine ? x, y, z : sa racine dans le repère du dessus du

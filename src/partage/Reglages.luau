@@ -54,8 +54,29 @@ Reglages.ASCENSEUR = {
 	vitesse = 15, -- studs/s au plus, au milieu du trajet ; départ et arrivée en douceur (rez -> étage 2 : environ 4,3 s)
 	attente = 2, -- s portes ouvertes à chaque arrêt avant de partir vers l'arrêt demandé suivant
 	portee = 8, -- studs : distance d'activation des boutons (cabine et appel), le serveur tolère 4 de plus
+	porteeCabine = 7, -- studs au plus entre le personnage et le plancher de la cabine pour y choisir un étage (cabine de 6 x 6 : coin et saut compris)
 	delaiDemande = 0.5, -- s au moins entre deux demandes d'un même joueur ; les autres sont ignorées
 	sondage = 0.5, -- s entre deux recherches de joueurs coincés dans le puits (hors de la cabine), ramenés dedans
+}
+
+-- Sons du jeu (spec 2026-12-17-ressenti-ascenseur) : identifiants Roblox du type "rbxassetid://123456". Une chaîne vide =
+-- pas de son (le jeu marche très bien sans). World dépose ici les identifiants trouvés ; le client ne lit que ceci.
+Reglages.SONS = {
+	clic = "", -- un clic mécanique court : invite déclenchée (prendre une arme, appeler, utiliser) ou bouton d'achat acheté
+	coup = "", -- une arme au corps à corps frappe
+	tir = "", -- une arme à distance tire
+}
+
+-- Ressenti des actions (spec 2026-12-17-ressenti-ascenseur) : purement visuel et sonore, côté client ; rien ici ne
+-- change ce que le serveur valide ou accorde.
+Reglages.RESSENTI = {
+	enfoncement = 0.2, -- studs dont un bouton ou un présentoir s'enfonce quand on l'actionne
+	dureeClic = 0.25, -- s : durée du retour au clic (enfoncement et éclat, puis retour)
+	etincelles = 8, -- étincelles lancées par un clic ou un impact
+	angleCoup = 70, -- degrés : amplitude du geste d'une arme au corps à corps
+	dureeCoup = 0.22, -- s : durée du geste de coup, ou du recul d'un tir
+	recul = 0.45, -- studs : recul d'une arme à distance au tir
+	volume = 0.6, -- volume des sons de ressenti (0 à 1)
 }
 
 -- Bouton d'argent de test (spec 2026-12-17-argent-de-test) : remplit le collecteur de tout ce qu'il faut pour tout acheter.
