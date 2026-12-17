@@ -16,11 +16,11 @@ Tycoon Roblox, 6 joueurs au plus par serveur (une parcelle chacun). **Carte du p
 Rojo : `default.project.json` (jeu), `test.project.json` (tests). Studio n'est jamais la source du code.
 
 `src/partage/` (serveur et client, sans état) :
-- `Reglages` : toute la valeur d'équilibrage et le catalogue (`ACHATS`, `ETAGES`, `CATALOGUE`, `PAR_ID`, `ETAGE_DE`, `COMBAT`, `COLLECTEUR`, `ASCENSEUR`, `DONNEES`). Données pures, chargeable dans Lune.
+- `Reglages` : toute la valeur d'équilibrage et le catalogue (`ACHATS`, `ETAGES`, `CATALOGUE`, `PAR_ID`, `ETAGE_DE`, `COMBAT`, `COLLECTEUR`, `ASCENSEUR`, `SONS` (identifiants des sons, vides tant que World n'en pose pas), `RESSENTI` (durées et amplitudes des effets), `DONNEES`). Données pures, chargeable dans Lune.
 - `Disposition` : plan du monde (positions, tailles, tapis, étages, arènes, murs, porte) et contrat des instances (`NOMS`, `ATTRIBUTS`, `TAGS`). Données pures.
 - `Regles` : règles d'achat (`refusAchat`, `boutonVisible`, `prix`), revenu, `dureeTrajet` (source unique de l'instant de vente).
 - `ReglesCombat` : stats, améliorations, validation d'une demande, simulation déterministe, récompenses.
-- `Remotes` : création et accès des RemoteEvent, type `EtatJoueur`. `Nombres` : affichage des nombres (arrondi vers le bas).
+- `Remotes` : création et accès des RemoteEvent, type `EtatJoueur`. `Nombres` : affichage des nombres (arrondi vers le bas). `Ressenti` : règles pures du retour au clic et des effets d'arme (point d'impact, achats nouveaux, son d'une arme).
 - `PlacementRobots`, `MarquesRobots` : où est un robot sur le tapis, sa chute, quelles portes il a franchies.
 - `CollecteurAffichage`, `MiseEnPage`, `MiseEnPageCombat`, `EquipeCombat`, `DeroulCombat`, `CameraCombat` : logique pure de l'interface et de la lecture des combats.
 
@@ -28,10 +28,10 @@ Rojo : `default.project.json` (jeu), `test.project.json` (tests). Studio n'est j
 - `Donnees` : seul accès aux sauvegardes (ProfileStore). `Profils` : lecture, migrations, achat, vidage du collecteur (pur).
 - `Joueurs` : arrivée et départ (parcelle, données, partie). `Parcelles` : attribution, boutons, bâtiments et étages montrés ou masqués (Parent nil), plaques du collecteur.
 - `Usine` : partie d'un joueur (production vers le collecteur, achats, `EtatJoueur`, `leaderstats`). `Chaine` : naissance et vente des pièces (pur). `Combats` : demandes `LancerCombat` et `AmeliorerRobot`. `Validation` : contrôles des demandes.
-- `Ascenseurs` (spec `2026-12-17-etage-2-ascenseur`) : cabine de chaque parcelle sur une glissière en servo, portes de palier, ProximityPrompt (pas de remote), départ retardé tant que le seuil est occupé, secours du puits. `Cabine` : ses règles pures (file des arrêts, trajet, validation des demandes, calage, puits).
+- `Ascenseurs` (spec `2026-12-17-etage-2-ascenseur`) : cabine de chaque parcelle sur une glissière en servo, portes de palier, ProximityPrompt « Appeler » par palier et une seule « Utiliser » dans la cabine (le client ouvre le popup des étages, puis remote `ChoisirNiveau`), attribut `EnTrajet`, départ retardé tant que le seuil est occupé, secours du puits. `Cabine` : ses règles pures (file des arrêts, trajet, validation des demandes, calage, puits).
 
 `src/client/` (point d'entrée `init.client.luau`) :
-- `AnimationPieces` : robots sur les tapis (une piste par étage), sur `NaissancePiece`. `LectureCombat` : joue un combat dans l'arène.
+- `AnimationPieces` : robots sur les tapis (une piste par étage), sur `NaissancePiece`. `LectureCombat` : joue un combat dans l'arène. `Attaque` : coups des armes (remote `Attaquer`) et leur ressenti (geste dans la main, son, étincelles ou flash). `RetourClic` (spec `2026-12-17-ressenti-ascenseur`) : retour au clic réutilisable (`sur(objet)`, `achat(id)`, `etincelles`, `flash`, `son`), branché seul sur toute invite déclenchée et sur les boutons achetés.
 - `Interface/` : `init` monte tout ; `Etat` (reçoit `EtatJoueur` et `Message`), `Hud`, `EtiquettesMonde` (nom et prix des boutons), `EcranCollecteur` (montant sur `Ecran`), `Combats`, `ChoixCombat`, `Ameliorations`, `FinCombat`, `Notifications`, `Chargement`, `Style`, `Textes` (tous les textes français), `Composants/` (Bouton, Cadre, Fenetre, CarteRobot, Icones).
 
 `outils/` : `tout-verifier.mjs` (tout le contrôle), `analyser-types.mjs`, `publier.mjs`. `outils/monde/` : générateurs Lune de `monde/*.rbxm` (`Carte`, `Parcelles`, `Decor`, `Robots`, `RobotsCorrompus`, `Arenes`, `Armes` : Tools de `ServerStorage.Armes`), `generer.luau`, `controler.luau` (conformité à Disposition et Reglages, budget de pièces), `monde.json` (auteur de chaque carte), `R.luau`, `objet.luau`, `lire-objet.luau`, `empreinte.luau`. `outils/tests/` : `lancer-specs.luau` (mini TestEZ dans Lune) et `BancServeur.luau` (faux Roblox pour `services/`). `tests/` : specs `*.spec.luau` (`partage/`, `serveur/`), `Lanceur.luau` (cloud et Studio). `bibliotheque/objets.json` : objets générés. `.claude/roblox.json` : places.
@@ -39,12 +39,12 @@ Rojo : `default.project.json` (jeu), `test.project.json` (tests). Studio n'est j
 ## Contrats
 **Remotes** (`src/partage/Remotes.luau`, créés par le serveur dans `ReplicatedStorage.Remotes`) :
 - Serveur vers client : `EtatJoueur(etat)` au propriétaire, état complet à chaque changement ; `NaissancePiece(parcelle, trajet, depart)` à tous (trajet = id du générateur, depart = `GetServerTimeNow()`) ; `Message(texte, genre)` ; `Combat(deroule)` (déjà calculé, gains déjà crédités).
-- Client vers serveur : `LancerCombat(equipe, niveau)` (3 types débloqués, niveau 1 à `niveauJouable`) ; `AmeliorerRobot(type)`. Demande malformée ou trop rapprochée (`COMBAT.delaiDemande`) ignorée.
+- Client vers serveur : `LancerCombat(equipe, niveau)` (3 types débloqués, niveau 1 à `niveauJouable`) ; `AmeliorerRobot(type)` ; `ChoisirNiveau(niveau)` (étage choisi dans le popup de la cabine : entier de 0 à `EtatJoueur.etages`, joueur à `ASCENSEUR.porteeCabine` du Plancher, cadence `ASCENSEUR.delaiDemande` ; refus silencieux). Demande malformée ou trop rapprochée (`COMBAT.delaiDemande`) ignorée.
 - Achats et vidage du collecteur : aucun remote, le serveur écoute `Touched` sur les boutons et sur la plaque.
 
 **`EtatJoueur`** : `argent`, `collecteur`, `revenu`, `etages`, `achats` (`{[id]: true}`), `combat` (`niveauMax`, `trophees`, `pieces`, `ameliorations`).
 
-**Tags** (`Disposition.TAGS`) : `Parcelle`, `Bouton`, `Batiment`, `Etage`, `EntreeArene`, `PlaqueCollecteur`. **Attributs** (`ATTRIBUTS`) : `Parcelle`, `ProprietaireId`, `ProprietaireNom`, `AchatId`, `Etage`, `Niveau` (sur la `Cabine` : dernier arrêt atteint, 0 à 2). **Noms** (`Disposition.NOMS`) : `Monde`, `Carte`, `Apparition`, `Parcelles`, `Parcelle<n>`, `Dalle`, `Tapis`, `Vente`, `Enseigne`, `Boutons`, `Batiments`, `Etages`, `Etage<n>`, `Arenes`, `Arene<n>`, `RobotsCorrompus`, `Collecteur`, `Plaque`, `Ecran`, `Cabine`, `Plancher` (sa PrimaryPart), `BoutonNiveau<n>`, `PortePalier<n>`, `TrappeAscenseur`. Détail des instances : en-tête de `Disposition.luau`.
+**Tags** (`Disposition.TAGS`) : `Parcelle`, `Bouton`, `Batiment`, `Etage`, `EntreeArene`, `PlaqueCollecteur`. **Attributs** (`ATTRIBUTS`) : `Parcelle`, `ProprietaireId`, `ProprietaireNom`, `AchatId`, `Etage`, `Niveau` (sur la `Cabine` : dernier arrêt atteint, 0 à 2), `EnTrajet` (sur la `Cabine`, boolean : vrai du départ jusqu'au calage ; l'UI y cale la caméra). **Noms** (`Disposition.NOMS`) : `Monde`, `Carte`, `Apparition`, `Parcelles`, `Parcelle<n>`, `Dalle`, `Tapis`, `Vente`, `Enseigne`, `Boutons`, `Batiments`, `Etages`, `Etage<n>`, `Arenes`, `Arene<n>`, `RobotsCorrompus`, `Collecteur`, `Plaque`, `Ecran`, `Cabine`, `Plancher` (sa PrimaryPart, porte l'invite `Utiliser` = `inviteCabine`), `PortePalier<n>`, `TrappeAscenseur`. Détail des instances : en-tête de `Disposition.luau`.
 
 **Joueur** : attribut `Parcelle` (1 à 6, absent sans parcelle) ; dossier `leaderstats` avec `Étages` et `Trophées` (`Trophées` figé jusqu'à la fin d'un combat). Parcelle : `ProprietaireId` (0 si libre), `ProprietaireNom`.
 

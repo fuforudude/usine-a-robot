@@ -11,8 +11,10 @@
 -- cabine est réellement à l'arrêt (CurrentPosition) ; départ retardé tant qu'un personnage occupe le seuil (rien n'est
 -- coincé entre cabine et linteau, comme le détecteur d'une vraie porte) ; tout joueur trouvé dans le puits (sous la
 -- cabine, sur son toit) est reposé dans la cabine, au départ puis toutes les Reglages.ASCENSEUR.sondage secondes.
--- Tout joueur peut s'en servir (intrus compris). Demandes : aucun RemoteEvent, des ProximityPrompt (lisibles et
--- touchables sur mobile), dont le serveur revérifie la distance et la cadence (Cabine.refus).
+-- Tout joueur peut s'en servir (intrus compris). Demandes (spec 2026-12-17-ressenti-ascenseur) : dehors, une invite
+-- « Appeler » par palier (ProximityPrompt) ; dedans, une seule invite « Utiliser » qui ne fait rien côté serveur : le
+-- client ouvre le popup des étages et envoie le remote ChoisirNiveau. Le serveur revérifie tout (Cabine.refus et
+-- Cabine.refusChoix : niveau, étage acheté par le propriétaire, distance, cadence). Attribut EnTrajet sur la cabine.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,19 +23,15 @@ local Workspace = game:GetService("Workspace")
 
 local Disposition = require(ReplicatedStorage.Partage.Disposition)
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
+local Remotes = require(ReplicatedStorage.Partage.Remotes)
 local Cabine = require(script.Parent.Cabine)
+local Donnees = require(script.Parent.Donnees)
 
 local ASCENSEUR, REGLAGES = Disposition.ASCENSEUR, Reglages.ASCENSEUR
 local NOMS, ATTRIBUTS, TAGS = Disposition.NOMS, Disposition.ATTRIBUTS, Disposition.TAGS
 local FORCE = 1e7 -- force du servo : la cabine et six personnages, avec une large marge
 local SEUIL = 1.4 -- studs : épaisseur du volume du seuil, centré sur la porte (0,6 de jeu jusqu'à la cabine)
 local CALAGE_MAX = 5 -- s : la porte s'ouvre au plus tard alors, même si la cabine n'a pas atteint son arrêt
--- Par niveau + 1 (niveau 0 : rez-de-chaussée).
-local NOMS_NIVEAUX = { "Rez-de-chaussée", "Étage 1", "Étage 2" }
--- Une colonne du clavier, comme les boutons (V en bas) : ni les chiffres de la barre d'outils, ni E (invites), ni les
--- déplacements (ZQSD, WASD), identiques en AZERTY et QWERTY.
-local TOUCHES = { Enum.KeyCode.V, Enum.KeyCode.F, Enum.KeyCode.R }
-local MANETTE = { Enum.KeyCode.ButtonX, Enum.KeyCode.ButtonY, Enum.KeyCode.ButtonB }
 
 type Ascenseur = {
 	batiment: Instance,
@@ -43,7 +41,7 @@ type Ascenseur = {
 	etat: Cabine.Etat,
 	portes: { [number]: BasePart },
 	transparences: { [number]: number }, -- transparence d'origine de chaque porte (fermée)
-	boutons: { [number]: ProximityPrompt }, -- dans la cabine, un par niveau
+	utiliser: ProximityPrompt, -- dans la cabine, une seule : le client ouvre le popup des étages
 	appels: { [number]: ProximityPrompt }, -- sur la porte de chaque palier
 	calage: number?, -- arrivée de la consigne : instant limite d'attente de la cabine réelle, portes fermées ; nil : calée
 	peutPartir: () -> boolean,
@@ -55,7 +53,7 @@ local dernieres: { [Player]: number } = {} -- instant de la dernière demande re
 local Ascenseurs = {}
 
 -- Portes et invites selon l'état : la porte du niveau où la cabine est arrêtée est ouverte, les autres fermées ; on
--- n'appelle pas la cabine là où elle attend, et son bouton de ce niveau est inutile.
+-- n'appelle pas la cabine là où elle attend, et on n'ouvre pas le popup des étages pendant le trajet (EnTrajet).
 local function appliquer(a: Ascenseur)
 	local arret = if a.etat.arrivee == nil and a.calage == nil then a.etat.niveau else nil
 	for niveau, porte in a.portes do
@@ -64,9 +62,8 @@ local function appliquer(a: Ascenseur)
 		porte.CanQuery = not ouverte -- ouverte : ne bloque pas les tirs
 		porte.Transparency = if ouverte then 1 else a.transparences[niveau]
 	end
-	for niveau, invite in a.boutons do
-		invite.Enabled = niveau ~= arret
-	end
+	a.utiliser.Enabled = arret ~= nil
+	a.cabine:SetAttribute(ATTRIBUTS.enTrajet, arret == nil)
 	for niveau, invite in a.appels do
 		invite.Enabled = niveau ~= arret
 	end
@@ -85,33 +82,75 @@ local function racineVivante(joueur: Player): BasePart?
 	return nil
 end
 
-local function demander(a: Ascenseur, joueur: Player, niveau: number, cible: BasePart)
-	local racine = racineVivante(joueur)
-	local maintenant = os.clock()
-	if
-		not racine or Cabine.refus(niveau, (racine.Position - cible.Position).Magnitude, dernieres[joueur], maintenant)
-	then
-		return
+-- Étages achetés par le propriétaire de cette cabine (celui de la parcelle du bâtiment), 0 sans propriétaire chargé :
+-- le niveau n est desservi si n <= étages.
+local function etagesAchetes(a: Ascenseur): number
+	local numero = a.batiment:GetAttribute(ATTRIBUTS.parcelle)
+	for _, joueur in Players:GetPlayers() do
+		if numero ~= nil and joueur:GetAttribute(ATTRIBUTS.parcelle) == numero then
+			local profil = Donnees.obtenir(joueur)
+			return if profil then profil.etages else 0
+		end
 	end
-	dernieres[joueur] = maintenant
+	return 0
+end
+
+local function envoyer(a: Ascenseur, joueur: Player, niveau: number)
+	dernieres[joueur] = os.clock()
 	if Cabine.demander(a.etat, niveau) then
 		appliquer(a)
 	end
 end
 
-local function invite(parent: BasePart, action: string, niveau: number, cabine: boolean): ProximityPrompt
-	local p = Instance.new("ProximityPrompt")
+-- Appel d'un palier (invite « Appeler »).
+local function demander(a: Ascenseur, joueur: Player, niveau: number, cible: BasePart)
+	local racine = racineVivante(joueur)
+	local maintenant = os.clock()
+	if
+		not racine
+		or Cabine.refus(
+			niveau,
+			(racine.Position - cible.Position).Magnitude,
+			dernieres[joueur],
+			maintenant,
+			etagesAchetes(a)
+		)
+	then
+		return
+	end
+	envoyer(a, joueur, niveau)
+end
+
+-- Remote ChoisirNiveau(niveau) : la cabine la plus proche du joueur ; tout refus est silencieux. Rien n'est cru du
+-- client, qui n'envoie qu'un nombre.
+local function choisir(joueur: Player, niveau: unknown)
+	local racine = racineVivante(joueur)
+	if not racine then
+		return
+	end
+	local proche: Ascenseur? = nil
+	local distance = math.huge
+	for _, a in ascenseurs do
+		if a.plancher:IsDescendantOf(Workspace) then
+			local d = (racine.Position - a.plancher.Position).Magnitude
+			if d < distance then
+				proche, distance = a, d
+			end
+		end
+	end
+	if not proche or Cabine.refusChoix(niveau, distance, dernieres[joueur], os.clock(), etagesAchetes(proche)) then
+		return
+	end
+	envoyer(proche, joueur, niveau :: number)
+end
+
+local function invite(parent: BasePart, action: string): ProximityPrompt
+	local p = Instance.new("ProximityPrompt") -- Style par défaut : lisible, touchable sur mobile
 	p.ObjectText = "Ascenseur"
 	p.ActionText = action
 	p.HoldDuration = 0
 	p.MaxActivationDistance = REGLAGES.portee
 	p.RequiresLineOfSight = false
-	if cabine then
-		-- Trois boutons côte à côte : tous affichés, chacun sa touche.
-		p.Exclusivity = Enum.ProximityPromptExclusivity.AlwaysShow
-		p.KeyboardKeyCode = TOUCHES[niveau + 1]
-		p.GamepadKeyCode = MANETTE[niveau + 1]
-	end
 	p.Parent = parent
 	return p
 end
@@ -233,25 +272,20 @@ local function brancher(batiment: Instance)
 		etat = Cabine.neuve(os.clock()),
 		portes = {},
 		transparences = {},
-		boutons = {},
+		utiliser = invite(plancher, "Utiliser"),
 		appels = {},
 		calage = nil,
 		peutPartir = function()
 			return a.calage == nil and seuilLibre(a)
 		end,
 	}
+	a.utiliser.Name = NOMS.inviteCabine
 	for niveau = 0, Cabine.niveaux() - 1 do
-		local bouton = cabine:FindFirstChild(`{NOMS.boutonNiveau}{niveau}`, true)
-		local cibleBouton = if bouton and bouton:IsA("BasePart") then bouton :: BasePart else plancher
-		a.boutons[niveau] = invite(cibleBouton, NOMS_NIVEAUX[niveau + 1], niveau, true)
-		a.boutons[niveau].Triggered:Connect(function(joueur)
-			demander(a, joueur, niveau, cibleBouton)
-		end)
 		local trouveePorte = batiment:FindFirstChild(`{NOMS.portePalier}{niveau}`, true)
 		if trouveePorte and trouveePorte:IsA("BasePart") then
 			local porte = trouveePorte :: BasePart
 			a.portes[niveau], a.transparences[niveau] = porte, porte.Transparency
-			a.appels[niveau] = invite(porte, "Appeler", niveau, false)
+			a.appels[niveau] = invite(porte, "Appeler")
 			a.appels[niveau].Triggered:Connect(function(joueur)
 				demander(a, joueur, niveau, porte)
 			end)
@@ -301,6 +335,7 @@ function Ascenseurs.demarrer()
 	for _, batiment in CollectionService:GetTagged(TAGS.batiment) do
 		brancher(batiment)
 	end
+	Remotes.obtenir("ChoisirNiveau").OnServerEvent:Connect(choisir)
 	Players.PlayerRemoving:Connect(function(joueur)
 		dernieres[joueur] = nil
 	end)
