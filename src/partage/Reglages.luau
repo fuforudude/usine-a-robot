@@ -51,8 +51,8 @@ Reglages.DONNEES = {
 
 -- Ascenseur (spec 2026-12-17-etage-2-ascenseur) : une cabine pilotée par le serveur entre les trois niveaux.
 Reglages.ASCENSEUR = {
-	vitesse = 10, -- studs/s au plus, au milieu du trajet ; départ et arrivée en douceur (rez -> étage 2 : 6,3 s)
-	attente = 3, -- s portes ouvertes à chaque arrêt avant de partir vers l'arrêt demandé suivant
+	vitesse = 15, -- studs/s au plus, au milieu du trajet ; départ et arrivée en douceur (rez -> étage 2 : environ 4,3 s)
+	attente = 2, -- s portes ouvertes à chaque arrêt avant de partir vers l'arrêt demandé suivant
 	portee = 8, -- studs : distance d'activation des boutons (cabine et appel), le serveur tolère 4 de plus
 	delaiDemande = 0.5, -- s au moins entre deux demandes d'un même joueur ; les autres sont ignorées
 	sondage = 0.5, -- s entre deux recherches de joueurs coincés dans le puits (hors de la cabine), ramenés dedans
