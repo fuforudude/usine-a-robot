@@ -53,10 +53,37 @@ local dernieres: { [Player]: number } = {} -- instant de la dernière demande re
 
 local Ascenseurs = {}
 
+-- Étages achetés par le propriétaire de cette cabine (celui de la parcelle du bâtiment), 0 sans propriétaire chargé :
+-- le niveau n est desservi si n <= étages.
+local function etagesAchetes(a: Ascenseur): number
+	local numero = a.batiment:GetAttribute(ATTRIBUTS.parcelle)
+	for _, joueur in Players:GetPlayers() do
+		if numero ~= nil and joueur:GetAttribute(ATTRIBUTS.parcelle) == numero then
+			local profil = Donnees.obtenir(joueur)
+			return if profil then profil.etages else 0
+		end
+	end
+	return 0
+end
+
+-- Le niveau où la cabine est arrêtée portes ouvertes ; nil pendant un trajet ou tant que la porte attend son calage.
+local function arretDe(a: Ascenseur): number?
+	return if a.etat.arrivee == nil and a.calage == nil then a.etat.niveau else nil
+end
+
+-- Invites « Appeler » : pas là où la cabine attend, ni à un palier d'un étage pas encore acheté (le serveur refuserait).
+-- Aussi rappelée à chaque sondage : l'achat d'un étage n'a pas d'événement ici.
+local function majAppels(a: Ascenseur)
+	local arret, servis = arretDe(a), etagesAchetes(a)
+	for niveau, invite in a.appels do
+		invite.Enabled = niveau ~= arret and niveau <= servis
+	end
+end
+
 -- Portes et invites selon l'état : la porte du niveau où la cabine est arrêtée est ouverte, les autres fermées ; on
 -- n'appelle pas la cabine là où elle attend, et on n'ouvre pas le popup des étages pendant le trajet (EnTrajet).
 local function appliquer(a: Ascenseur)
-	local arret = if a.etat.arrivee == nil and a.calage == nil then a.etat.niveau else nil
+	local arret = arretDe(a)
 	for niveau, porte in a.portes do
 		local ouverte = niveau == arret
 		porte.CanCollide = not ouverte
@@ -65,9 +92,7 @@ local function appliquer(a: Ascenseur)
 	end
 	a.utiliser.Enabled = arret ~= nil
 	a.cabine:SetAttribute(ATTRIBUTS.enTrajet, arret == nil)
-	for niveau, invite in a.appels do
-		invite.Enabled = niveau ~= arret
-	end
+	majAppels(a)
 	if arret then
 		a.cabine:SetAttribute(ATTRIBUTS.niveau, arret)
 	end
@@ -81,19 +106,6 @@ local function racineVivante(joueur: Player): BasePart?
 		return racine
 	end
 	return nil
-end
-
--- Étages achetés par le propriétaire de cette cabine (celui de la parcelle du bâtiment), 0 sans propriétaire chargé :
--- le niveau n est desservi si n <= étages.
-local function etagesAchetes(a: Ascenseur): number
-	local numero = a.batiment:GetAttribute(ATTRIBUTS.parcelle)
-	for _, joueur in Players:GetPlayers() do
-		if numero ~= nil and joueur:GetAttribute(ATTRIBUTS.parcelle) == numero then
-			local profil = Donnees.obtenir(joueur)
-			return if profil then profil.etages else 0
-		end
-	end
-	return 0
 end
 
 local function envoyer(a: Ascenseur, joueur: Player, niveau: number)
@@ -325,6 +337,7 @@ end
 local function secourirTout()
 	for _, a in ascenseurs do
 		secourir(a)
+		majAppels(a)
 	end
 end
 

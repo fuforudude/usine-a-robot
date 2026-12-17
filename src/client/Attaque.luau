@@ -54,10 +54,10 @@ local function geste(personnage: Model, arme: Reglages.Arme)
 	aller:Play()
 end
 
--- La bouche de l'arme : le bout de la pièce « Canon » quand elle existe, en suivant son axe (le cylindre est long de Size.X,
--- l'arme pointe vers -Z de sa poignée) ; sinon le bout de la poignée, côté avant.
+-- La bouche de l'arme : le bout de la pièce « Canon » (pistolet, fusil) ou « Bouche » (canon à plasma) quand elle existe,
+-- en suivant son axe (le cylindre est long de Size.X, l'arme pointe vers -Z de sa poignée) ; sinon le bout de la poignée.
 local function bouche(outil: Tool, poignee: BasePart): Vector3
-	local canon = outil:FindFirstChild("Canon", true)
+	local canon = outil:FindFirstChild("Canon", true) or outil:FindFirstChild("Bouche", true)
 	local avant = poignee.CFrame.LookVector
 	if canon and canon:IsA("BasePart") then
 		return Ressenti.boucheCanon(canon.Position, canon.CFrame.RightVector, canon.Size.X, avant)
