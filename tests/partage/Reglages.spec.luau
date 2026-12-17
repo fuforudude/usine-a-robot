@@ -48,11 +48,11 @@ return function()
 			},
 			buffer = { "aimants_supra", "reacteur_fusion", "nanites", "matrice_neurale", "singularite" },
 			utilitaire = {
+				"ascenseur",
 				"mur_gauche_etage_2",
 				"mur_droit_etage_2",
 				"mur_fond_etage_2",
 				"mur_avant_etage_2",
-				"ascenseur",
 			},
 		},
 	}
@@ -278,15 +278,19 @@ return function()
 			)
 		end
 
-		it("vend l'ascenseur à l'étage 2, comme un utilitaire sans revenu, après le mur avant", function()
-			local ascenseur = Reglages.PAR_ID.ascenseur
-			expect(ascenseur).to.be.ok()
-			expect(Reglages.ETAGE_DE.ascenseur).to.equal(2)
-			expect(ascenseur.effet.genre).to.equal("decor")
-			expect(ascenseur.categorie).to.equal("utilitaire")
-			expect(ascenseur.prerequis[1]).to.equal("mur_avant_etage_2")
-			expect(ascenseur.prix > 0).to.equal(true)
-		end)
+		it(
+			"vend l'ascenseur à l'étage 2, comme un utilitaire sans revenu, premier de sa chaîne, avant les murs",
+			function()
+				local ascenseur = Reglages.PAR_ID.ascenseur
+				expect(ascenseur).to.be.ok()
+				expect(Reglages.ETAGE_DE.ascenseur).to.equal(2)
+				expect(ascenseur.effet.genre).to.equal("decor")
+				expect(ascenseur.categorie).to.equal("utilitaire")
+				expect(#ascenseur.prerequis).to.equal(0)
+				expect(Reglages.PAR_ID.mur_gauche_etage_2.prerequis[1]).to.equal("ascenseur")
+				expect(ascenseur.prix > 0).to.equal(true)
+			end
+		)
 
 		it("donne à l'étage 2 des machines plus rentables que celles de l'étage 1", function()
 			local function valeur(id)

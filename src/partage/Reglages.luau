@@ -19,7 +19,7 @@ export type Arme = {
 -- Catégorie d'un achat (spec 2026-12-17-progression-parallele). Chaque catégorie d'un niveau est une chaîne : son
 -- premier achat est proposé dès que le niveau est là, chacun des suivants dès que le précédent est acheté, quoi qu'il en
 -- soit des autres chaînes (seul le prix freine). Usines : générateurs ; buffers : améliorateurs (portes) ; utilitaires :
--- portails, murs, ascenseur ; armes : porte-armes (rez-de-chaussée) ; décorations : sans effet, chacune débloquée par un
+-- portails, murs, ascenseur (à l'étage 2, avant les murs) ; armes : porte-armes (rez-de-chaussée) ; décorations : sans effet, chacune débloquée par un
 -- mur du niveau (la k-ième au k-ième mur). « etage » : le bouton d'achat d'un étage (Etage), proposé quand tout le
 -- niveau du dessous est acheté.
 export type Categorie = "usine" | "buffer" | "utilitaire" | "arme" | "decoration" | "etage"
@@ -199,7 +199,7 @@ export type Etage = {
 }
 
 -- Chaque étage a les mêmes chaînes que le rez-de-chaussée, sans armes : usines, buffers, utilitaires (les quatre murs,
--- puis l'ascenseur à l'étage 2) et quatre décorations (trois discrètes, la 4e bien visible), aux jalons des murs.
+-- précédés de l'ascenseur à l'étage 2) et quatre décorations (trois discrètes, la 4e bien visible), aux jalons des murs.
 local ETAGES: { Etage } = {
 	{
 		id = "etage_1",
@@ -228,7 +228,8 @@ local ETAGES: { Etage } = {
 		},
 	},
 	-- Étage 2 (spec 2026-12-17-etage-2-ascenseur) : comme l'étage 1, plus l'ascenseur, un utilitaire (sans revenu) qui
-	-- dessert les trois niveaux. Machines : la première produit plus que la forge de colosses à étage 1 complet, la
+	-- dessert les trois niveaux, premier de la chaîne : il sert pendant toute la construction de l'étage (les murs
+	-- viennent après lui). Machines : la première produit plus que la forge de colosses à étage 1 complet, la
 	-- dernière environ 20 fois plus.
 	{
 		id = "etage_2",
@@ -238,7 +239,8 @@ local ETAGES: { Etage } = {
 		achats = {
 			generateur("atelier_cyborgs", "Atelier de cyborgs", 35000000, 500000, 2, {}),
 			ameliorateur("aimants_supra", "Aimants supraconducteurs", 48000000, 1.25, {}),
-			utilitaire("mur_gauche_etage_2", "Mur gauche (étage 2)", 61000000, {}),
+			utilitaire("ascenseur", "Ascenseur", 55000000, {}),
+			utilitaire("mur_gauche_etage_2", "Mur gauche (étage 2)", 61000000, { "ascenseur" }),
 			generateur("atelier_sentinelles", "Atelier de sentinelles", 59000000, 1000000, 2, { "atelier_cyborgs" }),
 			decoration("chariot", "Chariot à outils", 54000000, { "mur_gauche_etage_2" }),
 			ameliorateur("reacteur_fusion", "Réacteur à fusion", 83000000, 1.5, { "aimants_supra" }),
@@ -253,7 +255,6 @@ local ETAGES: { Etage } = {
 			generateur("forge_leviathans", "Forge de léviathans", 420000000, 8200000, 2, { "fonderie_geants" }),
 			ameliorateur("singularite", "Singularité", 400000000, 1.25, { "matrice_neurale" }),
 			utilitaire("mur_avant_etage_2", "Mur avant (étage 2)", 620000000, { "mur_fond_etage_2" }),
-			utilitaire("ascenseur", "Ascenseur", 1000000000, { "mur_avant_etage_2" }),
 			decoration("globe_holographique", "Globe holographique", 900000000, { "mur_avant_etage_2" }),
 		},
 	},

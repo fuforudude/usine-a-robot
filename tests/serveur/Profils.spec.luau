@@ -441,7 +441,7 @@ return function()
 				presse_boulons = true,
 				antenne = true, -- arme 2 sans l'arme 1 (l'ancien graphe le permettait)
 				statue_robot = true, -- avant que le mur avant existe
-				ascenseur = true, -- avant les derniers murs de l'étage 2
+				ascenseur = true, -- puis un mur : l ordre de la chaîne de l étage 2 a changé
 				mur_gauche_etage_2 = true,
 			}
 			local profil = assert(Profils.lire(ancienne(copie(achats), 2)))

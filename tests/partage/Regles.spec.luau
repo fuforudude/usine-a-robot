@@ -394,6 +394,12 @@ return function()
 				{ "extincteur", "plante_verte" },
 			},
 			["étage 2 acheté, ascenseur avant les derniers murs"] = { 2, { "ascenseur", "mur_gauche_etage_2" } },
+			-- L'ascenseur est devenu le premier utilitaire de l'étage 2 : ces murs ont été achetés sans lui.
+			["étage 2 acheté, murs sans l'ascenseur (qui venait en dernier)"] = {
+				2,
+				{ "mur_gauche_etage_2", "mur_droit_etage_2", "mur_fond_etage_2", "mur_avant_etage_2" },
+				{ "ascenseur" },
+			},
 			["une porte sans les précédentes"] = { 0, { "certification" } },
 		}
 
@@ -508,11 +514,10 @@ return function()
 			expect(Regles.boutonVisible("atelier_cyborgs", complet, 2)).to.equal(true)
 			expect(Regles.boutonVisible("aimants_supra", complet, 2)).to.equal(true)
 			expect(Regles.boutonVisible("atelier_sentinelles", complet, 2)).to.equal(false)
-			expect(Regles.boutonVisible("ascenseur", complet, 2)).to.equal(false)
-			for _, cote in { "gauche", "droit", "fond", "avant" } do
-				complet[`mur_{cote}_etage_2`] = true
-			end
-			expect(Regles.boutonVisible("ascenseur", complet, 2)).to.equal(true) -- les murs, puis l'ascenseur
+			expect(Regles.boutonVisible("ascenseur", complet, 2)).to.equal(true) -- premier utilitaire, avant les murs
+			expect(Regles.boutonVisible("mur_gauche_etage_2", complet, 2)).to.equal(false)
+			complet.ascenseur = true
+			expect(Regles.boutonVisible("mur_gauche_etage_2", complet, 2)).to.equal(true)
 		end)
 
 		it("compte les robots de l'étage 2 dans le revenu, vendus au bout de leur propre tapis", function()
