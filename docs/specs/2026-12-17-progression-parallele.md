@@ -34,6 +34,6 @@ Règle constante gardée : jamais plus de 30 s sans achat possible en jouant (si
 
 ## Décisions après Gameplay (2026-12-17)
 - Prix des trois niveaux proposés par Gameplay (partie complète 31,7 min, étage 1 à 15 min, étage 2 à 23 min, attente max 29 s, 2 achats ou plus possibles 79 % du temps) : acceptés pour essai.
-- Ascenseur : premier utilitaire de l'étage 2 (avant les murs), pour servir pendant toute la construction de l'étage. Option écartée : en dernier à 1 milliard.
+- Ascenseur : premier utilitaire de l'étage 2 (avant les murs), pour servir pendant toute la construction de l'étage. Option écartée : en dernier à 1 milliard. Prix appliqués : ascenseur 55 M, puis mur gauche 61 M (les autres murs inchangés) ; partie complète 31,7 min, 79 % des choix avec 2 achats possibles ou plus, attente max 29 s. Une sauvegarde avec des murs de l'étage 2 sans ascenseur reste jouable (l'ascenseur est alors proposé tout de suite).
 - Un joueur qui économise pour l'achat le plus cher d'une chaîne sans acheter de machine peut mettre plus de 12 h : accepté (chaque chaîne montre toujours un achat moins cher). Option écartée : prérequis minimal d'usines.
 - Jalons des décorations : 1er, 2e, 3e et 4e mur du niveau (proposition appliquée).
