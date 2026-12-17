@@ -32,9 +32,9 @@ return function()
 		return math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2)
 	end
 
-	-- Secondes de marche d'un point à l'autre, en ligne droite sur un même étage. D'un étage à l'autre : jusqu'au pied de
-	-- l'escalier, la pente (longueur de l'escalier et hauteur de l'étage), puis du sommet au point (l'escalier monte vers +x,
-	-- Disposition.ETAGES[n].escalier). Seuls le rez-de-chaussée et ses étages sont reliés : ajouter un étage 2 demande son escalier.
+	-- Secondes de marche d'un point à l'autre, en ligne droite sur un même étage. D'un étage à l'autre, à pied (l'ascenseur
+	-- n'est pas compté : il ne fait que raccourcir) : pour chaque étage franchi, jusqu'au pied de son escalier, la pente
+	-- (longueur et hauteur de l'escalier), puis depuis son sommet (l'escalier monte vers +x, Disposition.ETAGES[n].escalier).
 	local function trajet(a, b)
 		if a.etage == b.etage then
 			return distance(a, b) / VITESSE_MARCHE
@@ -43,14 +43,15 @@ return function()
 		if a.etage > b.etage then
 			bas, haut = b, a
 		end
-		assert(bas.etage == 0, "trajet : seuls les étages reliés au rez-de-chaussée sont modélisés")
-		local plan = Disposition.ETAGES[haut.etage]
-		local escalier = plan.escalier
-		local longueur = math.max(escalier.taille.x, escalier.taille.z)
-		local pied = { x = escalier.position.x - longueur / 2, z = escalier.position.z }
-		local sommet = { x = escalier.position.x + longueur / 2, z = escalier.position.z }
-		local pente = math.sqrt(longueur ^ 2 + plan.hauteur ^ 2)
-		return (distance(bas, pied) + pente + distance(sommet, haut)) / VITESSE_MARCHE
+		local metres, ici = 0, bas
+		for n = bas.etage + 1, haut.etage do
+			local escalier = Disposition.ETAGES[n].escalier
+			local longueur = math.max(escalier.taille.x, escalier.taille.z)
+			local pied = { x = escalier.position.x - longueur / 2, z = escalier.position.z }
+			metres += distance(ici, pied) + math.sqrt(longueur ^ 2 + escalier.taille.y ^ 2)
+			ici = { x = escalier.position.x + longueur / 2, z = escalier.position.z }
+		end
+		return (metres + distance(ici, haut)) / VITESSE_MARCHE
 	end
 
 	-- Le joueur choisit un bouton visible par `choisir(visibles, achats)` (visibles : dans l'ordre du catalogue, puis le
@@ -189,7 +190,17 @@ return function()
 		it(
 			"les trajets viennent du plan : à vol d'oiseau en bas, par l'escalier pour monter, dans les deux sens",
 			function()
-				local pireBas, pireHaut = 0, 0
+				local pireBas, pireHaut, pire2 = 0, 0, 0
+				for id in Disposition.ETAGES[2].boutons do
+					local bouton = pointBouton(id)
+					expect(math.abs(trajet(PLAQUE, bouton) - trajet(bouton, PLAQUE)) < 1e-9).to.equal(true)
+					if bouton.etage == 2 then
+						-- par les deux escaliers : plus long que jusqu'au palier de l'étage 1
+						local palier = { x = Disposition.ETAGES[1].escalier.position.x + 16, z = 47, etage = 1 }
+						expect(trajet(PLAQUE, bouton) > trajet(PLAQUE, palier)).to.equal(true)
+						pire2 = math.max(pire2, trajet(PLAQUE, bouton))
+					end
+				end
 				for id in Disposition.BOUTONS do
 					local bouton = pointBouton(id)
 					expect(trajet(PLAQUE, bouton)).to.equal(trajet(bouton, PLAQUE))
@@ -206,21 +217,26 @@ return function()
 				end
 				print(
 					string.format(
-						"[Équilibrage] plaque au bouton le plus loin : %.1f s en bas, %.1f s à l'étage 1",
+						"[Équilibrage] plaque au bouton le plus loin : %.1f s en bas, %.1f s à l'étage 1, %.1f s à l'étage 2",
 						pireBas,
-						pireHaut
+						pireHaut,
+						pire2
 					)
 				)
-				expect(pireBas > 0 and pireHaut > pireBas).to.equal(true)
+				expect(pireBas > 0 and pireHaut > pireBas and pire2 > pireHaut).to.equal(true)
 			end
 		)
 
 		it(
-			"les murs ajoutés (mur avant, et les quatre murs de l'étage 1) sont achetés en moins de 30 s, trajets compris",
+			"les murs ajoutés (mur avant, les murs des étages 1 et 2) et l'ascenseur sont achetés en moins de 30 s, trajets compris",
 			function()
 				local _, _, _, _, attentes = simuler(ordrePrevu, #Reglages.ETAGES)
-				local MURS =
-					{ "mur_avant", "mur_gauche_etage_1", "mur_droit_etage_1", "mur_fond_etage_1", "mur_avant_etage_1" }
+				local MURS = { "mur_avant", "ascenseur" }
+				for n = 1, 2 do
+					for _, cote in { "gauche", "droit", "fond", "avant" } do
+						table.insert(MURS, `mur_{cote}_etage_{n}`)
+					end
+				end
 				for _, id in MURS do
 					local attente
 					for _, a in attentes do
@@ -281,6 +297,35 @@ return function()
 				sans.chaine_robots = nil
 				return sans
 			end)())
+
+		it(
+			"l'étage 2 suit la même règle : sa 1re machine produit plus que la forge de colosses, sa dernière environ 20 fois plus",
+			function()
+				local function etage2(id)
+					local achats = { [id] = true }
+					for _, achat in Reglages.ETAGES[2].achats do
+						if achat.effet.genre == "ameliorateur" then
+							achats[achat.id] = true
+						end
+					end
+					return Regles.revenuParSeconde(achats)
+				end
+				local forge = production("forge_colosses")
+				local premiere, derniere = etage2("atelier_cyborgs"), etage2("forge_leviathans")
+				print(
+					string.format(
+						"[Équilibrage] forge de colosses %.0f /s ; étage 2 complet : 1re machine %.0f /s (x%.2f), dernière %.0f /s (x%.1f)",
+						forge,
+						premiere,
+						premiere / forge,
+						derniere,
+						derniere / forge
+					)
+				)
+				expect(premiere > forge).to.equal(true)
+				expect(derniere / forge >= 18 and derniere / forge <= 22).to.equal(true)
+			end
+		)
 
 		it(
 			"sa première machine produit plus que la chaîne de robots du bas, sa dernière environ 20 fois plus",

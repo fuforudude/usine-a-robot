@@ -30,6 +30,7 @@ return function(R, Disposition)
 
 	local carte = R.Instance.new("Model")
 	carte.Name = NOMS.carte
+	carte.ModelStreamingMode = R.Enum.ModelStreamingMode.Persistent -- le sol et la place, sous tout le monde (streaming)
 
 	local function dossier(nom)
 		local d = R.Instance.new("Folder")

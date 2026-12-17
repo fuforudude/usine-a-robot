@@ -359,4 +359,65 @@ return function()
 			expect(Profils.lire(copie(profil)).achats.portail_securite).to.equal(true)
 		end)
 	end)
+
+	-- Étage 2 (spec 2026-12-17-etage-2-ascenseur, critère 7) : aucun changement de forme, donc pas de migration.
+	describe("Étage 2 et ascenseur", function()
+		local function tout(etages)
+			local achats = {}
+			for n = 0, etages do
+				for _, achat in Reglages.catalogue(n) do
+					achats[achat.id] = true
+				end
+			end
+			return achats
+		end
+
+		it("garde la version du profil : une sauvegarde d'avant l'étage 2 se lit telle quelle", function()
+			expect(Reglages.DONNEES.version).to.equal(3)
+			local avant = {
+				version = 3,
+				argent = 1e8,
+				collecteur = 5,
+				achats = tout(1),
+				etages = 1,
+				combat = {
+					niveauMax = 0,
+					trophees = 0,
+					pieces = 0,
+					ameliorations = {},
+				},
+				dernierDepart = 0,
+			}
+			local profil = assert(Profils.lire(copie(avant)))
+			expect(profil.etages).to.equal(1)
+			expect(profil.argent).to.equal(1e8)
+			expect(profil.achats.mur_avant_etage_1).to.equal(true)
+			expect(Regles.boutonVisible("etage_2", profil.achats, profil.etages)).to.equal(true)
+		end)
+
+		it("sauvegarde l'étage 2 et l'ascenseur comme les autres achats", function()
+			local profil = assert(Profils.lire({
+				version = 3,
+				argent = 1e15,
+				collecteur = 0,
+				achats = tout(1),
+				etages = 1,
+				combat = {
+					niveauMax = 0,
+					trophees = 0,
+					pieces = 0,
+					ameliorations = {},
+				},
+				dernierDepart = 0,
+			}))
+			expect(Profils.acheter(profil, "etage_2", JOUEUR, JOUEUR)).never.to.be.ok()
+			for _, achat in Reglages.ETAGES[2].achats do
+				expect(Profils.acheter(profil, achat.id, JOUEUR, JOUEUR)).never.to.be.ok()
+			end
+			local relu = assert(Profils.lire(copie(profil)))
+			expect(relu.etages).to.equal(2)
+			expect(relu.achats.ascenseur).to.equal(true)
+			expect(Regles.etageComplet(2, relu.achats)).to.equal(true)
+		end)
+	end)
 end

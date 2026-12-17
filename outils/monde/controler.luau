@@ -24,7 +24,8 @@ local TOLERANCE = 0.01
 -- toute l'emprise, en agrandissant les pièces ; piliers des pans tous les 30 à 45 studs).
 -- Armes (2026-12-16) : 6 988 comptées (cinq porte-armes de 7 pièces et le champ de force du portail, 36 par parcelle, à
 -- la place des cinq décors de la rangée de droite, 37 par parcelle). Les Tools (ServerStorage.Armes) ne comptent pas.
-local BUDGET = 7000
+-- Étage 2 et ascenseur (2026-12-17) : plafond relevé à 12 000 (décision de l'utilisateur, avec StreamingEnabled).
+local BUDGET = 12000
 -- Peinture au sol : plaques plates dont le dessus est à y <= 0,4 (couches du sol de Parcelles.luau, jusqu'à 0,36).
 local SOL_PEINT = 0.4
 
@@ -220,8 +221,9 @@ local function zonesReservees()
 		local etage = if n == 0 then "" else ` (étage {n})`
 		for id, emplacement in chaine.batiments do
 			local b = boiteDe(emplacement)
-			b.y1 = sol + SOL_PEINT
-			ajouter(b, `bâtiment {id}`, sol)
+			local base = emplacement.position.y -- son sol : celui de l'étage, ou le sol du bas pour la cage de l'ascenseur
+			b.y1 = base + SOL_PEINT
+			ajouter(b, `bâtiment {id}`, base)
 		end
 		for id, emplacement in chaine.boutons do
 			local b = boiteDe(emplacement)
@@ -243,7 +245,7 @@ local function zonesReservees()
 		ajouter(boiteDe(chaine.vente), `vente{etage}`, sol)
 		if n > 0 then
 			local plan = Disposition.ETAGES[n]
-			ajouter(boiteDe(plan.escalier), `escalier{etage}`, 0)
+			ajouter(boiteDe(plan.escalier), `escalier{etage}`, plan.escalier.position.y)
 			-- Palier : là où l'escalier débouche sur le plancher (bout avant de la trémie, vers +X ici), 5 studs libres.
 			local t = boiteDe(plan.tremie)
 			ajouter(
@@ -252,6 +254,12 @@ local function zonesReservees()
 				sol
 			)
 		end
+	end
+	-- Devant la porte de l'ascenseur, à chaque niveau (spec 2026-12-17-etage-2-ascenseur).
+	for n, palier in Disposition.ASCENSEUR.paliers do
+		local b = boiteDe(palier)
+		b.y1 = palier.position.y + SOL_PEINT
+		ajouter(b, `palier de l'ascenseur ({n - 1})`, palier.position.y)
 	end
 	ajouter(boiteDe(Disposition.ENSEIGNE), "enseigne")
 	ajouter(boiteDe(Disposition.COLLECTEUR), "collecteur")
@@ -548,6 +556,7 @@ local function controlerEtage(etages, n, numero, repere, nom)
 	etiquettes(etage, ou, { [ATTRIBUTS.etage] = n, [ATTRIBUTS.parcelle] = numero }, TAGS.etage)
 	local h, sous = plan.hauteur, {}
 	local tremie, dalle = boiteDe(plan.tremie), boiteDe(plan.plancher)
+	local cage = boiteDe(Disposition.ASCENSEUR.cage) -- la cage traverse le plancher de chaque étage
 
 	local plancher = enfant(etage, "Plancher", "Folder", ou)
 	if plancher then
@@ -563,7 +572,29 @@ local function controlerEtage(etages, n, numero, repere, nom)
 		end
 		local attendue = (dalle.x2 - dalle.x1) * (dalle.z2 - dalle.z1)
 			- (tremie.x2 - tremie.x1) * (tremie.z2 - tremie.z1)
+			- (cage.x2 - cage.x1) * (cage.z2 - cage.z1) -- bouché par la trappe, plus bas
 		verifier(presque(aire, attendue), `{ou}.Plancher : trou ou recouvrement ({aire} au lieu de {attendue})`)
+		for _, p in plancher:GetChildren() do
+			local b = boitePiece(p, repere)
+			b.y1, b.y2 = cage.y1, cage.y2
+			verifier(not seTouchent(cage, b), `{ou}.Plancher.{p.Name} : sur le trou de la cage de l'ascenseur`)
+		end
+	end
+	-- Trappe sur le trou de la cage de l'ascenseur (masquée par le serveur une fois l'ascenseur acheté).
+	local trappe = enfant(etage, NOMS.trappeAscenseur, "Part", ou)
+	if trappe then
+		local b, attendu = boitePiece(trappe, repere), table.clone(cage)
+		attendu.y1, attendu.y2 = dalle.y1, h
+		verifier(
+			presque(b.x1, attendu.x1)
+				and presque(b.x2, attendu.x2)
+				and presque(b.z1, attendu.z1)
+				and presque(b.z2, attendu.z2)
+				and presque(b.y1, attendu.y1)
+				and presque(b.y2, attendu.y2),
+			`{ou}.{NOMS.trappeAscenseur} : pas exactement sur le trou de la cage`
+		)
+		verifier(trappe.CanCollide, `{ou}.{NOMS.trappeAscenseur} : ne porte pas le joueur`)
 	end
 	-- Rien de posé dans la trémie, sauf l'escalier et sa main courante qui la traversent, et la cage d'escalier qui la
 	-- borde au bout (sous le plancher, au-dessus du vide ; l'escalier reste libre : voir escalierLibre).
@@ -902,7 +933,7 @@ local function controlerMursEtHauteur(parcelle, repere, nom)
 		end
 		for id, emplacement in chaine.batiments do
 			verifier(
-				emplacement.taille.y <= Disposition.hauteurUtile(n),
+				emplacement.taille.y <= Disposition.hauteurUtile(n) or id == Disposition.ASCENSEUR.id, -- la cage traverse tout
 				`Disposition : {id} plus haut que la hauteur utile`
 			)
 			local batiment = batiments and batiments:FindFirstChild(id)

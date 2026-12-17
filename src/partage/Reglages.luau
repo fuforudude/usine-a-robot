@@ -40,6 +40,15 @@ Reglages.DONNEES = {
 	version = 3, -- version du profil sauvegardé (2 : étages et combats, renaissance retirée ; 3 : collecteur)
 }
 
+-- Ascenseur (spec 2026-12-17-etage-2-ascenseur) : une cabine pilotée par le serveur entre les trois niveaux.
+Reglages.ASCENSEUR = {
+	vitesse = 10, -- studs/s au plus, au milieu du trajet ; départ et arrivée en douceur (rez -> étage 2 : 6,3 s)
+	attente = 3, -- s portes ouvertes à chaque arrêt avant de partir vers l'arrêt demandé suivant
+	portee = 8, -- studs : distance d'activation des boutons (cabine et appel), le serveur tolère 4 de plus
+	delaiDemande = 0.5, -- s au moins entre deux demandes d'un même joueur ; les autres sont ignorées
+	sondage = 0.5, -- s entre deux recherches de joueurs coincés dans le puits (hors de la cabine), ramenés dedans
+}
+
 Reglages.COLLECTEUR = {
 	antiRebond = 1, -- s au moins entre deux vidages du collecteur par un même joueur (la plaque touche plusieurs fois)
 	portee = 12, -- studs au plus entre le personnage et le centre de la plaque : un faux contact à distance est ignoré
@@ -200,6 +209,31 @@ local ETAGES: { Etage } = {
 			decor("mur_avant_etage_1", "Mur avant (étage 1)", 35000000, { "mur_fond_etage_1", "noyau_quantique" }),
 		},
 	},
+	-- Étage 2 (spec 2026-12-17-etage-2-ascenseur) : comme l'étage 1, plus l'ascenseur, un décor (sans revenu) qui dessert
+	-- les trois niveaux. Machines : la première produit plus que la forge de colosses à étage 1 complet, la dernière
+	-- environ 20 fois plus.
+	{
+		id = "etage_2",
+		nom = "Étage 2",
+		prix = 58000000,
+		achats = {
+			generateur("atelier_cyborgs", "Atelier de cyborgs", 34000000, 500000, 2, {}),
+			ameliorateur("aimants_supra", "Aimants supraconducteurs", 35000000, 1.25, { "atelier_cyborgs" }),
+			generateur("atelier_sentinelles", "Atelier de sentinelles", 36000000, 1000000, 2, { "aimants_supra" }),
+			decor("mur_gauche_etage_2", "Mur gauche (étage 2)", 37000000, { "atelier_sentinelles" }),
+			ameliorateur("reacteur_fusion", "Réacteur à fusion", 56000000, 1.5, { "atelier_sentinelles" }),
+			decor("ascenseur", "Ascenseur", 84000000, { "mur_gauche_etage_2", "reacteur_fusion" }),
+			generateur("atelier_gardiens", "Atelier de gardiens", 86000000, 2000000, 2, { "reacteur_fusion" }),
+			ameliorateur("nanites", "Nanites", 88000000, 1.25, { "atelier_gardiens" }),
+			decor("mur_droit_etage_2", "Mur droit (étage 2)", 130000000, { "ascenseur", "nanites" }),
+			generateur("fonderie_geants", "Fonderie de géants", 150000000, 4100000, 2, { "nanites" }),
+			ameliorateur("matrice_neurale", "Matrice neurale", 160000000, 1.5, { "fonderie_geants" }),
+			decor("mur_fond_etage_2", "Mur du fond (étage 2)", 300000000, { "mur_droit_etage_2", "matrice_neurale" }),
+			generateur("forge_leviathans", "Forge de léviathans", 350000000, 8200000, 2, { "matrice_neurale" }),
+			ameliorateur("singularite", "Singularité", 380000000, 1.25, { "forge_leviathans" }),
+			decor("mur_avant_etage_2", "Mur avant (étage 2)", 580000000, { "mur_fond_etage_2", "singularite" }),
+		},
+	},
 }
 Reglages.ETAGES = ETAGES
 
@@ -349,6 +383,11 @@ Reglages.COMBAT = {
 		atelier_mechas = { vie = 4365, attaque = 146, cadence = 1 },
 		atelier_titans = { vie = 5457, attaque = 91, cadence = 2 },
 		forge_colosses = { vie = 6822, attaque = 455, cadence = 0.5 },
+		atelier_cyborgs = { vie = 8527, attaque = 285, cadence = 1 },
+		atelier_sentinelles = { vie = 10659, attaque = 178, cadence = 2 },
+		atelier_gardiens = { vie = 13324, attaque = 889, cadence = 0.5 },
+		fonderie_geants = { vie = 16655, attaque = 557, cadence = 1 },
+		forge_leviathans = { vie = 20819, attaque = 348, cadence = 2 },
 	} :: { [string]: Statistiques },
 	niveaux = NIVEAUX,
 }

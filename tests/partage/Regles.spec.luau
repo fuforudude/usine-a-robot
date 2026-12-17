@@ -256,6 +256,47 @@ return function()
 			expect(Regles.refusAchat("circuits_dores", 1e12, achats, 1, JOUEUR, JOUEUR)).never.to.be.ok()
 		end)
 
+		-- Étage 2 (spec 2026-12-17-etage-2-ascenseur, critère 1).
+		it(
+			"le bouton « Étage 2 » apparaît quand l'étage 1 est complet, mur avant de l'étage 1 compris, pas avant",
+			function()
+				local complet = tousLesAchats(1)
+				expect(Regles.boutonVisible("etage_2", complet, 1)).to.equal(true)
+				expect(Regles.boutonVisible("etage_2", complet, 0)).to.equal(false) -- étage 1 pas acheté
+				expect(Regles.boutonVisible("etage_2", complet, 2)).to.equal(false) -- déjà acheté
+				for _, achat in Reglages.ETAGES[1].achats do
+					local achats = tousLesAchats(1)
+					achats[achat.id] = nil
+					expect(Regles.boutonVisible("etage_2", achats, 1)).to.equal(false)
+				end
+			end
+		)
+
+		it("s'achète au prix de l'étage 2, une seule fois, sur sa parcelle, et ouvre ses achats un à un", function()
+			local prix = Reglages.ETAGES[2].prix
+			local complet = tousLesAchats(1)
+			expect(Regles.refusAchat("etage_2", prix, complet, 1, JOUEUR, JOUEUR)).never.to.be.ok()
+			expect(Regles.refusAchat("etage_2", prix - 1, complet, 1, JOUEUR, JOUEUR)).to.equal("trop_pauvre")
+			expect(Regles.refusAchat("etage_2", 1e15, complet, 2, JOUEUR, JOUEUR)).to.equal("deja_achete")
+			expect(Regles.refusAchat("etage_2", 1e15, complet, 1, JOUEUR, AUTRE)).to.equal("parcelle_etrangere")
+			local sansMurAvant = tousLesAchats(1)
+			sansMurAvant.mur_avant_etage_1 = nil
+			expect(Regles.refusAchat("etage_2", 1e15, sansMurAvant, 1, JOUEUR, JOUEUR)).to.equal("prerequis_manquant")
+			expect(Regles.refusAchat("atelier_cyborgs", 1e15, complet, 1, JOUEUR, JOUEUR)).to.equal(
+				"prerequis_manquant"
+			)
+			expect(Regles.boutonVisible("atelier_cyborgs", complet, 2)).to.equal(true)
+			expect(Regles.boutonVisible("aimants_supra", complet, 2)).to.equal(false)
+			expect(Regles.boutonVisible("ascenseur", complet, 2)).to.equal(false)
+		end)
+
+		it("compte les robots de l'étage 2 dans le revenu, vendus au bout de leur propre tapis", function()
+			local avant = Regles.revenuParSeconde(tousLesAchats(1))
+			expect(Regles.revenuParSeconde(tousLesAchats(2)) > avant).to.equal(true)
+			expect(Regles.dureeTrajet("atelier_cyborgs") > 0).to.equal(true)
+			expect(#Regles.ameliorateursTraverses("atelier_cyborgs", tousLesAchats(2))).to.equal(5)
+		end)
+
 		it("n'ouvre l'étage 1 que si le mur avant est acheté aussi : « bas complet »", function()
 			local sansMurAvant = tousLesAchats()
 			sansMurAvant.mur_avant = nil
