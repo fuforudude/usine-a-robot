@@ -257,6 +257,8 @@ function Banc.nouveau(options)
 			i.Triggered = signal()
 		elseif classe == "Player" then
 			i.CharacterAdded = signal()
+		elseif classe == "Tool" then
+			i.Activated = signal()
 		end
 		if classe == "BindableFunction" then
 			function i.Invoke(_, ...)

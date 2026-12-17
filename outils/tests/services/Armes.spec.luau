@@ -216,13 +216,25 @@ return function()
 			expect(dernier(b, "Coup", "tous")[7]).to.equal(racine.Position)
 		end)
 
-		essai("la potion de force (attribut BonusDegats) multiplie les dégâts", function(b)
-			local tueur, victime, _, racine = duel(b)
-			tueur:SetAttribute(Disposition.ATTRIBUTS.bonusDegats, 1.5)
-			armer(b, tueur, "cuve")
-			b.envoyer(tueur, "Attaquer", racine.Position)
-			expect(vie(victime)).to.equal(Reglages.JOUEURS.vie - 1.5 * Reglages.PAR_ID.cuve.effet.arme.degats)
-		end)
+		essai(
+			"la potion de force (attribut MultiplicateurDegats) multiplie les dégâts, projectiles compris",
+			function(b)
+				local tueur, victime, _, racine = duel(b)
+				tueur:SetAttribute(Disposition.ATTRIBUTS.multiplicateurDegats, 1.5)
+				armer(b, tueur, "cuve")
+				b.envoyer(tueur, "Attaquer", racine.Position)
+				local coup = Reglages.PAR_ID.cuve.effet.arme.degats
+				expect(vie(victime)).to.equal(Reglages.JOUEURS.vie - 1.5 * coup)
+				tueur.Character.cuve.Parent = nil
+				armer(b, tueur, "cheminee")
+				b.avancer(1) -- cadence
+				b.envoyer(tueur, "Attaquer", racine.Position)
+				voler(b, 0.5)
+				expect(vie(victime)).to.equal(
+					Reglages.JOUEURS.vie - 1.5 * (coup + Reglages.PAR_ID.cheminee.effet.arme.degats)
+				)
+			end
+		)
 
 		essai("les projectiles d'un joueur qui part disparaissent avec lui", function(b)
 			local tueur, victime, _, racine = duel(b)

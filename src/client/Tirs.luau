@@ -1,6 +1,6 @@
 --!strict
 -- Visuels des tirs (spec 2026-12-17-armes-etages), côté client seulement : projectile qui vole, rayon instantané (laser,
--- arc électrique), explosion. Modèles de World dans ReplicatedStorage.Projectiles (contrat : en-tête de Disposition),
+-- arc électrique), explosion. Modèles de World dans ReplicatedStorage.Projectiles (VISUELS),
 -- sinon un visuel simple fait ici. Le serveur décide seul des touchés (remotes Coup et Impact) : rien ici ne compte.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -12,6 +12,11 @@ local Reglages = require(ReplicatedStorage.Partage.Reglages)
 
 local R = Reglages.RESSENTI
 local NOMS = Disposition.NOMS
+-- Visuel de World (ReplicatedStorage.Projectiles, contrat en tête de outils/monde/Projectiles.luau) de chaque arme à
+-- distance, et de l'explosion.
+local VISUELS: { [string]: string } =
+	{ cheminee = "Rivet", entrepot = "Plasma", panneaux_solaires = "Laser", lance_eclairs = "Arc" }
+local EXPLOSION = "ExplosionPlasma"
 local ATTENTE_IMPACT = 2 -- s : un projectile arrivé au bout de sa portée attend l'Impact du serveur (explosion) au plus
 
 -- Un projectile affiché, du tireur (prédit) ou d'un autre joueur. objet nil : arrivé au bout, il attend l'Impact.
@@ -88,7 +93,7 @@ local function effacer(partie: BasePart, duree: number, taille: Vector3?)
 end
 
 local function exploser(position: Vector3, rayon: number)
-	local trouve = modele(NOMS.explosion)
+	local trouve = modele(EXPLOSION)
 	local partie: BasePart = if trouve and trouve:IsA("BasePart")
 		then trouve
 		else neon(Enum.PartType.Ball, Vector3.one, Color3.fromRGB(190, 90, 255))
@@ -105,7 +110,7 @@ local function trait(id: string, a: Vector3, b: Vector3, epaisseur: number, coul
 	if not (longueur > 1e-3 and longueur < math.huge) then
 		return
 	end
-	local trouve = modele(id)
+	local trouve = modele(VISUELS[id] or id)
 	local partie: BasePart = if trouve and trouve:IsA("BasePart")
 		then trouve
 		else neon(Enum.PartType.Block, Vector3.new(epaisseur, epaisseur, 1), couleur)
@@ -154,7 +159,7 @@ function Tirs.lancer(cle: string, id: string, arme: Reglages.Arme, depart: Vecto
 	if not (axe.Magnitude > 1e-3 and axe.Magnitude < math.huge) then
 		return
 	end
-	local objet: PVInstance = modele(id)
+	local objet: PVInstance = modele(VISUELS[id] or id)
 		or neon(Enum.PartType.Ball, Vector3.one * projectile.rayon * 2, Color3.fromRGB(255, 170, 60))
 	objet:PivotTo(CFrame.lookAt(depart, fin))
 	objet.Parent = conteneur()

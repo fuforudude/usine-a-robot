@@ -20,6 +20,7 @@ return function(R, Disposition, Reglages)
 	local VERT, CYAN, BLEU = rgb(88, 190, 98), rgb(80, 210, 230), rgb(62, 128, 220)
 	local VIOLET, ROSE, OR = rgb(145, 95, 215), rgb(240, 120, 175), rgb(255, 190, 40)
 	local CARTON, BRIQUE, VERRE = rgb(196, 148, 96), rgb(176, 92, 74), rgb(150, 210, 240)
+	local CUIVRE = rgb(214, 128, 70) -- comme les robots (Robots.luau)
 
 	-- Couleur de chaque parcelle (enseigne, rails du tapis, vente, portail, murs).
 	local ACCENTS = { ROUGE, BLEU, VERT, ORANGE, VIOLET, CYAN }
@@ -132,6 +133,15 @@ return function(R, Disposition, Reglages)
 		atelier_gardiens = rgb(235, 225, 200),
 		fonderie_geants = rgb(190, 105, 60),
 		forge_leviathans = rgb(24, 70, 120),
+		-- Usines ajoutées (spec 2026-12-17-armes-etages) : couleurs de leurs robots.
+		atelier_automates = rgb(200, 160, 70),
+		atelier_exosquelettes = ORANGE,
+		atelier_golems = rgb(120, 118, 112),
+		forge_goliaths = rgb(80, 95, 115),
+		atelier_mastodontes = rgb(90, 80, 100),
+		atelier_behemoths = rgb(40, 90, 60),
+		atelier_hydres = rgb(30, 150, 150),
+		forge_dragons = rgb(110, 30, 60),
 	}
 
 	local machines = {}
@@ -303,6 +313,70 @@ return function(R, Disposition, Reglages)
 		poser("Nageoire", { 0.3, 1.6, 1.6 }, { 0.3, 8.4, 1.6 }, nageoire, { angles = { 35, 0, 0 } })
 	end
 
+	-- Usines ajoutées à l'étage 1 (spec 2026-12-17-armes-etages) : un cadran d'horloge et sa clé, un exosquelette vide
+	-- dans son cadre, des blocs de pierre runique, une enclume et son marteau.
+	function machines.atelier_automates(poser)
+		local laiton = rgb(200, 160, 70)
+		poser("Cadran", { 3.8, 3.8, 0.6 }, { 0, 8, 0.6 }, laiton, { axe = "Z", materiau = MATERIAU.Foil })
+		poser("Face", { 3.2, 3.2, 0.1 }, { 0, 8, 0.25 }, BLANC, { axe = "Z" })
+		poser("Cle", { 1.6, 0.5, 0.5 }, { 2.6, 8, 0.6 }, CUIVRE, { axe = "X" })
+	end
+
+	function machines.atelier_exosquelettes(poser)
+		for _, x in { -2.4, 2.4 } do
+			poser("Montant", { 0.5, 4, 0.5 }, { x, 7.8, 1.6 }, SOMBRE)
+		end
+		poser("Torse", { 2.4, 2.2, 1.4 }, { 0, 7.7, 0.6 }, ORANGE)
+		poser("Casque", { 1.4, 1.2, 1.4 }, { 0, 9.3, 0.6 }, ORANGE)
+	end
+
+	function machines.atelier_golems(poser)
+		local roche = { materiau = MATERIAU.Slate }
+		poser("Bloc", { 3.6, 2, 3 }, { 0, 6.8, 0.6 }, rgb(120, 118, 112), roche)
+		poser(
+			"Bloc",
+			{ 2.4, 1.8, 2.2 },
+			{ 0.3, 8.7, 0.6 },
+			rgb(95, 92, 88),
+			{ materiau = MATERIAU.Slate, angles = { 0, 20, 0 } }
+		)
+		poser("Rune", { 1.4, 0.4, 0.1 }, { 0, 6.9, -0.95 }, rgb(110, 255, 140), NEON)
+	end
+
+	function machines.forge_goliaths(poser)
+		poser("Enclume", { 4, 1.4, 2.4 }, { 0, 6.5, 0.6 }, SOMBRE)
+		poser("Manche", { 0.35, 3, 0.35 }, { 1.4, 8.5, 0.6 }, CUIVRE, { axe = "Y", angles = { 0, 0, 35 } })
+		poser("Marteau", { 1.6, 1, 1 }, { 0.6, 9.1, 0.6 }, SOMBRE, { angles = { 0, 0, 35 } })
+	end
+
+	-- Usines ajoutées à l'étage 2 : un crâne à défenses, une corne géante, trois cous dressés, un œuf de dragon dans
+	-- son nid.
+	function machines.atelier_mastodontes(poser)
+		poser("Crane", { 3.4, 2.4, 2.6 }, { 0, 7, 0.8 }, rgb(90, 80, 100))
+		for _, x in { -1.2, 1.2 } do
+			local defense = { axe = "Z", angles = { 20, 0, 0 } }
+			poser("Defense", { 0.5, 0.5, 3 }, { x, 7, -1.4 }, rgb(235, 225, 200), defense)
+		end
+	end
+
+	function machines.atelier_behemoths(poser)
+		poser("Plaque", { 4, 1.2, 3.4 }, { 0, 6.4, 0.6 }, rgb(40, 90, 60))
+		poser("Corne", { 1.2, 3.4, 1.2 }, { 0, 8.1, 0.6 }, rgb(235, 225, 200), { axe = "Y", angles = { -15, 0, 0 } })
+	end
+
+	function machines.atelier_hydres(poser)
+		for _, cou in { { -1.6, 15 }, { 0, 0 }, { 1.6, -15 } } do
+			local options = { axe = "Y", angles = { 0, 0, cou[2] } }
+			poser("Cou", { 0.9, 3.4, 0.9 }, { cou[1], 7.6, 0.6 }, rgb(30, 150, 150), options)
+		end
+		poser("Oeil", { 0.8, 0.3, 0.1 }, { 0, 9, 0.1 }, JAUNE, NEON)
+	end
+
+	function machines.forge_dragons(poser)
+		poser("Nid", { 3.6, 0.8, 3.6 }, { 0, 6.2, 0.6 }, SOMBRE, { axe = "Y" })
+		poser("Oeuf", { 2.4, 3, 2.4 }, { 0, 8, 0.6 }, rgb(110, 30, 60), { boule = true })
+	end
+
 	local function generateur(id, poser)
 		-- Deux dalles posées au sol, dessus à 0,4 (liseré jaune, un peu plus large) et 0,6 (tôle sombre) : jamais deux
 		-- dessus à la même hauteur (controler.luau : couchesDistinctes).
@@ -339,6 +413,17 @@ return function(R, Disposition, Reglages)
 		nanites = rgb(60, 200, 150),
 		matrice_neurale = rgb(200, 60, 170),
 		singularite = rgb(60, 30, 100),
+		-- Portes ajoutées (spec 2026-12-17-armes-etages).
+		refroidissement_azote = rgb(150, 210, 240),
+		gyroscopes = rgb(60, 170, 140),
+		gravure_laser = rgb(200, 50, 60),
+		alliage_titane = rgb(150, 160, 175),
+		ia_embarquee = rgb(50, 140, 80),
+		cristaux_energie = rgb(40, 190, 160),
+		coeur_antimatiere = rgb(220, 220, 235),
+		distorsion_temporelle = rgb(120, 60, 180),
+		conscience_artificielle = rgb(220, 90, 180),
+		etoile_naine = rgb(240, 190, 60),
 	}
 
 	local portiques = {}
@@ -512,6 +597,82 @@ return function(R, Disposition, Reglages)
 	function portiques.singularite(poser)
 		poser("Trou", { 1.6, 1.6, 1.6 }, { 0, 8.2, 0 }, rgb(10, 8, 16), { boule = true, reflet = 0.4 })
 		poser("Disque", { 3.4, 0.12, 3.4 }, { 0, 8.2, 0 }, rgb(170, 90, 255), {
+			axe = "Y",
+			materiau = MATERIAU.Neon,
+			traversable = true,
+		})
+	end
+
+	-- Portes ajoutées à l'étage 1 (spec 2026-12-17-armes-etages), sur la traverse (y = 7,9 à 9, haut du portique) : un
+	-- réservoir d'azote cerclé de givre, deux anneaux de gyroscope, une tête de gravure et ses rayons (de côté, hors du
+	-- passage des robots), deux lingots de titane, un écran d'IA.
+	function portiques.refroidissement_azote(poser)
+		poser("Reservoir", { 4.6, 1, 1 }, { 0, 8.45, 0 }, rgb(200, 230, 245), { axe = "X" })
+		local givre = { axe = "X", materiau = MATERIAU.Ice }
+		poser("Givre", { 0.4, 1.1, 1.1 }, { 0, 8.45, 0 }, rgb(170, 230, 255), givre)
+	end
+
+	function portiques.gyroscopes(poser)
+		for _, angle in { 0, 90 } do
+			local anneau = { axe = "X", angles = { 0, angle, 0 }, traversable = true }
+			poser("Anneau", { 0.12, 1.1, 1.1 }, { 0, 8.45, 0 }, rgb(120, 255, 210), anneau)
+		end
+	end
+
+	function portiques.gravure_laser(poser)
+		poser("Tete", { 2, 1, 2 }, { 0, 8.45, 0 }, SOMBRE)
+		for _, x in { -3.1, 3.1 } do
+			poser("Rayon", { 0.2, 5.6, 0.2 }, { x, 4, 0 }, ROUGE, NEON)
+		end
+	end
+
+	function portiques.alliage_titane(poser)
+		for i, x in { -0.8, 0.8 } do
+			local teinte = if i == 2 then rgb(140, 150, 165) else rgb(170, 180, 195)
+			poser("Lingot", { 1.4, 0.8, 1.4 }, { x, 8.35, 0 }, teinte, { materiau = MATERIAU.DiamondPlate })
+		end
+	end
+
+	function portiques.ia_embarquee(poser)
+		poser("Ecran", { 3.4, 1, 0.4 }, { 0, 8.45, 0 }, SOMBRE)
+		poser("Visage", { 2.8, 0.7, 0.1 }, { 0, 8.45, -0.25 }, rgb(80, 255, 120), NEON)
+	end
+
+	-- Portes ajoutées à l'étage 2, sur la traverse : deux cristaux, un cœur blanc dans sa cage, une ampoule de sable, un
+	-- cerveau et ses synapses (de côté), une petite étoile et sa couronne.
+	function portiques.cristaux_energie(poser)
+		for _, c in { { -0.8, 8.45, 0.3 }, { 0.8, 8.45, -0.2 } } do
+			poser("Cristal", { 0.7, 1, 0.7 }, c, rgb(90, 255, 200), { materiau = MATERIAU.Neon, angles = { 0, 45, 0 } })
+		end
+	end
+
+	function portiques.coeur_antimatiere(poser)
+		poser(
+			"Coeur",
+			{ 0.9, 0.9, 0.9 },
+			{ 0, 8.45, 0 },
+			rgb(250, 250, 255),
+			{ boule = true, materiau = MATERIAU.Neon }
+		)
+		poser("Cage", { 0.12, 1.1, 1.1 }, { 0, 8.45, 0 }, SOMBRE, { axe = "X", traversable = true })
+	end
+
+	function portiques.distorsion_temporelle(poser)
+		local verre = { boule = true, transparence = 0.5, traversable = true }
+		poser("Ampoule", { 1.1, 1.1, 1.1 }, { 0, 8.45, 0 }, VERRE, verre)
+		poser("Sable", { 0.6, 0.6, 0.6 }, { 0, 8.3, 0 }, rgb(170, 90, 255), { boule = true, materiau = MATERIAU.Neon })
+	end
+
+	function portiques.conscience_artificielle(poser)
+		poser("Cerveau", { 2, 1, 1.6 }, { 0, 8.45, 0 }, rgb(240, 130, 200), { boule = true })
+		for _, x in { -3.1, 3.1 } do
+			poser("Synapse", { 0.2, 5.6, 0.3 }, { x, 4, 0 }, rgb(255, 120, 220), NEON)
+		end
+	end
+
+	function portiques.etoile_naine(poser)
+		poser("Etoile", { 1, 1, 1 }, { 0, 8.45, 0 }, rgb(255, 240, 150), { boule = true, materiau = MATERIAU.Neon })
+		poser("Couronne", { 2.4, 0.12, 2.4 }, { 0, 8.45, 0 }, rgb(240, 190, 60), {
 			axe = "Y",
 			materiau = MATERIAU.Neon,
 			traversable = true,
@@ -792,6 +953,34 @@ return function(R, Disposition, Reglages)
 			copie.Anchored, copie.CanCollide, copie.CanQuery, copie.CanTouch = true, false, false, false
 			copie.Parent = panneau.Parent
 		end
+	end
+
+	-- Distributeur de potion (spec 2026-12-17-armes-etages) : une borne adossée au mur (+X), tournée vers l'atelier (-X),
+	-- à la couleur de la parcelle : vitrine de verre où brillent deux fioles, enseigne lumineuse à la couleur de la
+	-- potion (le liquide du Tool de Potions.luau) et trappe sombre, la Part « Distributeur » (Gameplay y crée l'invite
+	-- « Prendre »).
+	local potions -- le dossier des Tools de potion, construit une fois
+	local function distributeur(id, poser, accent, taille)
+		potions = potions or R.construction("Potions")(R, Disposition, Reglages)
+		local couleur = potions[id].Handle.Liquide.Color
+		local d, l, H = taille.x, taille.z, math.min(taille.y, 8)
+		poser("Corps", { d * 0.7, H - 0.6, l * 0.85 }, { d * 0.15, (H - 0.6) / 2, 0 }, accent)
+		local verre = { transparence = 0.6, traversable = true, materiau = MATERIAU.Glass }
+		poser("Vitrine", { d * 0.25, H * 0.42, l * 0.6 }, { -d * 0.325, H * 0.6, 0 }, VERRE, verre)
+		-- Trois fioles sur une étagère sombre, derrière la vitre (deux, côte à côte, faisaient des yeux).
+		local fiole = { boule = true, materiau = MATERIAU.Neon, traversable = true }
+		local yFiole = H * 0.6 - 0.3
+		poser("Etagere", { d * 0.22, 0.2, l * 0.58 }, { -d * 0.325, yFiole - 0.45, 0 }, SOMBRE, { traversable = true })
+		for _, z in { -0.18, 0, 0.18 } do
+			poser("Fiole", { 0.7, 0.7, 0.7 }, { -d * 0.325, yFiole, l * z }, couleur, fiole)
+		end
+		local enseigne = poser("Enseigne", { d * 0.8, 0.6, l * 0.9 }, { d * 0.1, H - 0.3, 0 }, couleur, NEON)
+		local lampe = R.Instance.new("PointLight")
+		lampe.Color, lampe.Brightness, lampe.Range = couleur, 1.2, 10
+		lampe.Parent = enseigne
+		local trappe = poser(NOMS.distributeur, { 0.3, H * 0.12, l * 0.65 }, { -d * 0.2 - 0.15, H * 0.2, 0 }, SOMBRE)
+		trappe:AddTag(TAGS.distributeur)
+		trappe:SetAttribute(ATTRIBUTS.achatId, id)
 	end
 
 	function decors.statue_robot(poser)
@@ -1738,24 +1927,13 @@ return function(R, Disposition, Reglages)
 			})
 		end
 
-		-- Étage 2 : trois baies de serveurs contre le mur droit, au fond, et deux réservoirs de refroidissement au fond à
-		-- gauche, hors des chaînes et des boutons.
+		-- Étage 2 : trois baies de serveurs contre le mur droit, au fond, hors des chaînes et des boutons. (Les deux
+		-- réservoirs du fond à gauche ont laissé la place aux usines ajoutées, spec 2026-12-17-armes-etages.)
 		if numero == 2 then
 			for i, z in { 26, 30.5, 35 } do
 				local voyant = ({ rgb(120, 255, 160), CYAN, rgb(230, 70, 200) })[i]
 				poserAccessoires("Baie", { 2.2, 6, 3.4 }, { 38.7, h + 3, z }, SOMBRE)
 				poserAccessoires("Facade", { 0.1, 5, 2.6 }, { 37.55, h + 3.1, z }, voyant, NEON)
-			end
-			for _, z in { 28, 36 } do
-				poserAccessoires("Reservoir", { 4, 7, 4 }, { -36, h + 3.5, z }, ACIER, { axe = "Y", reflet = 0.2 })
-				poserAccessoires(
-					"Jauge",
-					{ 4.2, 0.6, 4.2 },
-					{ -36, h + 4.5, z },
-					CYAN,
-					{ axe = "Y", materiau = MATERIAU.Neon }
-				)
-				poserAccessoires("Calotte", { 3, 0.8, 3 }, { -36, h + 7.4, z }, SOMBRE, { axe = "Y" })
 			end
 		end
 
@@ -1770,7 +1948,11 @@ return function(R, Disposition, Reglages)
 		generateur = generateur,
 		ameliorateur = ameliorateur,
 		decor = function(id, poser, accent, taille, batiment)
-			decors[id](poser, accent, taille, batiment)
+			if Reglages.POTIONS.potions[id] then
+				distributeur(id, poser, accent, taille) -- une potion est un utilitaire (effet « decor ») : son distributeur
+			else
+				decors[id](poser, accent, taille, batiment)
+			end
 		end,
 		arme = porteArme,
 	}

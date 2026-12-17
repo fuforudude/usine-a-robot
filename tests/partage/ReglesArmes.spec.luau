@@ -238,15 +238,6 @@ return function()
 		end)
 	end)
 
-	describe("Dégâts", function()
-		it("multiplie les dégâts par le bonus de force, sinon les laisse", function()
-			expect(ReglesArmes.degats(corps, 1.5)).to.equal(corps.degats * 1.5)
-			for _, bonus in { nil, 0.5, 0 / 0, math.huge, "x", -2 } do
-				expect(ReglesArmes.degats(corps, bonus)).to.equal(corps.degats)
-			end
-		end)
-	end)
-
 	describe("Numéro de tir envoyé par le client (affichage seulement)", function()
 		it("garde un entier positif raisonnable, sinon 0", function()
 			expect(ReglesArmes.numero(12)).to.equal(12)

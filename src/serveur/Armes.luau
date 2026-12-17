@@ -19,6 +19,7 @@ local Disposition = require(ReplicatedStorage.Partage.Disposition)
 local Nombres = require(ReplicatedStorage.Partage.Nombres)
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
 local ReglesArmes = require(ReplicatedStorage.Partage.ReglesArmes)
+local ReglesPotions = require(ReplicatedStorage.Partage.ReglesPotions)
 local Remotes = require(ReplicatedStorage.Partage.Remotes)
 local Donnees = require(script.Parent.Donnees)
 local Usine = require(script.Parent.Usine)
@@ -344,7 +345,7 @@ local function attaquer(joueur: Player, visee: unknown, numero: unknown)
 	local cible = ReglesArmes.cible(joueur, origine, point, arme, candidats, function(position)
 		return Workspace:Raycast(origine, position - origine, parametres) == nil
 	end, racine.CFrame.LookVector)
-	local degats = ReglesArmes.degats(arme, joueur:GetAttribute(ATTRIBUTS.bonusDegats))
+	local degats = ReglesPotions.degats(arme.degats, joueur:GetAttribute(ATTRIBUTS.multiplicateurDegats))
 	local n = ReglesArmes.numero(numero)
 	local axe = (if cible then cible.position else point) - origine
 	local direction = if axe.Magnitude > 1e-3 then axe.Unit else racine.CFrame.LookVector

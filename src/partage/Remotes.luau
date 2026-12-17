@@ -54,7 +54,7 @@
 --     coups du client, renvoyé dans Coup et Impact pour relier l'affichage (ReglesArmes.numero : entier sinon 0). Le
 --     serveur choisit seul la cible (ReglesArmes.cible : vivante, sans ForceField, pas soi, à portée, dans l'angle de
 --     visée, en vue : exigé pour toutes les armes ; au corps à corps, angle à plat et le regard vaut visée) et les dégâts
---     (Reglages, fois l'attribut BonusDegats du joueur). Tir à projectile (spec 2026-12-17-armes-etages) : il part vers
+--     (Reglages, fois l'attribut MultiplicateurDegats du joueur : ReglesPotions.degats). Tir à projectile (spec 2026-12-17-armes-etages) : il part vers
 --     la cible choisie (sinon vers la visée), le serveur le simule et blesse seulement ce qu'il touche (ReglesArmes.impact,
 --     souffle). Ignoré sans réponse : visée pas un Vector3 fini, pas d'arme en main, personnage mort, coup plus
 --     rapproché que 1 / cadence. Accepté : Coup à tous. Frapper retire sa propre protection d'apparition. Un coup mortel

@@ -167,15 +167,6 @@ function ReglesArmes.souffle(centre: Vector3, rayon: number, attaquant: any, can
 	return touches
 end
 
---- Les dégâts d'un coup de cette arme, multipliés par le bonus de force de l'attaquant (attribut du joueur, posé par la
---- potion de force) quand il est un nombre fini d'au moins 1.
-function ReglesArmes.degats(arme: Reglages.Arme, bonus: unknown): number
-	if typeof(bonus) == "number" and bonus >= 1 and bonus < math.huge then
-		return arme.degats * bonus
-	end
-	return arme.degats
-end
-
 --- Le numéro de tir envoyé par un client (il ne sert qu'à relier l'impact à son tir affiché) : un entier de 0 à 2^31,
 --- sinon 0.
 function ReglesArmes.numero(n: unknown): number
