@@ -857,4 +857,116 @@ return function()
 			expect(b.base.Joueur_1.Data.combat.niveauMax).to.equal(1)
 		end)
 	end)
+
+	describe("Argent de test", function()
+		local ArgentTest = require("src/partage/ArgentTest.luau")
+		local COMPTE = Reglages.TEST.comptes[1]
+
+		local function attendu(b, joueur)
+			local p = profil(b, joueur)
+			return ArgentTest.montant(p.achats, p.etages, p.argent, p.collecteur)
+		end
+
+		essai(
+			"Studio : le bouton verse dans le collecteur la somme qui manque, état envoyé tout de suite",
+			function(b)
+				local joueur = arrive(b)
+				expect(dernier(b, "EtatJoueur", joueur)[3].testeur).to.equal(true)
+				local avant, montant = profil(b, joueur).collecteur, attendu(b, joueur)
+				local envois = #b.recus("EtatJoueur", joueur)
+				b.envoyer(joueur, "ArgentTest")
+				expect(montant > 0).to.equal(true)
+				expect(profil(b, joueur).collecteur).to.equal(avant + montant)
+				expect(profil(b, joueur).argent).to.equal(0) -- il faut vider la plaque
+				expect(#b.recus("EtatJoueur", joueur)).to.equal(envois + 1)
+				expect(dernier(b, "EtatJoueur", joueur)[3].collecteur).to.equal(avant + montant)
+			end,
+			{ studio = true }
+		)
+
+		essai("place de test : tout joueur a le bouton", function(b)
+			local joueur = arrive(b, 77)
+			expect(dernier(b, "EtatJoueur", joueur)[3].testeur).to.equal(true)
+			b.envoyer(joueur, "ArgentTest")
+			expect(profil(b, joueur).collecteur > 0).to.equal(true)
+		end, { placeId = Reglages.TEST.placeId })
+
+		essai("production : le compte autorisé a le bouton", function(b)
+			local joueur = arrive(b, COMPTE)
+			expect(dernier(b, "EtatJoueur", joueur)[3].testeur).to.equal(true)
+			b.envoyer(joueur, "ArgentTest")
+			expect(profil(b, joueur).collecteur > 0).to.equal(true)
+		end)
+
+		essai("production : tout autre joueur n'a pas le bouton et son appui est ignoré", function(b)
+			local joueur = arrive(b, 77)
+			expect(dernier(b, "EtatJoueur", joueur)[3].testeur).to.equal(false)
+			local collecteur, envois = profil(b, joueur).collecteur, #b.recus("EtatJoueur", joueur)
+			b.envoyer(joueur, "ArgentTest")
+			expect(profil(b, joueur).collecteur).to.equal(collecteur)
+			expect(profil(b, joueur).argent).to.equal(0)
+			expect(#b.recus("EtatJoueur", joueur)).to.equal(envois)
+		end)
+
+		essai("un appui trop rapproché est ignoré, le suivant après le délai passe", function(b)
+			local joueur = arrive(b)
+			b.envoyer(joueur, "ArgentTest")
+			profil(b, joueur).collecteur = 0
+			b.envoyer(joueur, "ArgentTest")
+			expect(profil(b, joueur).collecteur).to.equal(0)
+			b.avancer(Reglages.TEST.delaiAppui)
+			profil(b, joueur).collecteur = 0
+			b.envoyer(joueur, "ArgentTest")
+			expect(profil(b, joueur).collecteur > 0).to.equal(true)
+		end, { studio = true })
+
+		essai("les arguments du client ne comptent pas : le montant vient du serveur", function(b)
+			local joueur = arrive(b)
+			local montant, avant = attendu(b, joueur), profil(b, joueur).collecteur
+			b.envoyer(joueur, "ArgentTest", 1e300, "x", { collecteur = 5 })
+			expect(profil(b, joueur).collecteur).to.equal(avant + montant)
+		end, { studio = true })
+
+		essai("un second appui, une fois le collecteur rempli, ne verse rien de plus", function(b)
+			local joueur = arrive(b)
+			b.envoyer(joueur, "ArgentTest")
+			local collecteur = profil(b, joueur).collecteur
+			b.avancer(Reglages.TEST.delaiAppui)
+			b.envoyer(joueur, "ArgentTest")
+			expect(profil(b, joueur).collecteur).to.equal(collecteur)
+		end, { studio = true })
+
+		essai("le montant versé est sauvegardé avec le reste du collecteur", function(b)
+			local joueur = arrive(b)
+			b.envoyer(joueur, "ArgentTest")
+			local collecteur = profil(b, joueur).collecteur
+			b.fermer()
+			expect(b.base.Joueur_1.Data.collecteur).to.equal(collecteur)
+		end, { studio = true })
+
+		essai("une fois la plaque vidée, tout le reste s'achète, étages compris", function(b)
+			local joueur = arrive(b)
+			b.envoyer(joueur, "ArgentTest")
+			local Profils, p = b.module("Profils"), profil(b, joueur)
+			Profils.vider(p)
+			local ordre = {}
+			for _, achat in Reglages.ACHATS do
+				table.insert(ordre, achat.id)
+			end
+			for _, etage in Reglages.ETAGES do
+				table.insert(ordre, etage.id)
+				for _, achat in etage.achats do
+					table.insert(ordre, achat.id)
+				end
+			end
+			for _, id in ordre do
+				if not p.achats[id] and not (Reglages.ETAGE_PAR_ID[id] and p.etages >= Reglages.ETAGE_PAR_ID[id]) then
+					expect(Profils.acheter(p, id, joueur.UserId, joueur.UserId)).never.to.be.ok()
+				end
+			end
+			expect(p.etages).to.equal(#Reglages.ETAGES)
+			expect(p.argent >= 0).to.equal(true)
+			expect(ArgentTest.montant(p.achats, p.etages, p.argent, p.collecteur)).to.equal(0)
+		end, { studio = true })
+	end)
 end

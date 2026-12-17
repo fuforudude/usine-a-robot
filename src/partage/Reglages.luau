@@ -40,6 +40,14 @@ Reglages.DONNEES = {
 	version = 3, -- version du profil sauvegardé (2 : étages et combats, renaissance retirée ; 3 : collecteur)
 }
 
+-- Bouton d'argent de test (spec 2026-12-17-argent-de-test) : remplit le collecteur de tout ce qu'il faut pour tout acheter.
+-- Droit : Studio, ou la place de test, ou un compte de la liste (le serveur décide, le client n'affiche que).
+Reglages.TEST = {
+	placeId = 131433330214094, -- la place de test : tout joueur y a le bouton
+	comptes = { 648492337 }, -- UserId qui ont le bouton partout, production comprise (fuforudude)
+	delaiAppui = 1, -- s au moins entre deux appuis d'un même joueur ; un appui trop rapproché est ignoré
+}
+
 Reglages.COLLECTEUR = {
 	antiRebond = 1, -- s au moins entre deux vidages du collecteur par un même joueur (la plaque touche plusieurs fois)
 	portee = 12, -- studs au plus entre le personnage et le centre de la plaque : un faux contact à distance est ignoré
