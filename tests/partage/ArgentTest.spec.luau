@@ -91,7 +91,21 @@ return function()
 
 		it("ne descend jamais sous 0 quand le joueur a déjà plus qu'il ne faut", function()
 			expect(ArgentTest.montant({}, 0, 1e18, 1e18)).to.equal(0)
-			expect(ArgentTest.montant(achatsJusqua(1), 1, 5, 7)).to.equal(0)
+			local tous = #Reglages.ETAGES
+			expect(ArgentTest.montant(achatsJusqua(tous), tous, 5, 7)).to.equal(0)
+		end)
+
+		it("compte chaque achat du catalogue : étage 2, ascenseur, décorations, armes", function()
+			local base = toutLeCatalogue()
+			local vus = 0
+			for _, achat in Reglages.CATALOGUE do
+				expect(ArgentTest.montant({ [achat.id] = true }, 0, 0, 0)).to.equal(base - achat.prix)
+				vus += 1
+			end
+			expect(vus >= #Reglages.ACHATS + #Reglages.ETAGES[2].achats).to.equal(true)
+			for _, id in { "ascenseur", "statue_robot", "globe_holographique", "entrepot" } do
+				expect(Reglages.PAR_ID[id]).to.be.ok()
+			end
 		end)
 
 		it("un second appui juste après le premier ne donne rien", function()

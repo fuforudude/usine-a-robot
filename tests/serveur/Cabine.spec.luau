@@ -163,7 +163,7 @@ return function()
 					expect(pire >= REGLAGES.vitesse * 0.99).to.equal(true)
 					local debut = math.abs(Cabine.hauteur(a, b, dt) - Cabine.hauteur(a, b, 0)) / dt
 					local fin = math.abs(Cabine.hauteur(a, b, duree) - Cabine.hauteur(a, b, duree - dt)) / dt
-					expect(debut < 0.1 and fin < 0.1).to.equal(true)
+					expect(debut < REGLAGES.vitesse * 0.01 and fin < REGLAGES.vitesse * 0.01).to.equal(true)
 					expect(presque(Cabine.hauteur(a, b, 0), Cabine.decalage(a))).to.equal(true)
 					expect(presque(Cabine.hauteur(a, b, duree + 5), Cabine.decalage(b))).to.equal(true)
 				end
