@@ -152,7 +152,8 @@ return function()
 
 	-- Critère : une catégorie par achat (usines, buffers, utilitaires, armes, décorations) et le bouton d'étage.
 	describe("Catégories", function()
-		local GENRE = { usine = "generateur", buffer = "ameliorateur", arme = "arme", utilitaire = "decor", decoration = "decor" }
+		local GENRE =
+			{ usine = "generateur", buffer = "ameliorateur", arme = "arme", utilitaire = "decor", decoration = "decor" }
 
 		it("donne à chaque achat une catégorie qui va avec son effet", function()
 			for _, achat in Reglages.CATALOGUE do
@@ -180,20 +181,23 @@ return function()
 	describe("Chaînes", function()
 		for niveau = 0, 2 do
 			for categorie, attendue in CHAINES[niveau] do
-				it(`niveau {niveau}, {categorie} : {table.concat(attendue, " -> ")}, chacun après le précédent seul`, function()
-					local chaine = deCategorie(niveau, categorie)
-					expect(#chaine).to.equal(#attendue)
-					for rang, achat in chaine do
-						expect(achat.id).to.equal(attendue[rang])
-						expect(Reglages.ETAGE_DE[achat.id]).to.equal(niveau)
-						if rang == 1 then
-							expect(#achat.prerequis).to.equal(0) -- le premier n'attend que son niveau
-						else
-							expect(#achat.prerequis).to.equal(1)
-							expect(achat.prerequis[1]).to.equal(attendue[rang - 1])
+				it(
+					`niveau {niveau}, {categorie} : {table.concat(attendue, " -> ")}, chacun après le précédent seul`,
+					function()
+						local chaine = deCategorie(niveau, categorie)
+						expect(#chaine).to.equal(#attendue)
+						for rang, achat in chaine do
+							expect(achat.id).to.equal(attendue[rang])
+							expect(Reglages.ETAGE_DE[achat.id]).to.equal(niveau)
+							if rang == 1 then
+								expect(#achat.prerequis).to.equal(0) -- le premier n'attend que son niveau
+							else
+								expect(#achat.prerequis).to.equal(1)
+								expect(achat.prerequis[1]).to.equal(attendue[rang - 1])
+							end
 						end
 					end
-				end)
+				)
 			end
 		end
 

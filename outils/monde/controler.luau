@@ -843,6 +843,16 @@ for numero, plan in Disposition.PARCELLES do
 							`{ou}.{NOMS.champForce} : CanQuery ou opaque`
 						)
 					end
+				elseif Reglages.PAR_ID[id].categorie == "decoration" then
+					-- Décoration (spec 2026-12-17-progression-parallele), quatre par niveau : présente (sinon `enfant` l'a
+					-- signalée) et visible, pas un modèle vide ni transparent ; son emprise est contrôlée plus haut.
+					local visibles = 0
+					for _, d in batiment:GetDescendants() do
+						if estPiece(d) and d.Transparency < 1 then
+							visibles += 1
+						end
+					end
+					verifier(visibles > 0, `{ou} : décoration sans pièce visible`)
 				end
 			end
 		end

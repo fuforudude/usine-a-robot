@@ -438,15 +438,18 @@ return function()
 	describe("Étages", function()
 		local PRIX = Reglages.ETAGES[1].prix
 
-		it("le bouton « Étage 1 » apparaît quand tout le rez-de-chaussée est acheté (décorations et armes comprises), pas avant", function()
-			expect(Regles.boutonVisible("etage_1", tousLesAchats(), 0)).to.equal(true)
-			for _, achat in Reglages.ACHATS do
-				local achats = tousLesAchats()
-				achats[achat.id] = nil
-				expect(Regles.boutonVisible("etage_1", achats, 0)).to.equal(false)
+		it(
+			"le bouton « Étage 1 » apparaît quand tout le rez-de-chaussée est acheté (décorations et armes comprises), pas avant",
+			function()
+				expect(Regles.boutonVisible("etage_1", tousLesAchats(), 0)).to.equal(true)
+				for _, achat in Reglages.ACHATS do
+					local achats = tousLesAchats()
+					achats[achat.id] = nil
+					expect(Regles.boutonVisible("etage_1", achats, 0)).to.equal(false)
+				end
+				expect(Regles.boutonVisible("etage_1", tousLesAchats(), 1)).to.equal(false) -- déjà acheté
 			end
-			expect(Regles.boutonVisible("etage_1", tousLesAchats(), 1)).to.equal(false) -- déjà acheté
-		end)
+		)
 
 		it("s'achète au prix de l'étage, une seule fois", function()
 			local complet = tousLesAchats()

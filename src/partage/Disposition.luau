@@ -406,7 +406,7 @@ decor("entrepot", 36, 38, point(10, 14, 16), 28, 38)
 decor("statue_robot", 3, 32, point(8, 18, 8), 3, 22)
 -- Décorations discrètes (spec 2026-12-17-progression-parallele) : petites, contre un mur ou dans un coin, hors des
 -- chaînes, des escaliers et de la cage. Avec le bureau et la statue (la grande), les quatre décorations du rez.
-decor("extincteur", 39, -46, point(2, 4, 2), 34, -46) -- coin avant droit, près du mur droit
+decor("extincteur", 40, -33, point(2, 4, 2), 35.5, -33) -- contre le mur droit, devant la masse (antenne)
 decor("plante_verte", -30, -31, point(3, 4, 3), -27, -26) -- entre le bureau et les machines côté mur gauche
 
 Disposition.BOUTONS = BOUTONS
@@ -500,14 +500,14 @@ local function escalierEtage(plan: PlanEtage, x1: number, z1: number)
 end
 
 -- Les quatre décorations d'un étage (spec 2026-12-17-progression-parallele), aux mêmes places à chaque étage : trois
--- discrètes (au plus 4 x 6 x 4), dans les coins avant et au fond à droite, et la 4e, grande, bien visible le long du mur
+-- discrètes (au plus 4 x 6 x 4), dans les coins avant et contre le mur droit, et la 4e, grande, bien visible le long du mur
 -- gauche. Toutes hors des chaînes, de la trémie, de son palier, de l'escalier de l'étage du dessus et de la cage.
 local function decorationsEtage(plan: PlanEtage, ids: { string })
 	local h = plan.hauteur
 	local places = {
 		{ x = -37, z = -40, taille = point(4, 4, 4), xBouton = -31, zBouton = -40 }, -- coin avant gauche
 		{ x = 38, z = -40, taille = point(3, 5, 3), xBouton = 32, zBouton = -40 }, -- coin avant droit
-		{ x = 38, z = 30, taille = point(3, 6, 4), xBouton = 32, zBouton = 30 }, -- au fond à droite, contre le mur
+		{ x = 38, z = -14, taille = point(3, 6, 4), xBouton = 32, zBouton = -14 }, -- contre le mur droit, au milieu
 		{ x = -34, z = 20, taille = point(8, 16, 8), xBouton = -34, zBouton = 10 }, -- la grande, le long du mur gauche
 	}
 	for rang, id in ids do
