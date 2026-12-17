@@ -62,7 +62,8 @@ return function()
 			b.avancer(0.2)
 			expect(b.batiments[1].presse_boulons.Parent).to.be.ok()
 			expect(b.boutons[1].presse_engrenages.Parent).to.be.ok()
-			expect(b.boutons[1].portail.Parent).never.to.be.ok()
+			expect(b.boutons[1].portail.Parent).to.be.ok() -- premier de sa chaîne : visible dès le départ
+			expect(b.boutons[1].mur_gauche.Parent).never.to.be.ok()
 			expect(b.batiments[2].presse_boulons.Parent).never.to.be.ok()
 			expect(#b.recus("EtatJoueur", joueur)).to.equal(1)
 		end)
@@ -261,7 +262,8 @@ return function()
 				expect(b.boutons[1][id].Parent).never.to.be.ok()
 			end
 			expect(b.boutons[1].polissage.Parent).to.be.ok()
-			expect(b.boutons[1].mur_droit.Parent).never.to.be.ok()
+			expect(b.boutons[1].mur_droit.Parent).to.be.ok() -- suit le mur gauche, seul
+			expect(b.boutons[1].mur_fond.Parent).never.to.be.ok()
 			-- Tout ce qui reste s'achète bouton par bouton, dans l'ordre où ils se montrent.
 			local racine = b.apparaitre(joueur, Vector3.new(0, 3, 0))
 			profil(b, joueur).argent = 1e9
@@ -584,7 +586,8 @@ return function()
 			expect(b.etages[1][1].Parent).to.be.ok()
 			expect(b.boutons[1].etage_1.Parent).never.to.be.ok()
 			expect(b.boutons[1].atelier_drones.Parent).to.be.ok()
-			expect(b.boutons[1].circuits_dores.Parent).never.to.be.ok()
+			expect(b.boutons[1].circuits_dores.Parent).to.be.ok() -- premier de sa chaîne, comme la première machine
+			expect(b.boutons[1].atelier_androides.Parent).never.to.be.ok()
 			expect(b.batiments[1].chaine_robots.Parent).to.be.ok()
 			expect(dernier(b, "EtatJoueur", joueur)[3].etages).to.equal(1)
 			local collecteur = profil(b, joueur).collecteur

@@ -54,17 +54,20 @@ return function()
 		return (metres + distance(ici, haut)) / VITESSE_MARCHE
 	end
 
-	-- Le joueur choisit un bouton visible par `choisir(visibles, achats)` (visibles : dans l'ordre du catalogue, puis le
-	-- bouton d'étage, de la forme { id, prix }) jusqu'à finir l'étage `dernier` (0 : rez-de-chaussée). Il joue
+	-- Le joueur choisit un bouton visible par `choisir(visibles, achats, possibles)` (visibles : dans l'ordre du catalogue,
+	-- puis le bouton d'étage, de la forme { id, prix } ; possibles : ceux d'entre eux qu'il paierait en ATTENTE_MAX
+	-- secondes au plus, à son revenu du moment, argent et collecteur compris) jusqu'à finir l'étage `dernier` (0 :
+	-- rez-de-chaussée). Il joue
 	-- activement : si son argent suffit, il va droit au bouton (trajet à pied depuis où il est) ; sinon il va à la plaque du collecteur, la vide
 	-- dès que argent + collecteur paient l'achat, puis va au bouton. Les ventes vont au collecteur, jamais à l'argent.
 	-- Rend la durée en secondes jusqu'au dernier achat, la plus longue attente entre deux achats (la première comptée
-	-- depuis le début de la partie), les achats faits, l'instant de l'achat de chaque étage et la liste des achats (id, attente, instant, revenu juste après).
+	-- depuis le début de la partie), les achats faits, l'instant de l'achat de chaque étage, la liste des achats (id, attente, instant, revenu juste après)
+	-- et, à chaque choix, le nombre de boutons visibles et possibles.
 	local function simuler(choisir, dernier)
 		local argent, collecteur, temps, dernierAchat, pireAttente = 0, 0, 0, 0, 0
 		local achats, etages = Regles.achatsDeDepart(), 0
 		local chaine = Chaine.neuve()
-		local iteration, cible, achatsEtages, attentes = 0, nil, {}, {}
+		local iteration, cible, achatsEtages, attentes, choix = 0, nil, {}, {}, {}
 		local arriveePlaque, achatPrevu, ici = nil, nil, DEPART
 		while etages < (dernier or 0) or not Regles.etageComplet(dernier or 0, achats) do
 			iteration += 1
@@ -83,7 +86,15 @@ return function()
 						table.insert(visibles, etage)
 					end
 				end
-				cible = choisir(visibles, achats)
+				local budget = argent + collecteur + ATTENTE_MAX * Regles.revenuParSeconde(achats)
+				local possibles = {}
+				for _, achat in visibles do
+					if achat.prix <= budget then
+						table.insert(possibles, achat)
+					end
+				end
+				table.insert(choix, { visibles = #visibles, possibles = #possibles })
+				cible = choisir(visibles, achats, possibles)
 				if argent >= cible.prix then
 					achatPrevu = dernierAchat + trajet(ici, pointBouton(cible.id))
 				else
@@ -115,7 +126,7 @@ return function()
 				cible, arriveePlaque, achatPrevu, ici = nil, nil, nil, pointBouton(cible.id)
 			end
 		end
-		return temps, pireAttente, achats, achatsEtages, attentes
+		return temps, pireAttente, achats, achatsEtages, attentes, choix
 	end
 
 	-- Le visible de plus petite note (le premier du catalogue en cas d'égalité).
@@ -136,9 +147,23 @@ return function()
 		return table.find(Reglages.CATALOGUE, achat) or 0 -- le bouton d'étage n'est visible que seul
 	end)
 
+	-- Un mauvais ordre parmi les achats possibles (spec 2026-12-17-progression-parallele : toutes les chaînes sont
+	-- visibles, seul le prix freine) : le joueur prend, parmi ce qu'il paierait en 30 s, celui de plus petite note ; s'il
+	-- n'y en a aucun, le moins cher des visibles. Un joueur qui attendrait des heures un achat hors de prix (le canon à
+	-- plasma dès la première minute) n'est pas simulé : chaque chaîne montre aussi son prochain achat, moins cher.
+	local function parmiPossibles(noter)
+		local mauvais = parNote(noter)
+		local moinsCher = parNote(function(achat)
+			return achat.prix
+		end)
+		return function(visibles, achats, possibles)
+			return if #possibles > 0 then mauvais(possibles, achats) else moinsCher(visibles, achats)
+		end
+	end
+
 	-- Les décors (et les armes) avant les machines, puis par prix croissant (signe 1) ou décroissant (signe -1).
 	local function decorsDabord(signe)
-		return parNote(function(achat)
+		return parmiPossibles(function(achat)
 			return (if achat.effet.genre == "decor" or achat.effet.genre == "arme" then -1e12 else 0)
 				+ signe * achat.prix
 		end)
@@ -147,13 +172,16 @@ return function()
 	local MAUVAIS_ORDRES = {
 		["décors d'abord, le moins cher"] = decorsDabord(1),
 		["décors d'abord, le plus cher"] = decorsDabord(-1),
-		["le plus cher d'abord"] = parNote(function(achat)
+		["le plus cher d'abord"] = parmiPossibles(function(achat)
 			return -achat.prix
 		end),
-		["le moins rentable d'abord"] = parNote(function(achat, achats)
+		["le moins rentable d'abord"] = parmiPossibles(function(achat, achats)
 			local apres = table.clone(achats)
 			apres[achat.id] = true
-			return (Regles.revenuParSeconde(apres, 0) - Regles.revenuParSeconde(achats, 0)) / achat.prix
+			return (Regles.revenuParSeconde(apres) - Regles.revenuParSeconde(achats)) / achat.prix
+		end),
+		["le moins cher d'abord"] = parNote(function(achat)
+			return achat.prix
 		end),
 	}
 
@@ -256,6 +284,35 @@ return function()
 					)
 					expect(attente ~= nil and attente <= ATTENTE_MAX).to.equal(true)
 				end
+			end
+		)
+
+		it(
+			"laisse plusieurs achats possibles la plupart du temps : au moins 2 payables en 30 s à 3 choix sur 4",
+			function()
+				local _, _, _, _, _, choix = simuler(ordrePrevu, #Reglages.ETAGES)
+				local plusieurs, visibles, comptes = 0, 0, {}
+				for _, c in choix do
+					plusieurs += if c.possibles >= 2 then 1 else 0
+					visibles += c.visibles
+					comptes[c.possibles] = (comptes[c.possibles] or 0) + 1
+				end
+				local repartition = {}
+				for n = 0, 10 do
+					if comptes[n] then
+						table.insert(repartition, `{n} : {comptes[n]}`)
+					end
+				end
+				print(
+					string.format(
+						"[Équilibrage] %d choix ; 2 achats possibles ou plus à %.0f %% d'entre eux ; %.1f boutons visibles en moyenne ; achats possibles (nombre : choix) %s",
+						#choix,
+						100 * plusieurs / #choix,
+						visibles / #choix,
+						table.concat(repartition, ", ")
+					)
+				)
+				expect(plusieurs / #choix >= 0.75).to.equal(true)
 			end
 		)
 

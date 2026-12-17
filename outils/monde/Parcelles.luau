@@ -808,6 +808,252 @@ return function(R, Disposition, Reglages)
 		poser("Boule", { 1.5, 1.5, 1.5 }, { 0, 16.6, 0 }, ROUGE, { boule = true, materiau = MATERIAU.Neon })
 	end
 
+	-- Décorations (spec 2026-12-17-progression-parallele) : quatre par niveau. Trois discrètes (5 à 10 pièces, sobres,
+	-- dans le style de l'usine) et une grande qui se voit bien, comme la statue. Chacune dans son emprise (Disposition),
+	-- origine au sol au centre ; le fin décor est traversable.
+	local TRAVERSABLE = { traversable = true }
+	local function lueur(piece, couleur, portee)
+		local l = R.Instance.new("PointLight")
+		l.Color, l.Range, l.Brightness, l.Shadows = couleur, portee, 1.5, false
+		l.Parent = piece
+	end
+
+	-- Extincteur accroché au mur droit (+X), face à l'usine (-X) : 2 x 4 x 2.
+	function decors.extincteur(poser)
+		poser("Support", { 0.2, 2, 1.6 }, { 0.9, 2, 0 }, SOMBRE)
+		poser("Panneau", { 0.1, 0.7, 0.9 }, { 0.95, 3.5, 0 }, ROUGE, { materiau = MATERIAU.SmoothPlastic })
+		poser("Pied", { 1.2, 0.15, 1.2 }, { 0, 0.075, 0 }, SOMBRE, { axe = "Y" })
+		poser("Corps", { 1.1, 2.6, 1.1 }, { 0, 1.45, 0 }, ROUGE, { axe = "Y", reflet = 0.1 })
+		poser("Dome", { 1.1, 1.1, 1.1 }, { 0, 2.75, 0 }, ROUGE, { boule = true, reflet = 0.1 })
+		poser("Etiquette", { 0.05, 0.8, 0.6 }, { -0.56, 1.6, 0 }, BLANC, PEINTURE)
+		poser("Valve", { 0.4, 0.4, 0.4 }, { 0, 3.4, 0 }, SOMBRE, { axe = "Y" })
+		poser(
+			"Poignee",
+			{ 0.9, 0.15, 0.25 },
+			{ -0.25, 3.65, 0 },
+			SOMBRE,
+			{ angles = { 0, 0, -15 }, traversable = true }
+		)
+		poser("Lance", { 0.25, 1.8, 0.25 }, { -0.45, 2.3, 0.45 }, SOMBRE, { axe = "Y", traversable = true })
+	end
+
+	-- Plante verte en pot de terre cuite, feuillage en touffes : 3 x 4 x 3.
+	function decors.plante_verte(poser)
+		local TERRE_CUITE = rgb(184, 98, 62)
+		local FEUILLE = { boule = true, materiau = MATERIAU.Grass, traversable = true }
+		poser("Pot", { 1.6, 1.3, 1.6 }, { 0, 0.65, 0 }, TERRE_CUITE, { axe = "Y", materiau = MATERIAU.Concrete })
+		poser(
+			"Rebord",
+			{ 1.8, 0.25, 1.8 },
+			{ 0, 1.375, 0 },
+			rgb(160, 84, 54),
+			{ axe = "Y", materiau = MATERIAU.Concrete }
+		)
+		poser("Terreau", { 1.5, 0.1, 1.5 }, { 0, 1.53, 0 }, rgb(90, 60, 40), { axe = "Y", materiau = MATERIAU.Ground })
+		poser("Tige", { 0.2, 1.2, 0.2 }, { 0, 2.1, 0 }, rgb(80, 110, 50), { axe = "Y", traversable = true })
+		poser("Feuillage", { 1.6, 1.6, 1.6 }, { 0, 2.9, 0 }, VERT, FEUILLE)
+		poser("Feuillage", { 1.2, 1.2, 1.2 }, { 0.6, 2.4, 0.6 }, rgb(70, 160, 80), FEUILLE)
+		poser("Feuillage", { 1.1, 1.1, 1.1 }, { -0.6, 2.5, -0.65 }, rgb(105, 200, 95), FEUILLE)
+		poser("Feuillage", { 0.9, 0.9, 0.9 }, { 0.1, 3.5, -0.3 }, rgb(90, 180, 90), FEUILLE)
+	end
+
+	-- Étage 1 -------------------------------------------------------------------------------------------------------------
+
+	-- Pile de caisses sur palette, dans le coin avant gauche : 4 x 4 x 4.
+	function decors.caisses(poser)
+		local BOIS = { materiau = MATERIAU.WoodPlanks }
+		poser("Palette", { 3.6, 0.4, 3.6 }, { 0, 0.2, 0 }, rgb(150, 110, 70), BOIS)
+		poser("Caisse", { 2, 1.8, 2 }, { -0.75, 1.3, -0.75 }, rgb(176, 128, 80), BOIS)
+		poser("Sangle", { 0.25, 2, 2.05 }, { -0.75, 1.3, -0.75 }, SOMBRE, TRAVERSABLE)
+		poser(
+			"Caisse",
+			{ 1.6, 1.6, 1.6 },
+			{ 0.95, 1.2, 0.85 },
+			rgb(160, 118, 72),
+			{ materiau = MATERIAU.WoodPlanks, angles = { 0, 12, 0 } }
+		)
+		poser("Caisse", { 1.4, 1.4, 1.4 }, { -0.5, 2.9, -0.5 }, rgb(186, 140, 90), BOIS)
+		poser("Pochoir", { 0.05, 0.5, 0.9 }, { 0.225, 2.9, -0.5 }, JAUNE, PEINTURE)
+		poser(
+			"Carton",
+			{ 1.2, 0.9, 1 },
+			{ 0.9, 2.45, 0.6 },
+			CARTON,
+			{ materiau = MATERIAU.Cardboard, angles = { 0, 20, 0 } }
+		)
+	end
+
+	-- Fontaine à eau dans le coin avant droit, robinets vers l'usine (-X) : 3 x 5 x 3.
+	function decors.fontaine(poser)
+		poser("Pied", { 2.4, 0.3, 2.4 }, { 0, 0.15, 0 }, SOMBRE)
+		poser("Corps", { 1.4, 3.2, 1.4 }, { 0, 1.9, 0 }, BLANC)
+		poser("Bac", { 0.5, 0.15, 1 }, { -0.9, 2.2, 0 }, SOMBRE)
+		poser("Robinet", { 0.4, 0.25, 0.25 }, { -0.85, 2.9, -0.3 }, BLEU, { axe = "X" })
+		poser("Robinet", { 0.4, 0.25, 0.25 }, { -0.85, 2.9, 0.3 }, ROUGE, { axe = "X" })
+		poser("Gobelets", { 0.35, 0.8, 0.35 }, { 0.3, 2.4, 0.875 }, BLANC, { axe = "Y", traversable = true })
+		poser(
+			"Bonbonne",
+			{ 1.2, 1.4, 1.2 },
+			{ 0, 4.2, 0 },
+			VERRE,
+			{ axe = "Y", materiau = MATERIAU.Glass, transparence = 0.4 }
+		)
+		poser(
+			"Eau",
+			{ 1, 0.9, 1 },
+			{ 0, 4.05, 0 },
+			rgb(90, 170, 230),
+			{ axe = "Y", transparence = 0.3, traversable = true }
+		)
+	end
+
+	-- Étagère à pièces contre le mur droit (+X), ouverte vers l'usine : 3 x 6 x 4.
+	function decors.etagere(poser)
+		for _, z in { -1.8, 1.8 } do
+			poser("Cote", { 2.4, 5.8, 0.2 }, { 0.2, 2.9, z }, ACIER)
+		end
+		poser("Fond", { 0.1, 5.8, 3.4 }, { 1.35, 2.9, 0 }, SOMBRE)
+		for _, y in { 0.3, 2.2, 4.1 } do
+			poser("Tablette", { 2.4, 0.15, 3.4 }, { 0.2, y, 0 }, ACIER, { materiau = MATERIAU.DiamondPlate })
+		end
+		poser("Bac", { 1.6, 0.9, 1.2 }, { 0, 0.825, -0.8 }, BLEU)
+		poser("Engrenage", { 1.4, 0.3, 1.4 }, { 0, 2.425, 0.8 }, JAUNE, { axe = "Y" })
+		poser("Moteur", { 1, 0.8, 1 }, { 0.2, 4.575, -0.6 }, ORANGE)
+		poser("Bidon", { 0.7, 1, 0.7 }, { 0, 4.675, 0.9 }, ROUGE, { axe = "Y" })
+	end
+
+	-- La grande de l'étage 1 : maquette de fusée sur son pas de tir, tour de lancement côté mur gauche (-X), hublot et
+	-- feu clignotant lumineux : 8 x 16 x 8.
+	function decors.maquette_fusee(poser, accent)
+		poser("Socle", { 7.6, 1, 7.6 }, { 0, 0.5, 0 }, SOMBRE, { axe = "Y", materiau = MATERIAU.DiamondPlate })
+		poser("Anneau", { 7.7, 0.15, 7.7 }, { 0, 0.85, 0 }, accent, { axe = "Y", materiau = MATERIAU.Neon })
+		poser("Plateau", { 6, 0.4, 6 }, { 0, 1.2, 0 }, ACIER, { axe = "Y" })
+		poser("Corps", { 2.6, 8, 2.6 }, { 0.5, 5.4, 0 }, BLANC, { axe = "Y", reflet = 0.1 })
+		poser("Bande", { 2.7, 0.8, 2.7 }, { 0.5, 7.5, 0 }, accent, { axe = "Y" })
+		poser("Hublot", { 0.15, 0.9, 0.9 }, { 1.8, 9, 0 }, CYAN, { axe = "X", materiau = MATERIAU.Neon })
+		poser("Etage", { 2, 2.4, 2 }, { 0.5, 10.6, 0 }, BLANC, { axe = "Y", reflet = 0.1 })
+		poser("Coiffe", { 1.5, 1.2, 1.5 }, { 0.5, 12.4, 0 }, ROUGE, { axe = "Y" })
+		poser("Coiffe", { 0.9, 1, 0.9 }, { 0.5, 13.5, 0 }, ROUGE, { axe = "Y" })
+		poser("Pointe", { 0.4, 1, 0.4 }, { 0.5, 14.5, 0 }, SOMBRE, { axe = "Y" })
+		for _, a in { { 1.6, 0, 1.4, 0.3 }, { -1.6, 0, 1.4, 0.3 }, { 0, 1.6, 0.3, 1.4 }, { 0, -1.6, 0.3, 1.4 } } do
+			poser("Aileron", { a[3], 2.4, a[4] }, { 0.5 + a[1], 2.6, a[2] }, ROUGE)
+		end
+		poser("Tour", { 1, 13, 1 }, { -3, 7.9, -1.5 }, SOMBRE, { materiau = MATERIAU.DiamondPlate })
+		poser("Bras", { 1.7, 0.5, 0.5 }, { -1.65, 10.5, -1.5 }, ACIER)
+		lueur(
+			poser("Feu", { 0.6, 0.6, 0.6 }, { -3, 14.7, -1.5 }, ROUGE, { boule = true, materiau = MATERIAU.Neon }),
+			ROUGE,
+			10
+		)
+	end
+
+	-- Étage 2 -------------------------------------------------------------------------------------------------------------
+
+	-- Chariot à outils dans le coin avant gauche, tiroirs vers l'usine (+Z) : 4 x 4 x 4.
+	function decors.chariot(poser)
+		poser("Caisson", { 2.6, 2.4, 2.8 }, { 0, 1.6, 0 }, ROUGE)
+		for _, y in { 1.4, 2.2 } do
+			poser("Tiroir", { 2.3, 0.08, 0.05 }, { 0, y, 1.425 }, SOMBRE, TRAVERSABLE)
+		end
+		poser("Plateau", { 3.2, 0.2, 3.2 }, { 0, 2.9, 0 }, SOMBRE, { materiau = MATERIAU.DiamondPlate })
+		for _, x in { -1, 1 } do
+			poser("Roues", { 0.5, 0.5, 2.9 }, { x, 0.25, 0 }, SOMBRE, { axe = "Z" })
+		end
+		poser("Poignee", { 0.15, 0.15, 1.4 }, { 1.7, 3.2, 0 }, ACIER, { axe = "Z", traversable = true })
+		poser("Cle", { 1.2, 0.15, 0.3 }, { -0.3, 3.075, 0.2 }, ACIER, { angles = { 0, 25, 0 }, traversable = true })
+		poser("Boite", { 0.8, 0.5, 0.6 }, { 0.6, 3.25, -0.3 }, JAUNE)
+	end
+
+	-- Ventilateur sur pied dans le coin avant droit, soufflant vers l'usine (-X) : 3 x 5 x 3.
+	function decors.ventilateur(poser)
+		poser("Pied", { 2.4, 0.3, 2.4 }, { 0, 0.15, 0 }, SOMBRE, { axe = "Y" })
+		poser("Voyant", { 0.3, 0.12, 0.3 }, { -0.5, 0.36, 0 }, VERT, NEON)
+		poser("Mat", { 0.3, 2.9, 0.3 }, { 0, 1.75, 0 }, ACIER, { axe = "Y" })
+		poser("Moteur", { 0.9, 0.8, 0.8 }, { 0.25, 3.8, 0 }, SOMBRE, { axe = "X" })
+		poser(
+			"Grille",
+			{ 0.4, 2.4, 2.4 },
+			{ -0.4, 3.8, 0 },
+			ACIER,
+			{ axe = "X", transparence = 0.6, traversable = true }
+		)
+		for _, a in { 30, 120 } do
+			poser("Pale", { 0.1, 2.1, 0.45 }, { -0.4, 3.8, 0 }, BLEU, { angles = { a, 0, 0 }, traversable = true })
+		end
+		poser("Moyeu", { 0.25, 0.5, 0.5 }, { -0.62, 3.8, 0 }, SOMBRE, { axe = "X", traversable = true })
+	end
+
+	-- Tableau des plans sur chevalet contre le mur droit (+X), tourné vers l'usine : 3 x 6 x 4.
+	function decors.tableau_plans(poser)
+		for _, z in { -1.6, 1.6 } do
+			poser("Pied", { 0.3, 5.6, 0.3 }, { 0.6, 2.8, z }, SOMBRE)
+			poser("Patin", { 2.4, 0.25, 0.3 }, { 0.3, 0.125, z }, SOMBRE)
+		end
+		poser("Cadre", { 0.2, 3.2, 3.8 }, { 0.48, 3.8, 0 }, SOMBRE)
+		poser("Plan", { 0.15, 3, 3.6 }, { 0.4, 3.8, 0 }, rgb(40, 90, 170), { materiau = MATERIAU.SmoothPlastic })
+		local TRAIT = { materiau = MATERIAU.SmoothPlastic, traversable = true }
+		poser("Trait", { 0.05, 0.08, 2.6 }, { 0.31, 4.6, 0 }, BLANC, TRAIT)
+		poser("Trait", { 0.05, 1.8, 0.08 }, { 0.31, 3.6, -0.6 }, BLANC, TRAIT)
+		poser("Schema", { 0.05, 1, 1 }, { 0.31, 3.4, 0.8 }, rgb(200, 225, 250), TRAIT)
+		poser("Rouleau", { 0.4, 0.4, 1.4 }, { -0.6, 0.2, 0.8 }, rgb(210, 225, 240), { axe = "Z", traversable = true })
+	end
+
+	-- La grande de l'étage 2 : globe holographique (champ de force cyan, cœur et orbite au néon) sur son projecteur, une
+	-- console vers l'usine (+X) : 8 x 16 x 8.
+	function decors.globe_holographique(poser, accent)
+		poser("Socle", { 7, 1.2, 7 }, { 0, 0.6, 0 }, SOMBRE, { axe = "Y", materiau = MATERIAU.DiamondPlate })
+		poser("Anneau", { 7.2, 0.2, 7.2 }, { 0, 1, 0 }, accent, { axe = "Y", materiau = MATERIAU.Neon })
+		poser("Colonne", { 2.2, 4, 2.2 }, { 0, 3.2, 0 }, ACIER, { axe = "Y", reflet = 0.1 })
+		poser("Emetteur", { 3.6, 0.6, 3.6 }, { 0, 5.5, 0 }, SOMBRE, { axe = "Y" })
+		poser("Lentille", { 3, 0.15, 3 }, { 0, 5.875, 0 }, CYAN, { axe = "Y", materiau = MATERIAU.Neon })
+		poser(
+			"Faisceau",
+			{ 2, 2, 2 },
+			{ 0, 6.95, 0 },
+			CYAN,
+			{ axe = "Y", materiau = MATERIAU.Neon, transparence = 0.7, traversable = true }
+		)
+		poser(
+			"Globe",
+			{ 6.4, 6.4, 6.4 },
+			{ 0, 11, 0 },
+			CYAN,
+			{ boule = true, materiau = MATERIAU.ForceField, traversable = true }
+		)
+		local coeur = poser(
+			"Coeur",
+			{ 2.4, 2.4, 2.4 },
+			{ 0, 11, 0 },
+			BLEU,
+			{ boule = true, materiau = MATERIAU.Neon, traversable = true }
+		)
+		lueur(coeur, CYAN, 18)
+		poser(
+			"Orbite",
+			{ 7.6, 0.08, 7.6 },
+			{ 0, 11, 0 },
+			CYAN,
+			{ axe = "Y", materiau = MATERIAU.Neon, transparence = 0.6, angles = { 20, 0, 0 }, traversable = true }
+		)
+		for _, x in { -3.4, 3.4 } do
+			poser(
+				"Satellite",
+				{ 0.6, 0.6, 0.6 },
+				{ x, 11, 0 },
+				BLANC,
+				{ boule = true, materiau = MATERIAU.Neon, traversable = true }
+			)
+		end
+		poser("Console", { 1, 1.2, 1.8 }, { 2.6, 1.8, 0 }, SOMBRE)
+		poser(
+			"Ecran",
+			{ 0.8, 0.1, 1.4 },
+			{ 2.6, 2.45, 0 },
+			CYAN,
+			{ materiau = MATERIAU.Neon, angles = { 0, 0, 15 }, traversable = true }
+		)
+	end
+
 	-- Ce qui est toujours là ---------------------------------------------------------------------------------------------
 
 	-- Le tapis arrive par l'arrière (+Z) : une bouche, et une pièce d'or au-dessus.

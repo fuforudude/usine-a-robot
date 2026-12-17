@@ -4,6 +4,7 @@ Tycoon Roblox, 6 joueurs au plus par serveur (une parcelle chacun). **Carte du p
 
 ## Le jeu aujourd'hui
 - Le joueur achète en marchant sur des boutons : machines (robots sur un tapis), portes (marques et multiplicateurs), décors et murs. Le serveur décide de tout ; le client n'affiche que.
+- **Chaînes parallèles** (spec `2026-12-17-progression-parallele`) : chaque achat a une `categorie` (`usine`, `buffer`, `utilitaire`, `arme`, `decoration` ; `etage` pour un bouton d'étage). Chaque catégorie d'un niveau est une chaîne (prérequis = le précédent seul), toutes visibles en même temps ; la k-ième décoration d'un niveau s'ouvre au k-ième mur. L'étage suivant : tout le niveau acheté.
 - **Étages** (spec `2026-12-15-etages`) : plus de renaissance. Une fois le rez-de-chaussée complet, on achète l'étage 1 (autre chaîne, 5 robots, 5 portes). `Reglages.ETAGES` : en ajouter un = une entrée + son plan dans `Disposition.ETAGES` + sa construction World.
 - **Collecteur** (spec `2026-12-16-collecteur-rythme`) : les ventes de robots vont au collecteur de la parcelle, qu'on vide en marchant sur la plaque (propriétaire seul). Combats et autres gains vont directement au compte. Robots non regroupés (plus de « ×N »), ils tombent à la naissance.
 - **Rythme** : un achat environ toutes les 30 s en jouant (simulation `tests/partage/Equilibrage.spec.luau`, qui marche les vrais trajets).
