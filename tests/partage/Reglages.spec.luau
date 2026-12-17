@@ -33,10 +33,40 @@ return function()
 			utilitaire = { "portail", "mur_gauche", "mur_droit", "mur_fond", "mur_avant", "portail_securite" },
 			arme = { "cuve", "antenne", "cheminee", "panneaux_solaires", "entrepot" },
 		},
+		-- Étages 1 et 2 (spec 2026-12-17-armes-etages) : 9 usines et 10 buffers comme au rez (les cinq premiers de chaque
+		-- chaîne existaient avant), la potion en tête des utilitaires (après l'ascenseur à l'étage 2) et une arme.
 		[1] = {
-			usine = { "atelier_drones", "atelier_androides", "atelier_mechas", "atelier_titans", "forge_colosses" },
-			buffer = { "circuits_dores", "bouclier_plasma", "turbo", "hologramme", "noyau_quantique" },
-			utilitaire = { "mur_gauche_etage_1", "mur_droit_etage_1", "mur_fond_etage_1", "mur_avant_etage_1" },
+			usine = {
+				"atelier_drones",
+				"atelier_androides",
+				"atelier_mechas",
+				"atelier_titans",
+				"forge_colosses",
+				"atelier_automates",
+				"atelier_exosquelettes",
+				"atelier_golems",
+				"forge_goliaths",
+			},
+			buffer = {
+				"circuits_dores",
+				"bouclier_plasma",
+				"turbo",
+				"hologramme",
+				"noyau_quantique",
+				"refroidissement_azote",
+				"gyroscopes",
+				"gravure_laser",
+				"alliage_titane",
+				"ia_embarquee",
+			},
+			utilitaire = {
+				"potion_vitesse",
+				"mur_gauche_etage_1",
+				"mur_droit_etage_1",
+				"mur_fond_etage_1",
+				"mur_avant_etage_1",
+			},
+			arme = { "tronconneuse" },
 		},
 		[2] = {
 			usine = {
@@ -45,10 +75,27 @@ return function()
 				"atelier_gardiens",
 				"fonderie_geants",
 				"forge_leviathans",
+				"atelier_mastodontes",
+				"atelier_behemoths",
+				"atelier_hydres",
+				"forge_dragons",
 			},
-			buffer = { "aimants_supra", "reacteur_fusion", "nanites", "matrice_neurale", "singularite" },
+			buffer = {
+				"aimants_supra",
+				"reacteur_fusion",
+				"nanites",
+				"matrice_neurale",
+				"singularite",
+				"cristaux_energie",
+				"coeur_antimatiere",
+				"distorsion_temporelle",
+				"conscience_artificielle",
+				"etoile_naine",
+			},
+			arme = { "lance_eclairs" },
 			utilitaire = {
 				"ascenseur",
+				"potion_force",
 				"mur_gauche_etage_2",
 				"mur_droit_etage_2",
 				"mur_fond_etage_2",
@@ -170,11 +217,16 @@ return function()
 			end
 		end)
 
-		it("n'a des armes qu'au rez-de-chaussée", function()
-			for niveau = 1, #Reglages.ETAGES do
-				expect(#deCategorie(niveau, "arme")).to.equal(0)
+		it(
+			"a une arme par étage, la tronçonneuse (corps à corps) à l'étage 1 et le lance-éclairs (tir) au 2",
+			function()
+				for niveau = 1, #Reglages.ETAGES do
+					expect(#deCategorie(niveau, "arme")).to.equal(1)
+				end
+				expect(Reglages.PAR_ID.tronconneuse.effet.arme.distance).to.equal(false)
+				expect(Reglages.PAR_ID.lance_eclairs.effet.arme.distance).to.equal(true)
 			end
-		end)
+		)
 	end)
 
 	-- Critère 2 : acheter un élément d'une chaîne débloque le suivant de cette chaîne, sans rien exiger des autres.
@@ -261,18 +313,19 @@ return function()
 			expect(Reglages.ETAGE_PAR_ID.etage_2).to.equal(2)
 		end)
 
-		for numero, utilitaires in { 4, 5 } do
+		for numero, utilitaires in { 5, 6 } do
 			it(
-				`l'étage {numero} a 5 usines, 5 buffers, {utilitaires} utilitaires (murs, ascenseur) et 4 décorations`,
+				`l'étage {numero} a 9 usines, 10 buffers, {utilitaires} utilitaires (potion, murs, ascenseur), 1 arme et 4 décorations`,
 				function()
 					local compte = {}
 					for _, achat in Reglages.ETAGES[numero].achats do
 						compte[achat.categorie] = (compte[achat.categorie] or 0) + 1
 						expect(Reglages.ETAGE_DE[achat.id]).to.equal(numero)
 					end
-					expect(compte.usine).to.equal(5)
-					expect(compte.buffer).to.equal(5)
+					expect(compte.usine).to.equal(9)
+					expect(compte.buffer).to.equal(10)
 					expect(compte.utilitaire).to.equal(utilitaires)
+					expect(compte.arme).to.equal(1)
 					expect(compte.decoration).to.equal(4)
 				end
 			)
@@ -287,7 +340,8 @@ return function()
 				expect(ascenseur.effet.genre).to.equal("decor")
 				expect(ascenseur.categorie).to.equal("utilitaire")
 				expect(#ascenseur.prerequis).to.equal(0)
-				expect(Reglages.PAR_ID.mur_gauche_etage_2.prerequis[1]).to.equal("ascenseur")
+				expect(Reglages.PAR_ID.potion_force.prerequis[1]).to.equal("ascenseur")
+				expect(Reglages.PAR_ID.mur_gauche_etage_2.prerequis[1]).to.equal("potion_force")
 				expect(ascenseur.prix > 0).to.equal(true)
 			end
 		)

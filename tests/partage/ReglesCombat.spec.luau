@@ -39,8 +39,8 @@ return function()
 	end
 
 	describe("Statistiques", function()
-		it("chacun des 20 types de robots en a : vie, attaque, cadence", function()
-			expect(#TYPES).to.equal(20)
+		it("chacun des 28 types de robots en a : vie, attaque, cadence", function()
+			expect(#TYPES).to.equal(28)
 			for _, type in TYPES do
 				local stats = ReglesCombat.statistiques(type, 0)
 				expect(stats.vie > 0 and stats.attaque > 0 and stats.cadence > 0).to.equal(true)

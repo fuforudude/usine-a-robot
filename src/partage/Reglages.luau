@@ -216,11 +216,35 @@ Reglages.JOUEURS = {
 	sondagePortail = 0.5, -- s entre deux contrôles serveur des intrus dans une base fermée par son portail de sécurité
 }
 
+-- Potions (spec 2026-12-17-armes-etages) : l'achat pose un distributeur (Disposition, « Distributeur ») où tout joueur,
+-- même d'une autre base, prend une potion (un Tool) ; il la boit en l'activant. Effet : un attribut posé par le serveur
+-- sur le Player pendant `duree` secondes, effacé à la mort (la potion pas encore bue est perdue aussi) :
+--   MultiplicateurVitesse (Disposition.ATTRIBUTS.multiplicateurVitesse) : lu par le client (Course), marche et course ;
+--   MultiplicateurDegats (Disposition.ATTRIBUTS.multiplicateurDegats) : lu par le serveur de combat (Armes), qui
+--     multiplie les dégâts d'un coup avec ReglesPotions.degats(arme.degats, attaquant:GetAttribute(...)).
+-- Attribut absent = pas d'effet. Une potion bue pendant l'effet le prolonge (de `duree` à partir de là), sans cumuler.
+export type Potion = {
+	effet: "vitesse" | "degats",
+	multiplicateur: number, -- 1,5 : +50 %
+}
+Reglages.POTIONS = {
+	duree = 30, -- s d'effet après avoir bu
+	delai = 60, -- s au moins entre deux prises d'un même joueur au même distributeur ; une prise plus rapprochée est ignorée
+	porteePrise = 10, -- studs : distance de l'invite « Prendre » (le serveur tolère 4 de plus)
+	potions = {
+		potion_vitesse = { effet = "vitesse", multiplicateur = 1.5 }, -- étage 1
+		potion_force = { effet = "degats", multiplicateur = 1.5 }, -- étage 2
+	} :: { [string]: Potion },
+}
+
 -- Les étages, du premier au dernier. Ajouter un étage = une entrée ici (son prix et ses achats, identifiants nouveaux),
 -- son plan dans Disposition.ETAGES, et sa construction par World : rien d'autre à changer.
--- Prix de l'étage et de ses achats : même règle des 30 s que le rez-de-chaussée, vérifiée jusqu'au dernier étage. Ses
--- machines, à étage complet (5 portes) : la première produit plus que la chaîne de robots du bas (46 349 /s), la
--- dernière environ 20 fois plus. Valeurs simulées par tests/partage/Equilibrage.spec.luau.
+-- Prix de l'étage et de ses achats : même règle des 30 s que le rez-de-chaussée, vérifiée jusqu'au dernier étage
+-- (tests/partage/Equilibrage.spec.luau, qui imprime aussi les chiffres).
+-- Machines (spec 2026-12-17-armes-etages) : chaque étage a 9 usines et 10 buffers, comme le rez. Les cinq premières
+-- usines et buffers de chaque étage existaient avant : leurs valeurs n'ont pas baissé (un joueur qui les possède ne
+-- perd aucun revenu). Les nouvelles usines suivent (environ x1,45 chacune), et la 1re usine de l'étage 2 produit plus
+-- que la dernière de l'étage 1, étage complet. Les buffers alternent x1,25 et x1,5, comme au rez-de-chaussée.
 export type Etage = {
 	id: string, -- identifiant du bouton d'achat de l'étage, stable (comme un achat)
 	nom: string, -- affiché au joueur
@@ -229,64 +253,122 @@ export type Etage = {
 	achats: { Achat }, -- dans l'ordre d'achat prévu ; le premier de chaque chaîne n'a pour prérequis que l'étage lui-même
 }
 
--- Chaque étage a les mêmes chaînes que le rez-de-chaussée, sans armes : usines, buffers, utilitaires (les quatre murs,
--- précédés de l'ascenseur à l'étage 2) et quatre décorations (trois discrètes, la 4e bien visible), aux jalons des murs.
+-- Chaque étage a les mêmes chaînes que le rez-de-chaussée : usines, buffers, utilitaires (la potion de l'étage, puis les
+-- quatre murs ; à l'étage 2, l'ascenseur d'abord), une arme et quatre décorations (trois discrètes, la 4e bien
+-- visible), aux jalons des murs.
 local ETAGES: { Etage } = {
 	{
 		id = "etage_1",
 		nom = "Étage 1",
-		prix = 1900000,
+		prix = 990000,
 		categorie = "etage",
 		achats = {
-			generateur("atelier_drones", "Atelier de drones", 1500000, 25000, 2, {}),
-			ameliorateur("circuits_dores", "Circuits dorés", 2100000, 1.25, {}),
-			utilitaire("mur_gauche_etage_1", "Mur gauche (étage 1)", 2600000, {}),
-			generateur("atelier_androides", "Atelier d'androïdes", 2500000, 51000, 2, { "atelier_drones" }),
-			decoration("caisses", "Pile de caisses", 2400000, { "mur_gauche_etage_1" }),
-			ameliorateur("bouclier_plasma", "Bouclier plasma", 3300000, 1.5, { "circuits_dores" }),
-			generateur("atelier_mechas", "Atelier de mechas", 3900000, 103000, 2, { "atelier_androides" }),
-			utilitaire("mur_droit_etage_1", "Mur droit (étage 1)", 3700000, { "mur_gauche_etage_1" }),
-			decoration("fontaine", "Fontaine à eau", 6000000, { "mur_droit_etage_1" }),
-			ameliorateur("turbo", "Turbo", 7000000, 1.25, { "bouclier_plasma" }),
-			generateur("atelier_titans", "Atelier de titans", 7200000, 210000, 2, { "atelier_mechas" }),
-			ameliorateur("hologramme", "Hologramme", 7300000, 1.5, { "turbo" }),
-			utilitaire("mur_fond_etage_1", "Mur du fond (étage 1)", 14000000, { "mur_droit_etage_1" }),
-			decoration("etagere", "Étagère à pièces", 19000000, { "mur_fond_etage_1" }),
-			generateur("forge_colosses", "Forge de colosses", 22000000, 420000, 2, { "atelier_titans" }),
-			ameliorateur("noyau_quantique", "Noyau quantique", 20000000, 1.25, { "hologramme" }),
-			utilitaire("mur_avant_etage_1", "Mur avant (étage 1)", 33000000, { "mur_fond_etage_1" }),
-			decoration("maquette_fusee", "Maquette de fusée", 54000000, { "mur_avant_etage_1" }),
+			generateur("atelier_drones", "Atelier de drones", 270000, 25000, 2, {}),
+			ameliorateur("circuits_dores", "Circuits dorés", 950000, 1.25, {}),
+			-- Potion de vitesse (Reglages.POTIONS) : un distributeur où tout joueur prend une potion.
+			utilitaire("potion_vitesse", "Potion de vitesse", 1500000, {}),
+			generateur("atelier_androides", "Atelier d'androïdes", 1500000, 51000, 2, { "atelier_drones" }),
+			ameliorateur("bouclier_plasma", "Bouclier plasma", 1700000, 1.5, { "circuits_dores" }),
+			utilitaire("mur_gauche_etage_1", "Mur gauche (étage 1)", 2200000, { "potion_vitesse" }),
+			generateur("atelier_mechas", "Atelier de mechas", 2700000, 103000, 2, { "atelier_androides" }),
+			ameliorateur("turbo", "Turbo", 2600000, 1.25, { "bouclier_plasma" }),
+			decoration("caisses", "Pile de caisses", 3400000, { "mur_gauche_etage_1" }),
+			-- Statistiques provisoires (Gameplay B les reprend) : corps à corps plus fort que la masse hydraulique.
+			arme(
+				"tronconneuse",
+				"Tronçonneuse",
+				5000000,
+				{},
+				{ distance = false, degats = 20, cadence = 3, portee = 7 }
+			),
+			generateur("atelier_titans", "Atelier de titans", 4900000, 210000, 2, { "atelier_mechas" }),
+			ameliorateur("hologramme", "Hologramme", 4700000, 1.5, { "turbo" }),
+			utilitaire("mur_droit_etage_1", "Mur droit (étage 1)", 5900000, { "mur_gauche_etage_1" }),
+			generateur("forge_colosses", "Forge de colosses", 9700000, 420000, 2, { "atelier_titans" }),
+			ameliorateur("noyau_quantique", "Noyau quantique", 10000000, 1.25, { "hologramme" }),
+			decoration("fontaine", "Fontaine à eau", 12000000, { "mur_droit_etage_1" }),
+			generateur("atelier_automates", "Atelier d'automates", 27000000, 610000, 2, { "forge_colosses" }),
+			ameliorateur("refroidissement_azote", "Refroidissement à l'azote", 33000000, 1.5, { "noyau_quantique" }),
+			utilitaire("mur_fond_etage_1", "Mur du fond (étage 1)", 51000000, { "mur_droit_etage_1" }),
+			generateur("atelier_exosquelettes", "Exosquelettes", 64000000, 880000, 2, { "atelier_automates" }),
+			ameliorateur("gyroscopes", "Gyroscopes", 77000000, 1.25, { "refroidissement_azote" }),
+			decoration("etagere", "Étagère à pièces", 110000000, { "mur_fond_etage_1" }),
+			generateur("atelier_golems", "Atelier de golems", 160000000, 1280000, 2, { "atelier_exosquelettes" }),
+			ameliorateur("gravure_laser", "Gravure laser", 160000000, 1.5, { "gyroscopes" }),
+			utilitaire("mur_avant_etage_1", "Mur avant (étage 1)", 230000000, { "mur_fond_etage_1" }),
+			ameliorateur("alliage_titane", "Alliage de titane", 360000000, 1.25, { "gravure_laser" }),
+			generateur("forge_goliaths", "Forge de goliaths", 390000000, 1860000, 2, { "atelier_golems" }),
+			decoration("maquette_fusee", "Maquette de fusée", 400000000, { "mur_avant_etage_1" }),
+			ameliorateur("ia_embarquee", "IA embarquée", 490000000, 1.5, { "alliage_titane" }),
 		},
 	},
 	-- Étage 2 (spec 2026-12-17-etage-2-ascenseur) : comme l'étage 1, plus l'ascenseur, un utilitaire (sans revenu) qui
-	-- dessert les trois niveaux, premier de la chaîne : il sert pendant toute la construction de l'étage (les murs
-	-- viennent après lui). Machines : la première produit plus que la forge de colosses à étage 1 complet, la
-	-- dernière environ 20 fois plus.
+	-- dessert les trois niveaux, premier de la chaîne : il sert pendant toute la construction de l'étage (la potion et
+	-- les murs viennent après lui).
 	{
 		id = "etage_2",
 		nom = "Étage 2",
-		prix = 52000000,
+		prix = 1100000000,
 		categorie = "etage",
 		achats = {
-			generateur("atelier_cyborgs", "Atelier de cyborgs", 35000000, 500000, 2, {}),
-			ameliorateur("aimants_supra", "Aimants supraconducteurs", 48000000, 1.25, {}),
-			utilitaire("ascenseur", "Ascenseur", 55000000, {}),
-			utilitaire("mur_gauche_etage_2", "Mur gauche (étage 2)", 61000000, { "ascenseur" }),
-			generateur("atelier_sentinelles", "Atelier de sentinelles", 59000000, 1000000, 2, { "atelier_cyborgs" }),
-			decoration("chariot", "Chariot à outils", 54000000, { "mur_gauche_etage_2" }),
-			ameliorateur("reacteur_fusion", "Réacteur à fusion", 83000000, 1.5, { "aimants_supra" }),
-			generateur("atelier_gardiens", "Atelier de gardiens", 79000000, 2000000, 2, { "atelier_sentinelles" }),
-			utilitaire("mur_droit_etage_2", "Mur droit (étage 2)", 86000000, { "mur_gauche_etage_2" }),
-			decoration("ventilateur", "Ventilateur", 110000000, { "mur_droit_etage_2" }),
-			ameliorateur("nanites", "Nanites", 150000000, 1.25, { "reacteur_fusion" }),
-			generateur("fonderie_geants", "Fonderie de géants", 140000000, 4100000, 2, { "atelier_gardiens" }),
-			ameliorateur("matrice_neurale", "Matrice neurale", 160000000, 1.5, { "nanites" }),
-			utilitaire("mur_fond_etage_2", "Mur du fond (étage 2)", 310000000, { "mur_droit_etage_2" }),
-			decoration("tableau_plans", "Tableau des plans", 340000000, { "mur_fond_etage_2" }),
-			generateur("forge_leviathans", "Forge de léviathans", 420000000, 8200000, 2, { "fonderie_geants" }),
-			ameliorateur("singularite", "Singularité", 400000000, 1.25, { "matrice_neurale" }),
-			utilitaire("mur_avant_etage_2", "Mur avant (étage 2)", 620000000, { "mur_fond_etage_2" }),
-			decoration("globe_holographique", "Globe holographique", 900000000, { "mur_avant_etage_2" }),
+			generateur("atelier_cyborgs", "Atelier de cyborgs", 360000000, 2700000, 2, {}),
+			ameliorateur("aimants_supra", "Aimants supraconducteurs", 370000000, 1.25, {}),
+			utilitaire("ascenseur", "Ascenseur", 800000000, {}),
+			generateur("atelier_sentinelles", "Atelier de sentinelles", 920000000, 3900000, 2, { "atelier_cyborgs" }),
+			ameliorateur("reacteur_fusion", "Réacteur à fusion", 810000000, 1.5, { "aimants_supra" }),
+			-- Potion de force (Reglages.POTIONS) : un distributeur où tout joueur prend une potion.
+			utilitaire("potion_force", "Potion de force", 810000000, { "ascenseur" }),
+			generateur("atelier_gardiens", "Atelier de gardiens", 940000000, 5700000, 2, { "atelier_sentinelles" }),
+			ameliorateur("nanites", "Nanites", 930000000, 1.25, { "reacteur_fusion" }),
+			utilitaire("mur_gauche_etage_2", "Mur gauche (étage 2)", 900000000, { "potion_force" }),
+			decoration("chariot", "Chariot à outils", 900000000, { "mur_gauche_etage_2" }),
+			-- Statistiques provisoires (Gameplay B les reprend) : tir plus fort que le canon à plasma.
+			arme(
+				"lance_eclairs",
+				"Lance-éclairs",
+				1100000000,
+				{},
+				{ distance = true, degats = 70, cadence = 0.8, portee = 100 }
+			),
+			generateur("fonderie_geants", "Fonderie de géants", 990000000, 8200000, 2, { "atelier_gardiens" }),
+			ameliorateur("matrice_neurale", "Matrice neurale", 940000000, 1.5, { "nanites" }),
+			utilitaire("mur_droit_etage_2", "Mur droit (étage 2)", 950000000, { "mur_gauche_etage_2" }),
+			generateur("forge_leviathans", "Forge de léviathans", 1000000000, 12000000, 2, { "fonderie_geants" }),
+			ameliorateur("singularite", "Singularité", 1100000000, 1.25, { "matrice_neurale" }),
+			decoration("ventilateur", "Ventilateur", 1100000000, { "mur_droit_etage_2" }),
+			generateur(
+				"atelier_mastodontes",
+				"Atelier de mastodontes",
+				1100000000,
+				17000000,
+				2,
+				{ "forge_leviathans" }
+			),
+			ameliorateur("cristaux_energie", "Cristaux d'énergie", 2100000000, 1.5, { "singularite" }),
+			utilitaire("mur_fond_etage_2", "Mur du fond (étage 2)", 2100000000, { "mur_droit_etage_2" }),
+			generateur(
+				"atelier_behemoths",
+				"Atelier de béhémoths",
+				2600000000,
+				25000000,
+				2,
+				{ "atelier_mastodontes" }
+			),
+			ameliorateur("coeur_antimatiere", "Cœur d'antimatière", 2700000000, 1.25, { "cristaux_energie" }),
+			decoration("tableau_plans", "Tableau des plans", 3700000000, { "mur_fond_etage_2" }),
+			generateur("atelier_hydres", "Atelier d'hydres", 3700000000, 36000000, 2, { "atelier_behemoths" }),
+			ameliorateur("distorsion_temporelle", "Distorsion temporelle", 5500000000, 1.5, { "coeur_antimatiere" }),
+			utilitaire("mur_avant_etage_2", "Mur avant (étage 2)", 5600000000, { "mur_fond_etage_2" }),
+			ameliorateur(
+				"conscience_artificielle",
+				"Conscience artificielle",
+				7900000000,
+				1.25,
+				{ "distorsion_temporelle" }
+			),
+			generateur("forge_dragons", "Forge de dragons", 8000000000, 52000000, 2, { "atelier_hydres" }),
+			decoration("globe_holographique", "Globe holographique", 10000000000, { "mur_avant_etage_2" }),
+			ameliorateur("etoile_naine", "Étoile naine", 11000000000, 1.5, { "conscience_artificielle" }),
 		},
 	},
 }
@@ -391,17 +473,17 @@ local NIVEAUX: { NiveauCombat } = {
 	),
 	niveau(
 		{ ennemi("chaine_robots", 1.25), ennemi("atelier_cerveaux", 1.25), ennemi("chaine_robots", 1.25) },
-		23,
+		10,
 		40,
 		45
 	),
 	niveau(
 		{ ennemi("atelier_drones", 1.25), ennemi("atelier_androides", 1.25), ennemi("atelier_drones", 1.25) },
-		16,
+		11,
 		45,
 		50
 	),
-	niveau({ boss("atelier_mechas", 1), ennemi("atelier_titans", 1), ennemi("atelier_titans", 1) }, 13, 100, 100),
+	niveau({ boss("atelier_mechas", 1), ennemi("atelier_titans", 1), ennemi("atelier_titans", 1) }, 7, 100, 100),
 }
 
 Reglages.COMBAT = {
@@ -438,11 +520,19 @@ Reglages.COMBAT = {
 		atelier_mechas = { vie = 4365, attaque = 146, cadence = 1 },
 		atelier_titans = { vie = 5457, attaque = 91, cadence = 2 },
 		forge_colosses = { vie = 6822, attaque = 455, cadence = 0.5 },
-		atelier_cyborgs = { vie = 8527, attaque = 285, cadence = 1 },
-		atelier_sentinelles = { vie = 10659, attaque = 178, cadence = 2 },
-		atelier_gardiens = { vie = 13324, attaque = 889, cadence = 0.5 },
-		fonderie_geants = { vie = 16655, attaque = 557, cadence = 1 },
-		forge_leviathans = { vie = 20819, attaque = 348, cadence = 2 },
+		atelier_automates = { vie = 8527, attaque = 284, cadence = 1 },
+		atelier_exosquelettes = { vie = 10658, attaque = 178, cadence = 2 },
+		atelier_golems = { vie = 13323, attaque = 888, cadence = 0.5 },
+		forge_goliaths = { vie = 16653, attaque = 555, cadence = 1 },
+		atelier_cyborgs = { vie = 20817, attaque = 347, cadence = 2 },
+		atelier_sentinelles = { vie = 26021, attaque = 1735, cadence = 0.5 },
+		atelier_gardiens = { vie = 32526, attaque = 1084, cadence = 1 },
+		fonderie_geants = { vie = 40658, attaque = 678, cadence = 2 },
+		forge_leviathans = { vie = 50822, attaque = 3388, cadence = 0.5 },
+		atelier_mastodontes = { vie = 63527, attaque = 2118, cadence = 1 },
+		atelier_behemoths = { vie = 79409, attaque = 1323, cadence = 2 },
+		atelier_hydres = { vie = 99262, attaque = 6617, cadence = 0.5 },
+		forge_dragons = { vie = 124077, attaque = 4136, cadence = 1 },
 	} :: { [string]: Statistiques },
 	niveaux = NIVEAUX,
 }
