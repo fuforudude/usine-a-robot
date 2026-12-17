@@ -2,10 +2,14 @@
 -- Course (spec 2026-12-16-armes-course-portail) : Maj maintenue sur PC, gâchette gauche (L2) sur manette ; rien n'est
 -- ajouté à l'écran, donc pas de course sur mobile. Système d'entrée de Roblox (InputContext, InputAction). La Maj ne
 -- sert plus au verrouillage de la souris (StarterPlayer.EnableMouseLockOption = false, default.project.json).
+-- Potion de vitesse (spec 2026-12-17-armes-etages) : marche et course multipliées par l'attribut MultiplicateurVitesse
+-- que le serveur pose sur le joueur pendant l'effet.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Disposition = require(ReplicatedStorage.Partage.Disposition)
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
+local ReglesPotions = require(ReplicatedStorage.Partage.ReglesPotions)
 
 local TOUCHES = { Enum.KeyCode.LeftShift, Enum.KeyCode.RightShift, Enum.KeyCode.ButtonL2 }
 
@@ -34,10 +38,16 @@ function Course.demarrer()
 		local humanoide = if personnage then personnage:FindFirstChildOfClass("Humanoid") else nil
 		if humanoide then
 			local court = action:GetState() == true
-			humanoide.WalkSpeed = if court then Reglages.JOUEURS.vitesseCourse else Reglages.JOUEURS.vitesseMarche
+			local base = if court then Reglages.JOUEURS.vitesseCourse else Reglages.JOUEURS.vitesseMarche
+			humanoide.WalkSpeed =
+				ReglesPotions.vitesse(base, joueur:GetAttribute(Disposition.ATTRIBUTS.multiplicateurVitesse))
 		end
 	end
 	table.insert(connexions, action.StateChanged:Connect(appliquer))
+	table.insert(
+		connexions,
+		joueur:GetAttributeChangedSignal(Disposition.ATTRIBUTS.multiplicateurVitesse):Connect(appliquer)
+	)
 	table.insert(
 		connexions,
 		joueur.CharacterAdded:Connect(function(personnage)

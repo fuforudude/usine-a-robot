@@ -85,7 +85,7 @@ return function()
 		it("ne fait passer une pièce d'étage que sous les portes de son étage, et inversement", function()
 			local achats = tousLesAchats(1)
 			local haut = Regles.ameliorateursTraverses("atelier_drones", achats)
-			expect(#haut).to.equal(5)
+			expect(#haut).to.equal(10)
 			for _, id in haut do
 				expect(Reglages.ETAGE_DE[id]).to.equal(1)
 			end
@@ -344,7 +344,7 @@ return function()
 		it("les étages 1 et 2 suivent les mêmes règles : leur achat montre le premier de chaque chaîne", function()
 			for niveau = 1, 2 do
 				local attendus = {}
-				for _, categorie in { "usine", "buffer", "utilitaire" } do
+				for _, categorie in { "usine", "buffer", "utilitaire", "arme" } do
 					table.insert(attendus, chaine(niveau, categorie)[1])
 				end
 				memes(visibles(tousLesAchats(niveau - 1), niveau), ensemble(attendus))
@@ -515,8 +515,11 @@ return function()
 			expect(Regles.boutonVisible("aimants_supra", complet, 2)).to.equal(true)
 			expect(Regles.boutonVisible("atelier_sentinelles", complet, 2)).to.equal(false)
 			expect(Regles.boutonVisible("ascenseur", complet, 2)).to.equal(true) -- premier utilitaire, avant les murs
-			expect(Regles.boutonVisible("mur_gauche_etage_2", complet, 2)).to.equal(false)
+			expect(Regles.boutonVisible("potion_force", complet, 2)).to.equal(false)
 			complet.ascenseur = true
+			expect(Regles.boutonVisible("potion_force", complet, 2)).to.equal(true) -- la potion, puis les murs
+			expect(Regles.boutonVisible("mur_gauche_etage_2", complet, 2)).to.equal(false)
+			complet.potion_force = true
 			expect(Regles.boutonVisible("mur_gauche_etage_2", complet, 2)).to.equal(true)
 		end)
 
@@ -524,7 +527,7 @@ return function()
 			local avant = Regles.revenuParSeconde(tousLesAchats(1))
 			expect(Regles.revenuParSeconde(tousLesAchats(2)) > avant).to.equal(true)
 			expect(Regles.dureeTrajet("atelier_cyborgs") > 0).to.equal(true)
-			expect(#Regles.ameliorateursTraverses("atelier_cyborgs", tousLesAchats(2))).to.equal(5)
+			expect(#Regles.ameliorateursTraverses("atelier_cyborgs", tousLesAchats(2))).to.equal(10)
 		end)
 
 		it("n'ouvre l'étage 1 que si le mur avant est acheté aussi : « bas complet »", function()
@@ -559,27 +562,38 @@ return function()
 			achats.mur_avant = nil
 			expect(Regles.boutonVisible("mur_avant", achats, 1)).to.equal(true)
 			expect(Regles.refusAchat("etage_1", 1e12, achats, 1, JOUEUR, JOUEUR)).to.equal("deja_achete")
-			expect(Regles.boutonVisible("mur_gauche_etage_1", achats, 1)).to.equal(true)
-			expect(Regles.boutonVisible("mur_droit_etage_1", achats, 1)).to.equal(false)
+			expect(Regles.boutonVisible("potion_vitesse", achats, 1)).to.equal(true) -- premier utilitaire de l'étage 1
+			expect(Regles.boutonVisible("mur_gauche_etage_1", achats, 1)).to.equal(false)
 		end)
 
-		it("débloque les murs de l'étage 1 un à un, après l'étage acheté et le mur précédent seul", function()
-			local achats = tousLesAchats()
-			local precedent = nil
-			for _, id in { "mur_gauche_etage_1", "mur_droit_etage_1", "mur_fond_etage_1", "mur_avant_etage_1" } do
-				expect(Regles.boutonVisible(id, achats, 0)).to.equal(false) -- l'étage n'est pas acheté
-				expect(Regles.refusAchat(id, 1e12, achats, 0, JOUEUR, JOUEUR)).to.equal("prerequis_manquant")
-				if precedent then
-					achats[precedent] = nil
-					expect(Regles.boutonVisible(id, achats, 1)).to.equal(false) -- le mur précédent manque
-					achats[precedent] = true
+		it(
+			"débloque la potion puis les murs de l'étage 1 un à un, après l'étage acheté et le précédent seul",
+			function()
+				local achats = tousLesAchats()
+				local precedent = nil
+				for _, id in
+					{
+						"potion_vitesse",
+						"mur_gauche_etage_1",
+						"mur_droit_etage_1",
+						"mur_fond_etage_1",
+						"mur_avant_etage_1",
+					}
+				do
+					expect(Regles.boutonVisible(id, achats, 0)).to.equal(false) -- l'étage n'est pas acheté
+					expect(Regles.refusAchat(id, 1e12, achats, 0, JOUEUR, JOUEUR)).to.equal("prerequis_manquant")
+					if precedent then
+						achats[precedent] = nil
+						expect(Regles.boutonVisible(id, achats, 1)).to.equal(false) -- le mur précédent manque
+						achats[precedent] = true
+					end
+					expect(Regles.boutonVisible(id, achats, 1)).to.equal(true)
+					expect(Regles.refusAchat(id, 1e12, achats, 1, JOUEUR, JOUEUR)).never.to.be.ok()
+					achats[id] = true
+					precedent = id
 				end
-				expect(Regles.boutonVisible(id, achats, 1)).to.equal(true)
-				expect(Regles.refusAchat(id, 1e12, achats, 1, JOUEUR, JOUEUR)).never.to.be.ok()
-				achats[id] = true
-				precedent = id
 			end
-		end)
+		)
 
 		it("est complet quand tous ses achats sont faits", function()
 			expect(Regles.etageComplet(0, tousLesAchats())).to.equal(true)
