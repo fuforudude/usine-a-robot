@@ -45,6 +45,8 @@
 --     les dégâts (Reglages). Ignoré sans réponse : visée pas un Vector3 fini, pas d'arme en main, personnage mort, coup
 --     plus rapproché que 1 / cadence. Frapper retire sa propre protection d'apparition. Un coup mortel fait passer
 --     25 % de l'argent de la victime (Reglages.JOUEURS.partVol) au tueur : EtatJoueur et Message aux deux.
+-- - ArgentTest() (spec 2026-12-17-argent-de-test) : remplit le collecteur de l'argent qui manque pour tout acheter ; le
+--     serveur décide seul du droit (EtatJoueur.testeur) et du montant, et ignore le reste.
 -- Prendre une arme : aucun RemoteEvent, le serveur écoute le ProximityPrompt de chaque porte-arme (Disposition).
 -- Les achats (machines, portes, décors et étages) ne passent par aucun RemoteEvent : le serveur écoute Touched sur
 -- les boutons. De même pour vider le collecteur : le serveur écoute Touched sur la plaque (tag PlaqueCollecteur).
@@ -63,14 +65,23 @@ export type EtatJoueur = {
 	etages: number, -- étages achetés ; bouton de l'étage suivant visible si Regles.boutonVisible(id, achats, etages)
 	achats: { [string]: boolean }, -- types de robots débloqués : ReglesCombat.debloque(type, achats)
 	combat: Regles.Combat, -- niveauMax, trophees, pieces, ameliorations ({ [type]: niveau }, absent = 0)
+	testeur: boolean?, -- vrai si le joueur a droit au bouton « Argent de test » (spec 2026-12-17-argent-de-test)
 }
 
 export type GenreMessage = "info" | "succes" | "erreur"
 
-export type Nom = "EtatJoueur" | "NaissancePiece" | "Message" | "Combat" | "LancerCombat" | "AmeliorerRobot" | "Attaquer"
+export type Nom =
+	"EtatJoueur"
+	| "NaissancePiece"
+	| "Message"
+	| "Combat"
+	| "LancerCombat"
+	| "AmeliorerRobot"
+	| "Attaquer"
+	| "ArgentTest"
 
 local NOMS: { Nom } =
-	{ "EtatJoueur", "NaissancePiece", "Message", "Combat", "LancerCombat", "AmeliorerRobot", "Attaquer" }
+	{ "EtatJoueur", "NaissancePiece", "Message", "Combat", "LancerCombat", "AmeliorerRobot", "Attaquer", "ArgentTest" }
 local DELAI = 30 -- s d'attente côté client
 
 local Remotes = {}
