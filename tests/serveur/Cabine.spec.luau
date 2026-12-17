@@ -215,6 +215,54 @@ return function()
 		end)
 	end)
 
+	describe("Le choix d'un niveau depuis la cabine (ChoisirNiveau)", function()
+		local servis = Cabine.niveaux() - 1 -- étages achetés : tous les niveaux
+
+		it("accepte un niveau desservi, depuis la cabine, la première fois ou après le délai", function()
+			expect(Cabine.refusChoix(1, 2, nil, 10, servis)).never.to.be.ok()
+			expect(Cabine.refusChoix(2, REGLAGES.porteeCabine, 10 - REGLAGES.delaiDemande, 10, servis)).never.to.be.ok()
+		end)
+
+		it("refuse un niveau mal formé ou qui n'existe pas", function()
+			for _, niveau in { -1, 3, 1.5, "1", nil, 0 / 0, math.huge, -math.huge, {}, true } do
+				expect(Cabine.refusChoix(niveau, 1, nil, 10, servis)).to.equal("niveau")
+			end
+		end)
+
+		it("refuse un niveau pas encore desservi (étage pas acheté)", function()
+			expect(Cabine.refusChoix(2, 1, nil, 10, 1)).to.equal("non_desservi")
+			expect(Cabine.refusChoix(1, 1, nil, 10, 0)).to.equal("non_desservi")
+			expect(Cabine.refusChoix(0, 1, nil, 10, 0)).never.to.be.ok() -- le rez-de-chaussée l'est toujours
+			expect(Cabine.refusChoix(1, 1, nil, 10, 1)).never.to.be.ok()
+		end)
+
+		it("refuse un joueur hors de la cabine, ou une distance absurde", function()
+			expect(Cabine.refusChoix(1, REGLAGES.porteeCabine + 10, nil, 10, servis)).to.equal("trop_loin")
+			expect(Cabine.refusChoix(1, 0 / 0, nil, 10, servis)).to.equal("trop_loin")
+			expect(Cabine.refusChoix(1, math.huge, nil, 10, servis)).to.equal("trop_loin")
+		end)
+
+		it("refuse une demande trop rapprochée de la précédente du même joueur", function()
+			expect(Cabine.refusChoix(1, 1, 10, 10 + REGLAGES.delaiDemande / 2, servis)).to.equal("trop_souvent")
+		end)
+
+		it("refuse un nombre d'étages absurde (jamais de niveau accepté sur une valeur douteuse)", function()
+			expect(Cabine.refusChoix(1, 1, nil, 10, 0 / 0)).to.equal("non_desservi")
+		end)
+
+		it("est plus strict qu'un bouton ordinaire : la cabine, pas le palier voisin", function()
+			expect(REGLAGES.porteeCabine < REGLAGES.portee + 4).to.equal(true)
+			local loin = REGLAGES.porteeCabine + 1
+			expect(Cabine.refusChoix(1, loin, nil, 10, servis)).to.equal("trop_loin")
+			expect(Cabine.refus(1, loin, nil, 10)).never.to.be.ok()
+		end)
+
+		it("la cabine d'un niveau non servi n'est pas appelée par un palier non plus", function()
+			expect(Cabine.refus(2, 1, nil, 10, 1)).to.equal("non_desservi")
+			expect(Cabine.refus(2, 1, nil, 10)).never.to.be.ok()
+		end)
+	end)
+
 	describe("Le puits", function()
 		local taille = ASCENSEUR.cabine
 

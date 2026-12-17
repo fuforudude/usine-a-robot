@@ -585,8 +585,9 @@ return function(R, Disposition, Reglages)
 	-- porte côté -X à chaque niveau (PortePalier<n>), voyant de la couleur du niveau au-dessus. Tout le décor est dans
 	-- l'épaisseur de la paroi (0,5 stud) : le puits reste libre pour la cabine, qui y glisse avec 0,5 stud de jeu.
 	-- Cabine (Model « Cabine », PrimaryPart Plancher) à l'arrêt du bas : parois sur trois côtés (soubassement plein, verre
-	-- au-dessus), ouverte côté -X, toit et plafonnier, main courante, tableau de trois boutons (BoutonNiveau0 à 2,
-	-- espacés de 2 studs) de la couleur de leur niveau.
+	-- au-dessus), ouverte côté -X, toit et plafonnier, main courante, tableau de commande décoratif (écran et trois
+	-- voyants de la couleur des niveaux) : le serveur pose l'invite « Utiliser » sur le Plancher (spec
+	-- 2026-12-17-ressenti-ascenseur), plus de BoutonNiveau<n>.
 	local COULEUR_NIVEAU = { VERT, ORANGE, VIOLET }
 	function decors.ascenseur(poser, accent, taille, batiment)
 		local A = Disposition.ASCENSEUR
@@ -678,8 +679,9 @@ return function(R, Disposition, Reglages)
 		lumiere.Parent = plafonnier
 		dans("MainCourante", { 0.15, 0.15, 3.3 }, { cx - 0.4, 3.4, -0.85 }, ACIER, { axe = "Z" })
 		dans("Tableau", { 0.1, 5.2, 1.2 }, { cx - 0.35, 5, 1.6 }, SOMBRE)
+		dans("EcranCabine", { 0.12, 1.4, 0.9 }, { cx - 0.46, 6.2, 1.6 }, rgb(80, 210, 230), NEON)
 		for n = 1, #A.arrets do
-			dans(NOMS.boutonNiveau .. (n - 1), { 0.12, 0.7, 0.7 }, { cx - 0.46, 1 + 2 * n, 1.6 }, COULEUR_NIVEAU[n], {
+			dans("Voyant", { 0.12, 0.35, 0.35 }, { cx - 0.46, 3.2 + 0.6 * n, 1.6 }, COULEUR_NIVEAU[n], {
 				axe = "X",
 				materiau = MATERIAU.Neon,
 				traversable = true,
