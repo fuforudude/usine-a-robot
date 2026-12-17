@@ -43,6 +43,13 @@ function ReglesCabine.dedans(p: Point): boolean
 	return math.abs(p.x) <= c.x / 2 + t and math.abs(p.z) <= c.z / 2 + t and p.y >= -t and p.y <= c.y + t
 end
 
+--- Un joueur (position de sa racine, dans le monde) est-il dans la cabine dont le plancher a ce CFrame ? La seule règle de
+--- « dans la cabine » : le serveur (ChoisirNiveau), le popup des étages (fermeture) et la caméra fixe s'en servent tous.
+function ReglesCabine.dansLaCabine(plancher: CFrame, position: Vector3): boolean
+	local p = plancher:PointToObjectSpace(position)
+	return ReglesCabine.dedans({ x = p.X, y = p.Y, z = p.Z })
+end
+
 --- Caméra fixe : position (coin haut +X +Z, côté vitré, à 0,6 stud des parois) et point regardé (le milieu de la cabine, à
 --- hauteur de buste, un peu vers la porte pour montrer le palier à travers l'ouverture). Repère du plancher.
 function ReglesCabine.camera(): (Point, Point)

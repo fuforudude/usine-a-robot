@@ -5,7 +5,7 @@
 -- ferme le popup. Le serveur décide (joueur dans la cabine, niveau desservi, cadence) ; ici on n'affiche que.
 -- Quels niveaux : le propriétaire de la parcelle lit EtatJoueur.etages (son état, à jour) ; un visiteur n'a pas cet état, il
 -- lit les étages que la parcelle montre (le serveur masque ceux qui ne sont pas achetés). La liste défile : 10 étages et plus.
--- Se ferme aussi quand le joueur s'éloigne de la cabine, qu'elle part (EnTrajet) ou disparaît ; B et Retour arrière ferment (Fenetre).
+-- Se ferme aussi quand le joueur sort de la cabine (ReglesCabine.dansLaCabine, la règle du serveur), qu'elle part (EnTrajet) ou disparaît ; B et Retour arrière ferment (Fenetre).
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,9 +23,7 @@ local Textes = require(script.Parent.Textes)
 
 local NOMS, ATTRIBUTS = Disposition.NOMS, Disposition.ATTRIBUTS
 local ACTION_UTILISER = "Utiliser" -- ActionText de l'invite de la cabine (contrat avec Gameplay)
-local ATTRIBUT_TRAJET = "EnTrajet" -- sur la Cabine, posé par le serveur
 local SONDAGE = 0.2 -- s entre deux vérifications de la distance
-local MARGE_DISTANCE = 2 -- studs au-delà de la portée de l'invite avant de fermer
 -- Couleur par niveau (celle des voyants de la cage : vert, orange, violet), reprise en boucle au-delà.
 local COULEURS = { Style.COULEURS.accent, Style.COULEURS.orange, Style.COULEURS.violet, Style.COULEURS.info }
 
@@ -37,7 +35,6 @@ local boutons: { [number]: BoutonComposant.Bouton } = {}
 local remote: RemoteEvent? = nil
 local nombre = 1 -- niveaux listés : la taille du panneau en dépend
 local cabine: Model? = nil -- celle dont le popup est ouvert
-local invite: ProximityPrompt? = nil
 local session = 0 -- change à chaque ouverture et fermeture : arrête la surveillance de la précédente
 local connexionNiveau: RBXScriptConnection? = nil
 local connexions: { RBXScriptConnection } = {}
@@ -73,16 +70,6 @@ local function etagesDe(c: Model): number
 	return ReglesCabine.etagesMontres(numeros)
 end
 
-local function positionInvite(p: ProximityPrompt): Vector3?
-	local parent = p.Parent
-	if parent and parent:IsA("BasePart") then
-		return parent.Position
-	elseif parent and parent:IsA("Attachment") then
-		return parent.WorldPosition
-	end
-	return nil
-end
-
 --- Le niveau où la cabine est arrêtée n'est pas un choix : son bouton est grisé et le dit.
 local function marquerIci()
 	local c = cabine
@@ -108,7 +95,7 @@ local function oublier()
 		connexionNiveau:Disconnect()
 		connexionNiveau = nil
 	end
-	cabine, invite = nil, nil
+	cabine = nil
 end
 
 local function fermer()
@@ -125,27 +112,27 @@ local function choisir(niveau: number)
 	fermer()
 end
 
---- Le joueur est-il encore à portée de l'invite (vivant, pas plus loin que sa portée + une marge) ?
-local function proche(p: ProximityPrompt): boolean
+--- Le joueur est-il dans la cabine, au sens du serveur (ReglesCabine.dansLaCabine sur le plancher) ?
+local function dedans(c: Model): boolean
+	local plancher = c.PrimaryPart or c:FindFirstChild(NOMS.plancherCabine)
 	local personnage = Players.LocalPlayer.Character
 	local racine = if personnage then personnage:FindFirstChild("HumanoidRootPart") else nil
-	local depart = positionInvite(p)
-	if not (racine and racine:IsA("BasePart") and depart) then
+	if not (plancher and plancher:IsA("BasePart") and racine and racine:IsA("BasePart")) then
 		return false
 	end
-	return (racine.Position - depart).Magnitude <= p.MaxActivationDistance + MARGE_DISTANCE
+	return ReglesCabine.dansLaCabine(plancher.CFrame, racine.Position)
 end
 
---- Ferme le popup dès que le joueur s'éloigne, que la cabine part ou qu'elle disparaît (pas d'événement pour la distance).
+--- Ferme le popup dès que le joueur sort de la cabine, qu'elle part ou qu'elle disparaît (pas d'événement pour la position).
 local function surveiller(moi: number)
 	task.spawn(function()
 		while session == moi do
-			local c, p = cabine, invite
+			local c = cabine
 			if
-				not (c and p)
+				not c
 				or not c:IsDescendantOf(Workspace)
-				or c:GetAttribute(ATTRIBUT_TRAJET) == true
-				or not proche(p)
+				or c:GetAttribute(ATTRIBUTS.enTrajet) == true
+				or not dedans(c)
 			then
 				fermer()
 				return
@@ -166,10 +153,11 @@ local function placer(l: number, h: number)
 	defilant.Size = UDim2.fromOffset(ul, uh)
 end
 
---- Construit une ligne par niveau (le plus haut en haut) et ouvre le popup sur la cabine qui a déclenché l'invite.
-local function ouvrir(c: Model, p: ProximityPrompt)
+--- Construit une ligne par niveau (le plus haut en haut) et ouvre le popup sur la cabine qui a déclenché l'invite, si le joueur
+--- y est : depuis le palier, l'invite peut être à portée mais le serveur refuserait le choix.
+local function ouvrir(c: Model)
 	local f, defilant = fenetre, liste
-	if not (f and defilant) or f.ouvert or c:GetAttribute(ATTRIBUT_TRAJET) == true then
+	if not (f and defilant) or f.ouvert or c:GetAttribute(ATTRIBUTS.enTrajet) == true or not dedans(c) then
 		return
 	end
 	vider()
@@ -191,7 +179,7 @@ local function ouvrir(c: Model, p: ProximityPrompt)
 		end)
 		boutons[niveau] = bouton
 	end
-	cabine, invite = c, p
+	cabine = c
 	connexionNiveau = c:GetAttributeChangedSignal(ATTRIBUTS.niveau):Connect(marquerIci)
 	marquerIci()
 	-- Premier focus manette : le niveau le plus haut qu'on peut choisir.
@@ -213,7 +201,7 @@ local function surInvite(prompt: ProximityPrompt, joueur: Player)
 	end
 	local c = prompt:FindFirstAncestor(NOMS.cabine)
 	if c and c:IsA("Model") then
-		ouvrir(c, prompt)
+		ouvrir(c)
 	end
 end
 

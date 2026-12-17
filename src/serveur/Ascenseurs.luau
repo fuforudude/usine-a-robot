@@ -23,6 +23,7 @@ local Workspace = game:GetService("Workspace")
 
 local Disposition = require(ReplicatedStorage.Partage.Disposition)
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
+local ReglesCabine = require(ReplicatedStorage.Partage.ReglesCabine)
 local Remotes = require(ReplicatedStorage.Partage.Remotes)
 local Cabine = require(script.Parent.Cabine)
 local Donnees = require(script.Parent.Donnees)
@@ -121,27 +122,24 @@ local function demander(a: Ascenseur, joueur: Player, niveau: number, cible: Bas
 	envoyer(a, joueur, niveau)
 end
 
--- Remote ChoisirNiveau(niveau) : la cabine la plus proche du joueur ; tout refus est silencieux. Rien n'est cru du
--- client, qui n'envoie qu'un nombre.
+-- Remote ChoisirNiveau(niveau) : la cabine où se trouve le joueur (ReglesCabine.dansLaCabine, comme le popup et la caméra) ;
+-- sur un palier ou ailleurs, aucune : refus silencieux, comme tout refus. Rien n'est cru du client, qui n'envoie qu'un nombre.
 local function choisir(joueur: Player, niveau: unknown)
 	local racine = racineVivante(joueur)
 	if not racine then
 		return
 	end
-	local proche: Ascenseur? = nil
-	local distance = math.huge
+	local ici: Ascenseur? = nil
 	for _, a in ascenseurs do
-		if a.plancher:IsDescendantOf(Workspace) then
-			local d = (racine.Position - a.plancher.Position).Magnitude
-			if d < distance then
-				proche, distance = a, d
-			end
+		if a.plancher:IsDescendantOf(Workspace) and ReglesCabine.dansLaCabine(a.plancher.CFrame, racine.Position) then
+			ici = a
+			break
 		end
 	end
-	if not proche or Cabine.refusChoix(niveau, distance, dernieres[joueur], os.clock(), etagesAchetes(proche)) then
+	if not ici or Cabine.refusChoix(niveau, true, dernieres[joueur], os.clock(), etagesAchetes(ici)) then
 		return
 	end
-	envoyer(proche, joueur, niveau :: number)
+	envoyer(ici, joueur, niveau :: number)
 end
 
 local function invite(parent: BasePart, action: string): ProximityPrompt

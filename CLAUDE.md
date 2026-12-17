@@ -16,7 +16,7 @@ Tycoon Roblox, 6 joueurs au plus par serveur (une parcelle chacun). **Carte du p
 Rojo : `default.project.json` (jeu), `test.project.json` (tests). Studio n'est jamais la source du code.
 
 `src/partage/` (serveur et client, sans état) :
-- `Reglages` : toute la valeur d'équilibrage et le catalogue (`ACHATS`, `ETAGES`, `CATALOGUE`, `PAR_ID`, `ETAGE_DE`, `COMBAT`, `COLLECTEUR`, `ASCENSEUR`, `SONS` (identifiants des sons, vides tant que World n'en pose pas), `RESSENTI` (durées et amplitudes des effets), `DONNEES`). Données pures, chargeable dans Lune.
+- `Reglages` : toute la valeur d'équilibrage et le catalogue (`ACHATS`, `ETAGES`, `CATALOGUE`, `PAR_ID`, `ETAGE_DE`, `COMBAT`, `COLLECTEUR`, `ASCENSEUR`, `SONS` (identifiants des sons), `RESSENTI` (durées et amplitudes des effets), `DONNEES`). Données pures, chargeable dans Lune.
 - `Disposition` : plan du monde (positions, tailles, tapis, étages, arènes, murs, porte) et contrat des instances (`NOMS`, `ATTRIBUTS`, `TAGS`). Données pures.
 - `Regles` : règles d'achat (`refusAchat`, `boutonVisible`, `prix`), revenu, `dureeTrajet` (source unique de l'instant de vente).
 - `ReglesCombat` : stats, améliorations, validation d'une demande, simulation déterministe, récompenses.
@@ -39,7 +39,7 @@ Rojo : `default.project.json` (jeu), `test.project.json` (tests). Studio n'est j
 ## Contrats
 **Remotes** (`src/partage/Remotes.luau`, créés par le serveur dans `ReplicatedStorage.Remotes`) :
 - Serveur vers client : `EtatJoueur(etat)` au propriétaire, état complet à chaque changement ; `NaissancePiece(parcelle, trajet, depart)` à tous (trajet = id du générateur, depart = `GetServerTimeNow()`) ; `Message(texte, genre)` ; `Combat(deroule)` (déjà calculé, gains déjà crédités).
-- Client vers serveur : `LancerCombat(equipe, niveau)` (3 types débloqués, niveau 1 à `niveauJouable`) ; `AmeliorerRobot(type)` ; `ChoisirNiveau(niveau)` (étage choisi dans le popup de la cabine : entier de 0 à `EtatJoueur.etages`, joueur à `ASCENSEUR.porteeCabine` du Plancher, cadence `ASCENSEUR.delaiDemande` ; refus silencieux). Demande malformée ou trop rapprochée (`COMBAT.delaiDemande`) ignorée.
+- Client vers serveur : `LancerCombat(equipe, niveau)` (3 types débloqués, niveau 1 à `niveauJouable`) ; `AmeliorerRobot(type)` ; `ChoisirNiveau(niveau)` (étage choisi dans le popup de la cabine : entier de 0 à `EtatJoueur.etages`, joueur dans la cabine (`ReglesCabine.dansLaCabine`, règle commune au serveur, au popup et à la caméra), cadence `ASCENSEUR.delaiDemande` ; refus silencieux). Demande malformée ou trop rapprochée (`COMBAT.delaiDemande`) ignorée.
 - Achats et vidage du collecteur : aucun remote, le serveur écoute `Touched` sur les boutons et sur la plaque.
 
 **`EtatJoueur`** : `argent`, `collecteur`, `revenu`, `etages`, `achats` (`{[id]: true}`), `combat` (`niveauMax`, `trophees`, `pieces`, `ameliorations`).
