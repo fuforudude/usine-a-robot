@@ -121,35 +121,64 @@ return function()
 	end)
 
 	describe("Étages", function()
-		it(
-			"l'étage 1 a 5 machines, 5 portes et 4 murs, payants, à prix entiers croissants, dans l'ordre de leurs prérequis",
-			function()
-				local etage = Reglages.ETAGES[1]
-				local genres = { generateur = 0, ameliorateur = 0, decor = 0 }
-				local precedent, faits = 0, {}
-				for rang, achat in etage.achats do
-					genres[achat.effet.genre] += 1
-					expect(Reglages.ETAGE_DE[achat.id]).to.equal(1)
-					expect(achat.prix % 1).to.equal(0)
-					expect(achat.prix > precedent).to.equal(true)
-					precedent = achat.prix
-					expect(#achat.prerequis == 0).to.equal(rang == 1)
-					for _, prerequis in achat.prerequis do
-						expect(faits[prerequis]).to.equal(true)
+		it("sont deux, l'étage 1 puis l'étage 2", function()
+			expect(#Reglages.ETAGES).to.equal(2)
+			expect(Reglages.ETAGES[1].id).to.equal("etage_1")
+			expect(Reglages.ETAGES[2].id).to.equal("etage_2")
+			expect(Reglages.ETAGE_PAR_ID.etage_2).to.equal(2)
+		end)
+
+		for numero, decors in { 4, 5 } do
+			it(
+				`l'étage {numero} a 5 machines, 5 portes et {decors} décors (murs, ascenseur), payants, à prix entiers croissants, dans l'ordre de leurs prérequis`,
+				function()
+					local etage = Reglages.ETAGES[numero]
+					local genres = { generateur = 0, ameliorateur = 0, decor = 0 }
+					local precedent, faits = 0, {}
+					for rang, achat in etage.achats do
+						genres[achat.effet.genre] += 1
+						expect(Reglages.ETAGE_DE[achat.id]).to.equal(numero)
+						expect(achat.prix % 1).to.equal(0)
+						expect(achat.prix > precedent).to.equal(true)
+						precedent = achat.prix
+						expect(#achat.prerequis == 0).to.equal(rang == 1)
+						for _, prerequis in achat.prerequis do
+							expect(faits[prerequis]).to.equal(true)
+						end
+						faits[achat.id] = true
 					end
-					faits[achat.id] = true
+					expect(genres.generateur).to.equal(5)
+					expect(genres.ameliorateur).to.equal(5)
+					expect(genres.decor).to.equal(decors)
 				end
-				expect(genres.generateur).to.equal(5)
-				expect(genres.ameliorateur).to.equal(5)
-				expect(genres.decor).to.equal(4)
+			)
+		end
+
+		it("vend l'ascenseur à l'étage 2, comme un décor sans revenu, avant les derniers murs", function()
+			local ascenseur = Reglages.PAR_ID.ascenseur
+			expect(ascenseur).to.be.ok()
+			expect(Reglages.ETAGE_DE.ascenseur).to.equal(2)
+			expect(ascenseur.effet.genre).to.equal("decor")
+			expect(ascenseur.prix > 0).to.equal(true)
+		end)
+
+		it("donne à l'étage 2 des machines plus rentables que celles de l'étage 1", function()
+			local function valeur(id)
+				local effet = Reglages.PAR_ID[id].effet
+				return if effet.genre == "generateur" then effet.valeur / effet.periode else 0
 			end
-		)
+			expect(valeur("atelier_cyborgs") > valeur("forge_colosses")).to.equal(true)
+			expect(Reglages.ETAGES[2].prix > Reglages.ETAGES[1].prix).to.equal(true)
+		end)
 
 		it("range le rez-de-chaussée à l'étage 0, et chaque catalogue à sa place", function()
 			expect(Reglages.catalogue(0)).to.equal(Reglages.ACHATS)
 			expect(Reglages.catalogue(1)).to.equal(Reglages.ETAGES[1].achats)
 			expect(#Reglages.catalogue(99)).to.equal(0)
-			expect(#Reglages.CATALOGUE).to.equal(#Reglages.ACHATS + #Reglages.ETAGES[1].achats)
+			expect(Reglages.catalogue(2)).to.equal(Reglages.ETAGES[2].achats)
+			expect(#Reglages.CATALOGUE).to.equal(
+				#Reglages.ACHATS + #Reglages.ETAGES[1].achats + #Reglages.ETAGES[2].achats
+			)
 			expect(Reglages.ETAGE_DE.presse_boulons).to.equal(0)
 		end)
 	end)
@@ -174,28 +203,40 @@ return function()
 			expect(rang(Reglages.ACHATS, "mur_avant")).to.equal(rang(Reglages.ACHATS, "mur_fond") + 1)
 		end)
 
-		it(
-			"ajoute les quatre murs de l'étage 1, gauche puis droite puis fond puis avant, après leurs prérequis",
-			function()
-				local etage = Reglages.ETAGES[1].achats
-				local ordre = { "mur_gauche_etage_1", "mur_droit_etage_1", "mur_fond_etage_1", "mur_avant_etage_1" }
-				local precedent = 0
-				for _, id in ordre do
-					local achat = Reglages.PAR_ID[id]
-					expect(achat).to.be.ok()
-					expect(Reglages.ETAGE_DE[id]).to.equal(1)
-					expect(achat.effet.genre).to.equal("decor")
-					expect(#achat.prerequis >= 1).to.equal(true)
-					expect(rang(etage, id) > precedent).to.equal(true)
-					precedent = rang(etage, id)
+		for numero = 1, 2 do
+			it(
+				`ajoute les quatre murs de l'étage {numero}, gauche puis droite puis fond puis avant, après leurs prérequis`,
+				function()
+					local etage = Reglages.ETAGES[numero].achats
+					local ordre = {}
+					for _, cote in { "gauche", "droit", "fond", "avant" } do
+						table.insert(ordre, `mur_{cote}_etage_{numero}`)
+					end
+					local precedent = 0
+					for _, id in ordre do
+						local achat = Reglages.PAR_ID[id]
+						expect(achat).to.be.ok()
+						expect(Reglages.ETAGE_DE[id]).to.equal(numero)
+						expect(achat.effet.genre).to.equal("decor")
+						expect(#achat.prerequis >= 1).to.equal(true)
+						expect(rang(etage, id) > precedent).to.equal(true)
+						precedent = rang(etage, id)
+					end
+					-- chaque mur suit le précédent (l'ascenseur s'intercale à l'étage 2) : on enchaîne les quatre côtés, le
+					-- dernier clôt l'étage
+					for i = 2, #ordre do
+						local prerequis = Reglages.PAR_ID[ordre[i]].prerequis
+						local suit = table.find(prerequis, ordre[i - 1])
+							or (
+								table.find(prerequis, "ascenseur")
+								and table.find(Reglages.PAR_ID.ascenseur.prerequis, ordre[i - 1])
+							)
+						expect(suit).to.be.ok()
+					end
+					expect(etage[#etage].id).to.equal(ordre[4])
 				end
-				-- chaque mur suit le précédent : on enchaîne les quatre côtés, le dernier clôt l'étage
-				for i = 2, #ordre do
-					expect(table.find(Reglages.PAR_ID[ordre[i]].prerequis, ordre[i - 1])).to.be.ok()
-				end
-				expect(etage[#etage].id).to.equal("mur_avant_etage_1")
-			end
-		)
+			)
+		end
 
 		it("garde les achats d'étage 1 existants tels quels, avec leurs identifiants", function()
 			for _, id in

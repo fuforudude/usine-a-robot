@@ -39,8 +39,8 @@ return function()
 	end
 
 	describe("Statistiques", function()
-		it("chacun des 15 types de robots en a : vie, attaque, cadence", function()
-			expect(#TYPES).to.equal(15)
+		it("chacun des 20 types de robots en a : vie, attaque, cadence", function()
+			expect(#TYPES).to.equal(20)
 			for _, type in TYPES do
 				local stats = ReglesCombat.statistiques(type, 0)
 				expect(stats.vie > 0 and stats.attaque > 0 and stats.cadence > 0).to.equal(true)
@@ -361,8 +361,9 @@ return function()
 			)
 		end
 
-		it("le boss du niveau 10 résiste aux robots de l'étage sans amélioration", function()
-			expect(victoirePossible(10, #TYPES, 0)).never.to.be.ok()
+		-- Les robots de l'étage 2, plus forts, le battent sans amélioration : pas de nouveau niveau avec l'étage 2.
+		it("le boss du niveau 10 résiste aux robots de l'étage 1 sans amélioration", function()
+			expect(victoirePossible(10, 15, 0)).never.to.be.ok()
 		end)
 	end)
 end

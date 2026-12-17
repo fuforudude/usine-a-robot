@@ -627,6 +627,31 @@ return function()
 			expect(b.boutons[1].circuits_dores.Parent).to.be.ok()
 		end)
 
+		essai("la trappe bouche le trou de la cage tant que l'ascenseur n'est pas acheté", function(b)
+			local joueur = arrive(b)
+			toutAcheter(b, joueur)
+			for n = 1, 2 do
+				for _, achat in Reglages.ETAGES[n].achats do
+					if achat.id ~= "ascenseur" and achat.id ~= "mur_droit_etage_2" then
+						profil(b, joueur).achats[achat.id] = true
+					end
+				end
+			end
+			profil(b, joueur).etages = 2
+			b.partir(joueur)
+			b.avancer(1)
+			local retour = arrive(b)
+			local trappe = b.trappes[1][1]
+			expect(trappe.Parent).to.equal(b.etages[1][1])
+			expect(b.boutons[1].ascenseur.Parent).to.be.ok()
+			profil(b, retour).achats.ascenseur = true
+			b.partir(retour)
+			b.avancer(1)
+			arrive(b)
+			expect(trappe.Parent).never.to.be.ok()
+			expect(b.trappes[1][2].Parent).never.to.be.ok()
+		end)
+
 		essai("le tableau des scores montre étages et trophées", function(b)
 			local joueur, racine = pretPourEtage(b)
 			local scores = joueur.leaderstats
@@ -642,7 +667,7 @@ return function()
 			toutAcheter(b, joueur)
 			profil(b, joueur).argent = 1e12
 			b.avancer(5)
-			expect(#b.avertissements).to.equal(1)
+			expect(#b.avertissements).to.equal(#Disposition.ETAGES) -- un par étage
 			expect(string.find(b.avertissements[1], "étage 1", 1, true)).to.be.ok()
 			expect(b.boutons[1].etage_1).never.to.be.ok()
 			expect(joueur.renvoi).never.to.be.ok()

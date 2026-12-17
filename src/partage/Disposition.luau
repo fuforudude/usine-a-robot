@@ -42,8 +42,8 @@
 --         <id d'achat> : Model, tag « Batiment », attributs AchatId : string et Parcelle : number.
 --             Toutes ses parts Anchored et CanTouch = false. Il contient tout ce qui doit disparaître avec lui.
 --         Murs (spec 2026-12-16-collecteur-rythme, « Décors et murs ») : mur_gauche, mur_droit, mur_fond, mur_avant au
---             rez-de-chaussée, et mur_gauche_etage_1, mur_droit_etage_1, mur_fond_etage_1, mur_avant_etage_1 sur le plancher
---             de l'étage 1. Leur emprise est celle de BATIMENTS / ETAGES[1].batiments. Le mur avant a une `ouverture` que
+--             rez-de-chaussée, et mur_gauche_etage_n, mur_droit_etage_n, mur_fond_etage_n, mur_avant_etage_n sur le
+--             plancher de l'étage n. Leur emprise est celle de BATIMENTS / ETAGES[n].batiments. Le mur avant a une `ouverture` que
 --             comble le portail (deux pans de mur) et la porte PORTE, passage libre. Un mur tient dans hauteurUtile(étage).
 --       Collecteur : Model près de la vente du rez-de-chaussée (spec 2026-12-16-collecteur-rythme), toujours visible :
 --         Plaque : Part, tag « PlaqueCollecteur », Anchored, CanTouch = true. Gameplay écoute son Touched et sonde
@@ -76,6 +76,18 @@
 --   qu'en bas. ETAGES[n].boutons contient aussi le bouton d'achat de l'étage (id Reglages.ETAGES[n].id, « etage_1 »),
 --   posé sur l'étage du dessous. Un étage dont une instance manque est ignoré par le serveur (avertissement) : ni
 --   montré ni achetable.
+--   Le plancher d'un étage couvre toute l'emprise (pas de vide entre étages), percé seulement par sa trémie et, aux
+--   étages 1 et 2, par la cage de l'ascenseur (voir ASCENSEUR, plus bas : cabine, boutons, portes de palier). Ce trou
+--   est bouché par une Part « TrappeAscenseur » (NOMS.trappeAscenseur) de l'étage, enfant direct de Etage<n>, à
+--   l'emprise exacte de la cage sur l'épaisseur du plancher, CanCollide : Gameplay la masque (Parent = nil) quand
+--   l'ascenseur est acheté, la remontre sinon.
+--
+-- STREAMING (StreamingEnabled, spec 2026-12-17-etage-2-ascenseur) : ModelStreamingMode posé par World.
+--   Parcelle<n> : PersistentPerPlayer. Le serveur y ajoute son propriétaire (AddPersistentPlayer) : sa base et ses
+--     étages ne quittent jamais son client ; chez les autres, la parcelle arrive et part d'un bloc (Atomic).
+--   Carte : Persistent (le sol et la place, sous tout le monde). Arene<n> : Atomic. Decor : par défaut (Nonatomic).
+--   Côté client, tout se retrouve par les tags (GetInstanceAddedSignal / RemovedSignal) : un retrait de tag peut venir
+--   du streaming, pas seulement du masquage.
 --
 -- ARÈNES (spec 2026-12-15-combats) : Workspace.Monde.Arenes (Folder), Arene1 … Arene6 : Model, une par parcelle, posée
 --   à ARENES[n] (hors de la carte), décor seulement (sol, murs, tribune). Le serveur n'y lit rien : il y place le
@@ -155,6 +167,11 @@ Disposition.NOMS = {
 	porteArme = "PorteArme", -- Part d'un porte-arme, dans son bâtiment
 	champForce = "ChampForce", -- Part du portail de sécurité, dans la porte
 	armes = "Armes", -- ServerStorage : un Tool par arme, nommé par son id d'achat
+	cabine = "Cabine", -- Model de la cabine, dans Batiments/ascenseur
+	plancherCabine = "Plancher", -- PrimaryPart de la cabine
+	boutonNiveau = "BoutonNiveau", -- suivi du niveau (0 à 2) : Part d'un bouton de la cabine
+	portePalier = "PortePalier", -- suivi du niveau (0 à 2) : Part de la porte de la cage à ce niveau
+	trappeAscenseur = "TrappeAscenseur", -- Part d'un étage qui bouche le trou de la cage tant que l'ascenseur manque
 }
 
 Disposition.ATTRIBUTS = {
@@ -164,6 +181,7 @@ Disposition.ATTRIBUTS = {
 	achatId = "AchatId",
 	etage = "Etage",
 	arme = "Arme", -- sur le Tool d'une arme (posé par Gameplay) : son id d'achat
+	niveau = "Niveau", -- sur la Cabine (posé par Gameplay) : dernier arrêt atteint, 0 à 2
 }
 
 Disposition.TAGS = {
@@ -363,7 +381,7 @@ decor("portail", 0, -51, point(20, 14, 2), 12, -44)
 -- Les murs du bas montent jusque sous le plancher de l'étage 1 (y = 19, hauteurUtile(0)) : l'immeuble est un bloc.
 decor("mur_gauche", -43, 0, point(2, 19, 100), -36, -26)
 decor("mur_droit", 43, 0, point(2, 19, 100), 28, -36)
-decor("mur_fond", 0, 51, point(84, 19, 2), 3, 44)
+decor("mur_fond", 0, 51, point(84, 19, 2), 3, 48) -- bouton entre la cage de l'ascenseur et le mur
 -- Mur avant : ferme l'entrée comme le mur du fond ferme l'autre bout, le portail dans son ouverture (x = -10 à 10, la
 -- largeur du portail, sur toute la hauteur) : il y a donc deux pans de mur, de x = -42 à -10 et de 10 à 42. Le portail
 -- la comble jusqu'à y = 14, l'enseigne au-dessus. Le bouton est du côté gauche du passage, face à celui du portail ; le
@@ -392,68 +410,52 @@ Disposition.BOUTONS = BOUTONS
 -- L'intérieur de la base, rez-de-chaussée et étages : entre les faces intérieures des murs du bas, jusqu'au-dessus des
 -- murs du dernier étage. Une base fermée par son portail de sécurité n'accepte aucun autre joueur à l'intérieur : le
 -- serveur y renvoie un intrus (qui serait passé à travers un mur) à EXPULSION, devant la porte, dehors.
-Disposition.INTERIEUR = { position = point(0, -1, 0), taille = point(84, 36, 100), lacet = 0 } :: Emplacement
+Disposition.INTERIEUR = { position = point(0, -1, 0), taille = point(84, 56, 100), lacet = 0 } :: Emplacement
 Disposition.EXPULSION = { position = point(0, 3, -57), taille = point(6, 0, 6), lacet = 180 } :: Emplacement
 Disposition.BATIMENTS = BATIMENTS
 
 -- Les étages ---------------------------------------------------------------------------------------------------------
--- Étage 1 : plancher à y = 20, de la même emprise que le bas (entre les faces intérieures de ses murs, x = -42 à 42,
--- z = -50 à 50) ; tout le bas tient sous y = 19 (hauteurUtile(0)), murs compris.
--- Escalier contre le mur du fond, à gauche : il part du coin (x = -42) et monte vers +x. Tapis en U plus petit que
--- celui du bas : cinq machines le long de la première branche, deux portes sur la base, trois sur la seconde branche.
+-- Chaque étage a la même emprise que le bas (entre les faces intérieures de ses murs, x = -42 à 42, z = -50 à 50) et la
+-- même chaîne : tapis en U plus petit que celui du bas, cinq machines le long de la première branche, deux portes sur la
+-- base, trois sur la seconde branche. Planchers tous les PAS_ETAGE studs : étage n à y = 20 n. Tout étage tient sous le
+-- plancher du suivant (hauteurUtile), murs compris : l'immeuble est un bloc.
+-- Étage 1 : escalier contre le mur du fond, à gauche (il part du coin x = -42 au sol et monte vers +x).
+-- Étage 2 (spec 2026-12-17-etage-2-ascenseur) : son escalier prolonge celui de l'étage 1, contre le mur du fond (il part
+-- du palier de l'étage 1, x = -5, et monte vers +x jusqu'à x = 27) : du collecteur à l'étage 2, le plus court chemin à
+-- pied. La cage de l'ascenseur (ASCENSEUR, plus bas), entre le collecteur et ces escaliers, traverse les planchers.
 
-local function etage1(): PlanEtage
-	local h = 20
+local PAS_ETAGE = 20
+
+-- La chaîne d'un étage posé à y = h : machines (5) et portes (5) dans l'ordre du tapis. Le même plan à chaque étage.
+local function chaineEtage(h: number, machines: { string }, portes: { string }): PlanEtage
 	local dessus = h + DESSUS
 	local boutons: { [string]: Emplacement } = {}
 	local batiments: { [string]: Batiment } = {}
-	local function b(id: string, x: number, y: number, z: number)
-		boutons[id] = { position = point(x, y, z), taille = point(4, 0.5, 4), lacet = 0 }
+	local function b(id: string, x: number, z: number)
+		boutons[id] = { position = point(x, h, z), taille = point(4, 0.5, 4), lacet = 0 }
 	end
-	b("etage_1", -38, 0, 42) -- au rez-de-chaussée, au pied de l'escalier
-	for rang, id in { "atelier_drones", "atelier_androides", "atelier_mechas", "atelier_titans", "forge_colosses" } do
+	for rang, id in machines do
 		local z = -20 + 12 * (rang - 1)
 		batiments[id] = { position = point(-16, h, z), taille = point(8, 10, 8), lacet = 90, distanceTapis = 36 - z }
-		b(id, -9, h, z)
+		b(id, -9, z)
 	end
-	for rang, id in { "circuits_dores", "bouclier_plasma" } do
+	for rang = 1, 2 do
 		local x = -22 + 12 * rang
-		batiments[id] =
+		batiments[portes[rang]] =
 			{ position = point(x, h, -30), taille = point(4, 9, 10), lacet = -90, distanceTapis = 66 + (x + 24) }
-		b(id, x, h, -39)
+		b(portes[rang], x, -39)
 	end
-	for rang, id in { "turbo", "hologramme", "noyau_quantique" } do
+	for rang = 1, 3 do
 		local z = -30 + 16 * rang
-		batiments[id] =
+		batiments[portes[rang + 2]] =
 			{ position = point(16, h, z), taille = point(10, 9, 4), lacet = 180, distanceTapis = 106 + (z + 30) }
-		b(id, 8, h, z)
+		b(portes[rang + 2], 8, z)
 	end
-	-- Murs de l'étage (spec 2026-12-16-collecteur-rythme) : 12 studs de haut, 1 d'épaisseur, posés sur le bord du plancher
-	-- (x = -42 à 42, z = -50 à 50) et jamais au-dessus de la trémie (x = -42 à -10, z = 45 à 49) ; le palier d'arrivée
-	-- (x = -10 à -5, z = 45 à 49) reste libre. Les pans se suivent sans se recouvrir : gauche et droite d'un bord à l'autre
-	-- (la gauche s'arrête avant la trémie), fond et avant entre eux. Pas de porte : l'étage n'a pas d'autre sortie que
-	-- l'escalier. Bouton de chaque mur : sur le plancher, à son pied.
-	local function mur(
-		id: string,
-		x: number,
-		z: number,
-		largeur: number,
-		profondeur: number,
-		xBouton: number,
-		zBouton: number
-	)
-		batiments[id] = { position = point(x, h, z), taille = point(largeur, 12, profondeur), lacet = 0 }
-		b(id, xBouton, h, zBouton)
-	end
-	mur("mur_gauche_etage_1", -41.5, -2.5, 1, 95, -37, -8)
-	mur("mur_droit_etage_1", 41.5, 0, 1, 100, 36, 4)
-	mur("mur_fond_etage_1", -0.5, 49.5, 83, 1, 24, 46)
-	mur("mur_avant_etage_1", 0, -49.5, 82, 1, -20, -42)
 	return {
 		hauteur = h,
 		plancher = { position = point(0, h - 1, 0), taille = point(84, 1, 100), lacet = 0 },
-		tremie = { position = point(-26, h - 1, 47), taille = point(32, 1, 4), lacet = 0 },
-		escalier = { position = point(-26, 0, 47), taille = point(32, h, 4), lacet = -90 },
+		tremie = { position = point(0, 0, 0), taille = point(0, 0, 0), lacet = 0 }, -- posée par l'étage
+		escalier = { position = point(0, 0, 0), taille = point(0, 0, 0), lacet = 0 }, -- posé par l'étage
 		tapis = {
 			points = { point(-24, dessus, 36), point(-24, dessus, -30), point(16, dessus, -30), point(16, dessus, 36) },
 			largeur = 4,
@@ -465,8 +467,109 @@ local function etage1(): PlanEtage
 	}
 end
 
+-- Murs d'un étage (spec 2026-12-16-collecteur-rythme) : 1 stud d'épaisseur, posés sur le bord du plancher (x = -42 à 42,
+-- z = -50 à 50), jamais au-dessus d'une trémie ni du palier d'arrivée. Les pans se suivent sans se recouvrir. Pas de
+-- porte : l'étage n'a pas d'autre sortie que ses escaliers (et l'ascenseur). Bouton de chaque mur : sur le plancher, à son
+-- pied. Hauteur : jusque sous le plancher de l'étage du dessus (hauteurUtile), 12 au dernier étage.
+local function murEtage(
+	plan: PlanEtage,
+	id: string,
+	x: number,
+	z: number,
+	largeur: number,
+	profondeur: number,
+	hauteur: number,
+	xBouton: number,
+	zBouton: number
+)
+	local h = plan.hauteur
+	plan.batiments[id] = { position = point(x, h, z), taille = point(largeur, hauteur, profondeur), lacet = 0 }
+	plan.boutons[id] = { position = point(xBouton, h, zBouton), taille = point(4, 0.5, 4), lacet = 0 }
+end
+
+-- Escalier de l'étage du dessous (sol à h - PAS_ETAGE) jusqu'à cet étage, contre un mur, de x1 à x1 + 32, de z à z + 4,
+-- montant vers +x ; la trémie du plancher est juste au-dessus, le palier d'arrivée 5 studs au-delà (x1 + 32 à x1 + 37).
+local function escalierEtage(plan: PlanEtage, x1: number, z1: number)
+	local h = plan.hauteur
+	plan.tremie = { position = point(x1 + 16, h - 1, z1 + 2), taille = point(32, 1, 4), lacet = 0 }
+	plan.escalier = { position = point(x1 + 16, h - PAS_ETAGE, z1 + 2), taille = point(32, PAS_ETAGE, 4), lacet = -90 }
+end
+
+local function etage1(): PlanEtage
+	local plan = chaineEtage(
+		PAS_ETAGE,
+		{ "atelier_drones", "atelier_androides", "atelier_mechas", "atelier_titans", "forge_colosses" },
+		{ "circuits_dores", "bouclier_plasma", "turbo", "hologramme", "noyau_quantique" }
+	)
+	plan.boutons.etage_1 = { position = point(-38, 0, 42), taille = point(4, 0.5, 4), lacet = 0 } -- au pied de l'escalier
+	escalierEtage(plan, -42, 45)
+	-- Murs jusque sous le plancher de l'étage 2 (19 studs). La gauche s'arrête avant la trémie (x = -42 à -10, z = 45 à 49).
+	local hauteur = PAS_ETAGE - 1
+	murEtage(plan, "mur_gauche_etage_1", -41.5, -2.5, 1, 95, hauteur, -37, -8)
+	murEtage(plan, "mur_droit_etage_1", 41.5, 0, 1, 100, hauteur, 36, 4)
+	murEtage(plan, "mur_fond_etage_1", -0.5, 49.5, 83, 1, hauteur, 35, 46) -- bouton hors de l'escalier de l'étage 2
+	murEtage(plan, "mur_avant_etage_1", 0, -49.5, 82, 1, hauteur, -20, -42)
+	return plan
+end
+
+local function etage2(): PlanEtage
+	local plan = chaineEtage(
+		2 * PAS_ETAGE,
+		{ "atelier_cyborgs", "atelier_sentinelles", "atelier_gardiens", "fonderie_geants", "forge_leviathans" },
+		{ "aimants_supra", "reacteur_fusion", "nanites", "matrice_neurale", "singularite" }
+	)
+	-- Sur le plancher de l'étage 1, à l'arrivée de son escalier, à côté du pied de celui de l'étage 2.
+	plan.boutons.etage_2 = { position = point(-13, PAS_ETAGE, 41), taille = point(4, 0.5, 4), lacet = 0 }
+	escalierEtage(plan, -5, 45)
+	-- Dernier étage : murs de 12 studs, hors de la trémie (x = -5 à 27, z = 45 à 49) et de son palier.
+	murEtage(plan, "mur_gauche_etage_2", -41.5, 0, 1, 100, 12, -37, -8)
+	murEtage(plan, "mur_droit_etage_2", 41.5, 0, 1, 100, 12, 36, 4)
+	murEtage(plan, "mur_fond_etage_2", 0, 49.5, 82, 1, 12, 35, 46)
+	murEtage(plan, "mur_avant_etage_2", 0, -49.5, 82, 1, 12, -20, -42)
+	return plan
+end
+
 table.insert(ETAGES, etage1())
+table.insert(ETAGES, etage2())
 Disposition.ETAGES = ETAGES
+
+-- L'ascenseur (spec 2026-12-17-etage-2-ascenseur) ---------------------------------------------------------------------
+-- Un achat de l'étage 2 (id « ascenseur », bouton sur le plancher de l'étage 2), mais sa cage va du sol au-dessus du
+-- dernier étage, à gauche du collecteur (le trajet collecteur - étage 2 le plus court) : hors des chaînes, des
+-- escaliers, des trémies et des paliers, à tous les niveaux. Elle traverse les planchers des étages 1 et 2 (World y
+-- laisse un trou à son emprise). Porte côté -X, vers l'intérieur de l'usine.
+-- Contrat des instances (Batiments/ascenseur, montré quand l'ascenseur est acheté) :
+--   Cabine : Model, PrimaryPart « Plancher » (NOMS.plancherCabine), posée par World à l'arrêt du rez-de-chaussée (dessous
+--     de la cabine à y = ARRETS[1]), toutes ses parts Anchored dans la carte : le serveur les soude au plancher, les
+--     désancre et la fait glisser (PrismaticConstraint) ; il pose l'attribut Niveau (dernier arrêt atteint, 0 à 2).
+--     Encombrement ASCENSEUR.cabine (plancher, parois sur trois côtés, toit) ; côté -X ouvert. Elle contient une Part
+--     par niveau, BoutonNiveau0 à BoutonNiveau2 (NOMS.boutonNiveau .. n), espacées d'au moins 2 studs en hauteur : le
+--     serveur y met le ProximityPrompt (« Rez-de-chaussée », « Étage 1 », « Étage 2 »).
+--   PortePalier0 à PortePalier2 (NOMS.portePalier .. n) : Part qui bouche l'ouverture de la cage à chaque niveau (côté
+--     -X, 4 x 8 studs, au ras du palier). Le serveur l'ouvre (CanCollide = false, Transparency = 1) quand la cabine est
+--     arrêtée à ce niveau, la referme sinon, et y met le ProximityPrompt d'appel.
+--   Le reste (cage, rails, éclairage) est du décor ancré. Rien de solide dans le puits (intérieur de la cage, du sol au
+--   toit) hors de la cabine ; 0,5 stud au moins entre la cabine et la cage. Aucun script.
+
+local ARRETS = { 0, ETAGES[1].hauteur, ETAGES[2].hauteur } -- y local du dessous de la cabine à chaque niveau
+local CAGE: Emplacement = { position = point(3, 0, 41), taille = point(8, 52, 8), lacet = 0 }
+ETAGES[2].batiments.ascenseur = { position = CAGE.position, taille = CAGE.taille, lacet = 0 }
+ETAGES[2].boutons.ascenseur = { position = point(2, ETAGES[2].hauteur, 30), taille = point(4, 0.5, 4), lacet = 0 }
+
+local PALIERS: { Emplacement } = {} -- devant la porte, à chaque niveau : rien n'y est posé (6 x 8 studs, 7 de haut)
+for _, y in ARRETS do
+	table.insert(PALIERS, { position = point(-4, y, 41), taille = point(6, 7, 8), lacet = 0 })
+end
+
+Disposition.ASCENSEUR = {
+	id = "ascenseur",
+	cage = CAGE,
+	cabine = point(6, 10, 6), -- encombrement de la cabine, centrée dans la cage
+	epaisseurPlancher = 0.5, -- dessus du plancher de la cabine : 0,5 stud au-dessus du palier (une petite marche)
+	arrets = ARRETS,
+	paliers = PALIERS,
+	porte = { largeur = 4, hauteur = 8 }, -- ouverture de la cage à chaque niveau, côté -X, centrée sur la cage en z
+}
 
 local REZ: Chaine = { tapis = TAPIS, vente = Disposition.VENTE, boutons = BOUTONS, batiments = BATIMENTS }
 

@@ -409,7 +409,9 @@ local function naissance(parcelle: unknown, trajet: unknown, depart: unknown)
 	if not (batiment and achat and etage and pistes[etage] and achat.effet.genre == "generateur") then
 		return
 	end
-	if not dossier then
+	-- Machine absente chez ce client (parcelle hors du rayon de streaming, ou pas encore arrivée) : rien à animer.
+	local vus = presents[numero]
+	if not dossier or not (vus and vus[id]) then
 		return
 	end
 	local maintenant = Workspace:GetServerTimeNow()
