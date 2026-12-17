@@ -61,10 +61,12 @@ Reglages.ASCENSEUR = {
 
 -- Sons du jeu (spec 2026-12-17-ressenti-ascenseur) : identifiants Roblox du type "rbxassetid://123456". Une chaîne vide =
 -- pas de son (le jeu marche très bien sans). World dépose ici les identifiants trouvés ; le client ne lit que ceci.
+-- Creator Store, bibliothèque Pro Sound Effects de Roblox (gratuite, utilisable partout) ; chacun joué dans Studio.
 Reglages.SONS = {
-	clic = "", -- un clic mécanique court : invite déclenchée (prendre une arme, appeler, utiliser) ou bouton d'achat acheté
-	coup = "", -- une arme au corps à corps frappe
-	tir = "", -- une arme à distance tire
+	-- un clic mécanique court : invite déclenchée (prendre une arme, appeler, utiliser) ou bouton d'achat acheté
+	clic = "rbxassetid://9119717523", -- Switch Click On Or Off Toggle Button 2 (0,23 s)
+	coup = "rbxassetid://9125672726", -- une arme au corps à corps frappe : Sledge Hammer Hits On I-Beam (1,3 s)
+	tir = "rbxassetid://9116227010", -- une arme à distance tire : Laser Blasts Transporter Elements 4 (0,8 s)
 }
 
 -- Ressenti des actions (spec 2026-12-17-ressenti-ascenseur) : purement visuel et sonore, côté client ; rien ici ne
