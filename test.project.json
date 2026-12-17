@@ -3,7 +3,9 @@
   "globIgnorePaths": [
     "monde/Robots.rbxm",
     "monde/RobotsCorrompus.rbxm",
-    "monde/Armes.rbxm"
+    "monde/Armes.rbxm",
+    "monde/Potions.rbxm",
+    "monde/Projectiles.rbxm"
   ],
   "tree": {
     "$className": "DataModel",
@@ -19,6 +21,9 @@
       },
       "RobotsCorrompus": {
         "$path": "monde/RobotsCorrompus.rbxm"
+      },
+      "Projectiles": {
+        "$path": "monde/Projectiles.rbxm"
       }
     },
     "ServerScriptService": {
@@ -79,6 +84,9 @@
       },
       "Armes": {
         "$path": "monde/Armes.rbxm"
+      },
+      "Potions": {
+        "$path": "monde/Potions.rbxm"
       }
     }
   }
