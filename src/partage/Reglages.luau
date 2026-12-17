@@ -9,12 +9,21 @@ export type Effet =
 	| { genre: "arme", arme: Arme } -- un porte-arme où tout joueur prend cette arme ; comme un décor pour l'économie
 
 -- Une arme (spec 2026-12-16-armes-course-portail). Les dégâts sont décidés par le serveur (Armes.luau, ReglesArmes).
+-- Tir à distance (spec 2026-12-17-armes-etages) : un projectile qui vole (simulé par le serveur, esquivable) ou, sans
+-- `projectile`, un rayon instantané ; dans les deux cas, dégât seulement si le tir touche.
 export type Arme = {
 	distance: boolean, -- false : corps à corps ; true : tir à distance (ligne de vue exigée)
 	degats: number, -- points de vie retirés par coup
 	cadence: number, -- coups par seconde au plus (le serveur ignore les coups plus rapprochés)
-	portee: number, -- studs au plus entre les deux personnages
+	portee: number, -- studs au plus entre les deux personnages (distance de vol au plus d'un projectile)
+	projectile: Projectile?, -- à distance : un tir qui vole ; nil : un rayon instantané
+	eclair: boolean?, -- rayon instantané dessiné en arc électrique (visuel seulement)
 }
+
+-- Un projectile : avance en ligne droite à `vitesse`, touche un joueur dont le corps passe à moins de `rayon` de sa
+-- trajectoire, s'arrête sur le premier obstacle solide ; `explosion` : à l'impact, blesse aussi tous les joueurs dans ce
+-- rayon (sans rien casser).
+export type Projectile = { vitesse: number, rayon: number, explosion: number? }
 
 -- Catégorie d'un achat (spec 2026-12-17-progression-parallele). Chaque catégorie d'un niveau est une chaîne : son
 -- premier achat est proposé dès que le niveau est là, chacun des suivants dès que le précédent est acheté, quoi qu'il en
@@ -74,8 +83,14 @@ Reglages.RESSENTI = {
 	enfoncement = 0.2, -- studs dont un bouton ou un présentoir s'enfonce quand on l'actionne
 	dureeClic = 0.25, -- s : durée du retour au clic (enfoncement et éclat, puis retour)
 	etincelles = 8, -- étincelles lancées par un clic ou un impact
-	angleCoup = 70, -- degrés : amplitude du geste d'une arme au corps à corps
-	dureeCoup = 0.22, -- s : durée du geste de coup, ou du recul d'un tir
+	-- Geste d'une arme au corps à corps (tenue tête en haut) : élan (bras levé, tête de l'arme en arrière), puis frappe
+	-- de haut en bas (tête de l'arme vers l'avant), puis retour.
+	elan = 35, -- degrés : l'arme bascule en arrière à l'élan
+	angleCoup = 95, -- degrés : l'arme bascule vers l'avant à la frappe
+	bras = 70, -- degrés : le bras se lève à l'élan, puis redescend d'autant sous sa position à la frappe (la moitié)
+	dureeGeste = 0.45, -- s : durée du geste de corps à corps (élan, frappe, retour)
+	dureeCoup = 0.22, -- s : durée du recul d'un tir
+	dureeRayon = 0.15, -- s : un rayon instantané (laser, éclair) reste visible ce temps, en s'effaçant
 	recul = 0.45, -- studs : recul d'une arme à distance au tir (la poignée recule dans la main)
 	cabrage = 12, -- degrés : de combien la bouche d'une arme à distance se relève au tir
 	volume = 0.6, -- volume des sons de ressenti (0 à 1)
@@ -170,7 +185,8 @@ local ACHATS: { Achat } = {
 		"Pistolet à rivets",
 		120000,
 		{ "antenne" },
-		{ distance = true, degats = 15, cadence = 2, portee = 60 }
+		-- rivet lent : 1,5 s pour sa portée, de quoi l'esquiver de loin
+		{ distance = true, degats = 15, cadence = 2, portee = 60, projectile = { vitesse = 40, rayon = 0.4 } }
 	),
 	utilitaire("mur_avant", "Mur avant", 130000, { "mur_fond" }), -- ferme l'entrée, avec une porte (Disposition.PORTE)
 	generateur("atelier_cerveaux", "Atelier de cerveaux", 150000, 1700, 2, { "atelier_chassis" }),
@@ -192,7 +208,14 @@ local ACHATS: { Achat } = {
 		"Canon à plasma",
 		1600000,
 		{ "panneaux_solaires" },
-		{ distance = true, degats = 55, cadence = 0.8, portee = 90 }
+		-- grosse boule lente ; petite explosion (6 studs) qui ne casse rien
+		{
+			distance = true,
+			degats = 55,
+			cadence = 0.8,
+			portee = 90,
+			projectile = { vitesse = 30, rayon = 1, explosion = 6 },
+		}
 	),
 	decoration("statue_robot", "Statue du robot", 2200000, { "mur_avant" }),
 }
@@ -214,7 +237,19 @@ Reglages.JOUEURS = {
 	delaiVol = 10,
 	partVol = 0.25, -- part de l'argent du compte de la victime prise par le tueur (arrondie vers le bas ; le collecteur est sûr)
 	sondagePortail = 0.5, -- s entre deux contrôles serveur des intrus dans une base fermée par son portail de sécurité
+	-- Corps d'un personnage pour les projectiles : un segment vertical de la racine (HumanoidRootPart) - bas à racine +
+	-- haut, épais de `rayon` (studs) : des pieds au sommet de la tête d'un avatar R15.
+	corps = { rayon = 1, bas = 2, haut = 1.5 },
 }
+
+-- Stats des armes des étages (spec 2026-12-17-armes-etages), passées à arme(...) dans le catalogue des étages.
+local ARMES_ETAGES: { [string]: Arme } = {
+	-- étage 1 : corps à corps plus fort que la masse (50 dégâts/s contre 30)
+	tronconneuse = { distance = false, degats = 20, cadence = 2.5, portee = 7 },
+	-- étage 2 : arc électrique instantané, plus fort que le canon à plasma (54 dégâts/s contre 44)
+	lance_eclairs = { distance = true, degats = 45, cadence = 1.2, portee = 80, eclair = true },
+}
+Reglages.ARMES_ETAGES = ARMES_ETAGES
 
 -- Potions (spec 2026-12-17-armes-etages) : l'achat pose un distributeur (Disposition, « Distributeur ») où tout joueur,
 -- même d'une autre base, prend une potion (un Tool) ; il la boit en l'activant. Effet : un attribut posé par le serveur
@@ -275,14 +310,7 @@ local ETAGES: { Etage } = {
 			generateur("atelier_mechas", "Atelier de mechas", 3300000, 103000, 2, { "atelier_androides" }),
 			ameliorateur("turbo", "Turbo", 2600000, 1.25, { "bouclier_plasma" }),
 			decoration("caisses", "Pile de caisses", 4400000, { "mur_gauche_etage_1" }),
-			-- Statistiques provisoires (Gameplay B les reprend) : corps à corps plus fort que la masse hydraulique.
-			arme(
-				"tronconneuse",
-				"Tronçonneuse",
-				6300000,
-				{},
-				{ distance = false, degats = 20, cadence = 3, portee = 7 }
-			),
+			arme("tronconneuse", "Tronçonneuse", 6300000, {}, ARMES_ETAGES.tronconneuse),
 			generateur("atelier_titans", "Atelier de titans", 4900000, 210000, 2, { "atelier_mechas" }),
 			ameliorateur("hologramme", "Hologramme", 4600000, 1.5, { "turbo" }),
 			utilitaire("mur_droit_etage_1", "Mur droit (étage 1)", 7100000, { "mur_gauche_etage_1" }),
@@ -324,14 +352,7 @@ local ETAGES: { Etage } = {
 			ameliorateur("nanites", "Nanites", 1400000000, 1.25, { "reacteur_fusion" }),
 			utilitaire("mur_gauche_etage_2", "Mur gauche (étage 2)", 1500000000, { "potion_force" }),
 			decoration("chariot", "Chariot à outils", 1900000000, { "mur_gauche_etage_2" }),
-			-- Statistiques provisoires (Gameplay B les reprend) : tir plus fort que le canon à plasma.
-			arme(
-				"lance_eclairs",
-				"Lance-éclairs",
-				1900000000,
-				{},
-				{ distance = true, degats = 70, cadence = 0.8, portee = 100 }
-			),
+			arme("lance_eclairs", "Lance-éclairs", 1900000000, {}, ARMES_ETAGES.lance_eclairs),
 			generateur("fonderie_geants", "Fonderie de géants", 1400000000, 8200000, 2, { "atelier_gardiens" }),
 			ameliorateur("matrice_neurale", "Matrice neurale", 1500000000, 1.5, { "nanites" }),
 			utilitaire("mur_droit_etage_2", "Mur droit (étage 2)", 1600000000, { "mur_gauche_etage_2" }),

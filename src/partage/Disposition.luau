@@ -73,6 +73,9 @@
 --   ServerStorage.Armes (World, hors de Workspace) : un Tool par arme, nommé par son id d'achat, avec sa Part
 --     « Handle » (RequiresHandle). Gameplay le clone dans le Backpack (nom affiché : Reglages.PAR_ID[id].nom) ; s'il
 --     manque, Gameplay fabrique un Tool de secours (une simple poignée grise).
+--   ReplicatedStorage.Projectiles (World, spec 2026-12-17-armes-etages) : visuels des tirs (Rivet, Plasma,
+--     ExplosionPlasma, Laser, Arc), clonés par le client (src/client/Tirs.luau) ; contrat en tête de
+--     outils/monde/Projectiles.luau. Chacun facultatif : sans lui, le client dessine un visuel simple.
 --   Aucun script dans la carte. Le point d'apparition d'une parcelle n'a pas d'instance : Gameplay place le personnage
 --   avec APPARITION. Les pièces n'existent pas côté serveur : chaque client les crée et les anime chez lui.
 --   Player (posé par Gameplay) : attribut Parcelle : number (1 à 6), absent tant qu'aucune parcelle n'est attribuée.
@@ -177,6 +180,7 @@ Disposition.NOMS = {
 	porteArme = "PorteArme", -- Part d'un porte-arme, dans son bâtiment
 	champForce = "ChampForce", -- Part du portail de sécurité, dans la porte
 	armes = "Armes", -- ServerStorage : un Tool par arme, nommé par son id d'achat
+	projectiles = "Projectiles", -- ReplicatedStorage : visuels des tirs (outils/monde/Projectiles.luau)
 	cabine = "Cabine", -- Model de la cabine, dans Batiments/ascenseur
 	plancherCabine = "Plancher", -- PrimaryPart de la cabine
 	boutonNiveau = "BoutonNiveau", -- OBSOLÈTE (spec 2026-12-17-ressenti-ascenseur) : plus lu par le serveur, World retire ces Parts

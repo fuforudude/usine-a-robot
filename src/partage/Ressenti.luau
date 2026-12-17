@@ -6,7 +6,7 @@ local Reglages = require(ReplicatedStorage.Partage.Reglages)
 
 local Ressenti = {}
 
---- Le point où un coup « tombe », pour les étincelles : le point visé, ramené à `portee` studs de `origine` s'il est plus
+--- Le point où un coup « tombe » (bout d'un rayon prédit par le tireur) : le point visé, ramené à `portee` studs de `origine` s'il est plus
 --- loin. Une visée illisible (NaN, infinie) ou sur soi donne le point à `portee` droit devant (-Z).
 function Ressenti.pointImpact(origine: Vector3, visee: Vector3, portee: number): Vector3
 	local vers = visee - origine
@@ -44,6 +44,20 @@ end
 --- tourner C1 de +a la baisse. Il faut l'inverse pour reculer de `recul` studs et relever la bouche de `cabrage` degrés.
 function Ressenti.reculC1(origine: CFrame, recul: number, cabrage: number): CFrame
 	return origine * CFrame.new(0, 0, -recul) * CFrame.Angles(-math.rad(cabrage), 0, 0)
+end
+
+--- Le côté poignée (C1 de la soudure RightGrip) d'une arme au corps à corps basculée de `degres` autour de l'axe X de la
+--- main (spec 2026-12-17-armes-etages) : positif, la tête de l'arme tenue en haut part vers l'avant (frappe) ; négatif,
+--- vers l'arrière (élan). La bascule se fait dans le repère de la main : elle part de la tenue, quel que soit le Grip.
+function Ressenti.basculeC1(origine: CFrame, degres: number): CFrame
+	return origine * CFrame.Angles(math.rad(degres), 0, 0)
+end
+
+--- Le C0 de l'épaule droite (Motor6D) qui lève le bras de `degres` vers le haut (négatif : vers le bas), autour de
+--- l'épaule et de l'axe gauche-droite du torse, quelle que soit l'orientation de la jointure (R15 ou R6).
+function Ressenti.leverBras(origine: CFrame, degres: number): CFrame
+	local epaule = CFrame.new(origine.Position)
+	return epaule * CFrame.Angles(math.rad(degres), 0, 0) * epaule:Inverse() * origine
 end
 
 --- La bouche d'une arme : le bout du canon (cylindre de `longueur` studs centré en `centre`, d'axe `axe`), du côté où l'arme

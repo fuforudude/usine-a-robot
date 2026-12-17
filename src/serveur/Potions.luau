@@ -57,7 +57,7 @@ end
 local function effacer(joueur: Player)
 	jetons[joueur] = {}
 	for _, attribut in ATTRIBUT_EFFET do
-		joueur:SetAttribute(attribut, nil)
+		joueur:SetAttribute(attribut :: string, nil)
 	end
 end
 
