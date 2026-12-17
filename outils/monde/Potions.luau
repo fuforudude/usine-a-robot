@@ -1,20 +1,17 @@
--- Les potions (spec 2026-12-17-armes-etages) : ServerStorage.Potions, un Tool par potion, nommé par son id d'achat, avec
+-- Les potions (spec 2026-12-17-armes-etages) : ServerStorage.Potions, un Tool par potion de Reglages.POTIONS, nommé par son id d'achat, avec
 -- sa Part « Handle ». Gameplay le clone dans le Backpack quand le joueur prend une potion au distributeur.
 -- Une fiole ronde de verre, son liquide lumineux (pièce « Liquide », dont Parcelles.luau reprend la couleur sur le
 -- distributeur), un col et un bouchon de liège. Repère : Handle (la panse) à l'origine, col vers +Y ; le Grip met la main
 -- sous la panse (au centre, la main la cachait), fiole debout. Pièces soudées au Handle comme les armes (Armes.luau, Weld et C0).
-return function(R)
+return function(R, Disposition, Reglages)
 	local MATERIAU = R.Enum.Material
 	local function rgb(r, v, b)
 		return R.Color3.fromRGB(r, v, b)
 	end
 	local VERRE, LIEGE = rgb(220, 235, 245), rgb(170, 120, 75)
 
-	-- Couleur du liquide de chaque potion : vitesse en bleu électrique, force en rouge.
-	local POTIONS = {
-		potion_vitesse = rgb(60, 190, 255),
-		potion_force = rgb(235, 60, 50),
-	}
+	-- Couleur du liquide selon l'effet : vitesse en bleu électrique, dégâts (force) en rouge.
+	local COULEURS = { vitesse = rgb(60, 190, 255), degats = rgb(235, 60, 50) }
 
 	local function piece(nom, taille, y, couleur, forme, materiau)
 		local p = R.Instance.new("Part")
@@ -39,14 +36,15 @@ return function(R)
 	end
 
 	local dossier = R.Instance.new("Folder")
-	dossier.Name = "Potions"
+	dossier.Name = Disposition.NOMS.potions
 	local ids = {}
-	for id in POTIONS do
+	for id in Reglages.POTIONS.potions do
 		table.insert(ids, id)
 	end
 	table.sort(ids) -- ordre fixe : le .rbxm généré ne change pas d'un tirage à l'autre
 	for _, id in ids do
-		local couleur = POTIONS[id]
+		local effet = Reglages.POTIONS.potions[id].effet
+		local couleur = assert(COULEURS[effet], `potion sans couleur : {id} ({effet})`)
 		local outil = R.Instance.new("Tool")
 		outil.Name = id
 		outil.RequiresHandle = true

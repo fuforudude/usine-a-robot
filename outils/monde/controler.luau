@@ -25,6 +25,8 @@ local TOLERANCE = 0.01
 -- Armes (2026-12-16) : 6 988 comptées (cinq porte-armes de 7 pièces et le champ de force du portail, 36 par parcelle, à
 -- la place des cinq décors de la rangée de droite, 37 par parcelle). Les Tools (ServerStorage.Armes) ne comptent pas.
 -- Étage 2 et ascenseur (2026-12-17) : plafond relevé à 12 000 (décision de l'utilisateur, avec StreamingEnabled).
+-- Armes et étages (2026-12-17) : 11 956 comptées (+8 usines et +10 portes par parcelle, porte-armes et distributeurs des
+-- étages ; -6 par parcelle : réservoirs de l'étage 2 retirés, machines et portiques nouveaux réduits au plus juste).
 local BUDGET = 12000
 -- Peinture au sol : plaques plates dont le dessus est à y <= 0,4 (couches du sol de Parcelles.luau, jusqu'à 0,36).
 local SOL_PEINT = 0.4
@@ -470,7 +472,7 @@ for n = 0, #Disposition.ETAGES do
 	table.insert(CHAINES, { etage = n, chaine = Disposition.chaine(n) })
 end
 local nombreBoutons, nombreBatiments, nombreArmes = 0, 0, 0
-for _, achat in Reglages.ACHATS do
+for _, achat in Reglages.CATALOGUE do
 	if achat.effet.genre == "arme" then
 		nombreArmes += 1
 	end
@@ -1210,7 +1212,7 @@ do
 		)
 	then
 		verifier(#racine:GetChildren() == nombreArmes, `{NOMS.armes} : {#racine:GetChildren()} armes`)
-		for _, achat in Reglages.ACHATS do
+		for _, achat in Reglages.CATALOGUE do
 			local outil = if achat.effet.genre == "arme" then enfant(racine, achat.id, "Tool", NOMS.armes) else nil
 			local handle = outil and enfant(outil, "Handle", "Part", `{NOMS.armes}.{achat.id}`)
 			if not handle then

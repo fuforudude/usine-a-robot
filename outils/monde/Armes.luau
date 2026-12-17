@@ -129,7 +129,7 @@ return function(R, _Disposition, Reglages)
 
 	local armes = R.Instance.new("Folder")
 	armes.Name = "Armes"
-	for _, achat in Reglages.ACHATS do
+	for _, achat in Reglages.CATALOGUE do
 		if achat.effet.genre ~= "arme" then
 			continue
 		end

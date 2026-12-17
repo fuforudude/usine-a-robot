@@ -449,7 +449,7 @@ Disposition.BATIMENTS = BATIMENTS
 local PAS_ETAGE = 20
 
 -- La chaîne d'un étage posé à y = h : machines (9) et portes (10) dans l'ordre du catalogue. Le même plan à chaque étage
--- (spec 2026-12-17-armes-etages, disposition provisoire de Gameplay, que World peut reprendre) : les cinq premières
+-- (spec 2026-12-17-armes-etages, posée par Gameplay, retenue par World : controler.luau la valide) : les cinq premières
 -- machines du côté intérieur de la première branche, les quatre suivantes face à elles, côté mur gauche (décalées comme
 -- au rez-de-chaussée) ; les portes sur la base du U (cinq) et sur la seconde branche (cinq).
 local MACHINES_ETAGE = {

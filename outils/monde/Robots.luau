@@ -492,7 +492,7 @@ return function(R, _Disposition, Reglages)
 				for _, p in { { -0.4, -0.4 }, { 0.4, -0.4 }, { -0.4, 0.4 }, { 0.4, 0.4 } } do
 					piece(m, "Patte", { 0.35, 0.7, 0.35 }, { p[1], 0.35, p[2] }, SOMBRE)
 				end
-				piece(m, "Corps", { 1.2, 0.9, 1.5 }, { 0, 1.15, 0.1 }, fonte)
+				piece(m, "Corps", { 1.2, 0.9, 1.5 }, { 0, 1.15, 0 }, fonte)
 				-- Tête assez en arrière pour que la nuée de nanites (marque de l'étage 2) tienne devant elle.
 				piece(m, "Tete", { 0.75, 0.7, 0.55 }, { 0, 1.6, -0.7 }, fonte)
 				piece(m, "Oeil", { 0.5, 0.1, 0.05 }, { 0, 1.75, -1 }, rgb(255, 170, 40), NEON)
@@ -535,7 +535,7 @@ return function(R, _Disposition, Reglages)
 				local pourpre = rgb(110, 30, 60)
 				piece(m, "Jambe", { 0.45, 0.7, 0.55 }, { -0.35, 0.35, 0.1 }, SOMBRE)
 				piece(m, "Jambe", { 0.45, 0.7, 0.55 }, { 0.35, 0.35, 0.1 }, SOMBRE)
-				piece(m, "Corps", { 1.1, 0.9, 1.2 }, { 0, 1.15, 0.1 }, pourpre)
+				piece(m, "Corps", { 1.1, 0.9, 1.2 }, { 0, 1.15, 0 }, pourpre)
 				piece(m, "Tete", { 0.6, 0.5, 0.75 }, { 0, 1.85, -0.55 }, pourpre)
 				piece(m, "Oeil", { 0.5, 0.1, 0.05 }, { 0, 1.92, -0.95 }, ORANGE, NEON)
 				for _, cote in { -1, 1 } do
