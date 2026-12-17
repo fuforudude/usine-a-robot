@@ -220,18 +220,242 @@ return function()
 		end)
 	end)
 
+	-- Spec 2026-12-17-progression-parallele : chaînes indépendantes, tout visible.
+	describe("Chaînes parallèles", function()
+		-- Les boutons visibles (achats et étages), en ensemble.
+		local function visibles(achats, etages)
+			local liste = {}
+			for _, achat in Reglages.CATALOGUE do
+				if Regles.boutonVisible(achat.id, achats, etages) then
+					liste[achat.id] = true
+				end
+			end
+			for _, etage in Reglages.ETAGES do
+				if Regles.boutonVisible(etage.id, achats, etages) then
+					liste[etage.id] = true
+				end
+			end
+			return liste
+		end
+
+		-- Les achats d'une catégorie à ce niveau, dans l'ordre du catalogue.
+		local function chaine(niveau, categorie)
+			local liste = {}
+			for _, achat in Reglages.catalogue(niveau) do
+				if achat.categorie == categorie then
+					table.insert(liste, achat.id)
+				end
+			end
+			return liste
+		end
+
+		local function ensemble(ids)
+			local t = {}
+			for _, id in ids do
+				t[id] = true
+			end
+			return t
+		end
+
+		local function memes(a, b)
+			for id in a do
+				if not b[id] then
+					error(`{id} visible en trop`)
+				end
+			end
+			for id in b do
+				if not a[id] then
+					error(`{id} attendu visible`)
+				end
+			end
+		end
+
+		it(
+			"dès le début, montre le premier achat de chaque chaîne du rez-de-chaussée (usine 2, buffer 1, utilitaire 1, arme 1), et aucune décoration",
+			function()
+				memes(
+					visibles(Regles.achatsDeDepart(), 0),
+					ensemble({ "presse_engrenages", "polissage", "portail", "cuve" })
+				)
+			end
+		)
+
+		for niveau = 0, 2 do
+			for _, categorie in { "usine", "buffer", "utilitaire", "arme" } do
+				it(
+					`niveau {niveau}, {categorie} : chaque achat montre le suivant de sa chaîne, sans rien des autres chaînes`,
+					function()
+						local ids = chaine(niveau, categorie)
+						local achats = Regles.achatsDeDepart()
+						for rang, id in ids do
+							local suivant = ids[rang + 1]
+							if not achats[id] then -- (la presse à boulons est offerte)
+								expect(Regles.boutonVisible(id, achats, niveau)).to.equal(true)
+								expect(Regles.refusAchat(id, 1e18, achats, niveau, JOUEUR, JOUEUR)).never.to.be.ok()
+								if suivant then
+									expect(Regles.boutonVisible(suivant, achats, niveau)).to.equal(false)
+									expect(Regles.refusAchat(suivant, 1e18, achats, niveau, JOUEUR, JOUEUR)).to.equal(
+										"prerequis_manquant"
+									)
+								end
+							end
+							achats[id] = true
+							if suivant then
+								expect(Regles.boutonVisible(suivant, achats, niveau)).to.equal(true)
+							end
+						end
+					end
+				)
+			end
+
+			it(`niveau {niveau} : chaque décoration apparaît à son jalon (le k-ième mur), seule`, function()
+				local decorations = chaine(niveau, "decoration")
+				local murs = {}
+				for _, id in chaine(niveau, "utilitaire") do
+					if string.match(id, "^mur_") then
+						table.insert(murs, id)
+					end
+				end
+				local achats = Regles.achatsDeDepart()
+				for rang, mur in murs do
+					expect(Regles.boutonVisible(decorations[rang], achats, niveau)).to.equal(false)
+					achats[mur] = true
+					expect(Regles.boutonVisible(decorations[rang], achats, niveau)).to.equal(true)
+					if decorations[rang + 1] then
+						expect(Regles.boutonVisible(decorations[rang + 1], achats, niveau)).to.equal(false)
+					end
+				end
+			end)
+		end
+
+		it("montre en même temps le prochain achat de chaque chaîne, à chaque moment de la partie", function()
+			-- Quelques achats dans le désordre, au rez-de-chaussée : le prochain de chaque chaîne, et les décorations
+			-- dont le jalon est atteint.
+			local achats = Regles.achatsDeDepart()
+			for _, id in { "presse_engrenages", "atelier_cables", "polissage", "portail", "mur_gauche", "mur_droit" } do
+				achats[id] = true
+			end
+			memes(
+				visibles(achats, 0),
+				ensemble({ "atelier_moteurs", "peinture", "mur_fond", "cuve", "extincteur", "bureau" })
+			)
+		end)
+
+		it("les étages 1 et 2 suivent les mêmes règles : leur achat montre le premier de chaque chaîne", function()
+			for niveau = 1, 2 do
+				local attendus = {}
+				for _, categorie in { "usine", "buffer", "utilitaire" } do
+					table.insert(attendus, chaine(niveau, categorie)[1])
+				end
+				memes(visibles(tousLesAchats(niveau - 1), niveau), ensemble(attendus))
+			end
+		end)
+	end)
+
+	-- Critère 7 : les anciennes sauvegardes gardent leurs achats, et un achat « hors ordre » ne bloque personne.
+	describe("Sauvegardes hors ordre", function()
+		-- Achète tout ce qui est visible (et l'étage suivant dès qu'il l'est), jusqu'à ce que plus rien ne change. Rend
+		-- les achats et les étages atteints.
+		local function toutAcheter(achats, etages)
+			local change = true
+			while change do
+				change = false
+				for _, achat in Reglages.CATALOGUE do
+					if Regles.refusAchat(achat.id, 1e18, achats, etages, JOUEUR, JOUEUR) == nil then
+						achats[achat.id], change = true, true
+					end
+				end
+				for numero, etage in Reglages.ETAGES do
+					if Regles.refusAchat(etage.id, 1e18, achats, etages, JOUEUR, JOUEUR) == nil then
+						etages, change = numero, true
+					end
+				end
+			end
+			return achats, etages
+		end
+
+		local function verifierComplet(achats, etages)
+			expect(etages).to.equal(#Reglages.ETAGES)
+			for _, achat in Reglages.CATALOGUE do
+				if not achats[achat.id] then
+					error(`{achat.id} jamais achetable`)
+				end
+			end
+		end
+
+		-- Des sauvegardes faites avec les anciens prérequis, ou avant l'ajout d'achats (décorations, mur avant).
+		local ANCIENNES = {
+			["arme 2 sans arme 1 (ancien graphe)"] = { 0, { "antenne", "chromage", "bureau" } },
+			["fusil et canon sans pistolet"] = { 0, { "panneaux_solaires", "entrepot", "certification" } },
+			["statue sans mur avant (mur ajouté après)"] = { 0, { "statue_robot", "mur_fond" } },
+			["étage 1 acheté, rez sans les nouvelles décorations"] = {
+				1,
+				{ "atelier_drones", "mur_gauche_etage_1" },
+				{ "extincteur", "plante_verte" },
+			},
+			["étage 2 acheté, ascenseur avant les derniers murs"] = { 2, { "ascenseur", "mur_gauche_etage_2" } },
+			-- L'ascenseur est devenu le premier utilitaire de l'étage 2 : ces murs ont été achetés sans lui.
+			["étage 2 acheté, murs sans l'ascenseur (qui venait en dernier)"] = {
+				2,
+				{ "mur_gauche_etage_2", "mur_droit_etage_2", "mur_fond_etage_2", "mur_avant_etage_2" },
+				{ "ascenseur" },
+			},
+			["une porte sans les précédentes"] = { 0, { "certification" } },
+		}
+
+		for nom, sauvegarde in ANCIENNES do
+			it(`ne bloque pas : {nom}`, function()
+				local etages, ids, absents = sauvegarde[1], sauvegarde[2], sauvegarde[3] or {}
+				local achats = if etages > 0 then tousLesAchats(etages - 1) else Regles.achatsDeDepart()
+				for _, id in ids do
+					achats[id] = true
+				end
+				for _, id in absents do
+					achats[id] = nil
+				end
+				local avant = table.clone(achats)
+				local apres, etagesApres = toutAcheter(achats, etages)
+				for id in avant do
+					expect(apres[id]).to.equal(true) -- rien n'est perdu
+				end
+				verifierComplet(apres, etagesApres)
+			end)
+		end
+
+		it("ne bloque pas, quel que soit le sous-ensemble d'achats sauvegardé (tirages déterministes)", function()
+			local graine = 12345
+			local function hasard(n)
+				graine = (graine * 1103515245 + 12345) % 2147483648
+				return graine % n
+			end
+			for _ = 1, 200 do
+				local etages = hasard(#Reglages.ETAGES + 1)
+				local achats = Regles.achatsDeDepart()
+				for _, achat in Reglages.CATALOGUE do
+					if Reglages.ETAGE_DE[achat.id] <= etages and hasard(2) == 0 then
+						achats[achat.id] = true
+					end
+				end
+				verifierComplet(toutAcheter(achats, etages))
+			end
+		end)
+	end)
+
 	describe("Étages", function()
 		local PRIX = Reglages.ETAGES[1].prix
 
-		it("le bouton « Étage 1 » apparaît quand tout le rez-de-chaussée est acheté, pas avant", function()
-			expect(Regles.boutonVisible("etage_1", tousLesAchats(), 0)).to.equal(true)
-			for _, achat in Reglages.ACHATS do
-				local achats = tousLesAchats()
-				achats[achat.id] = nil
-				expect(Regles.boutonVisible("etage_1", achats, 0)).to.equal(false)
+		it(
+			"le bouton « Étage 1 » apparaît quand tout le rez-de-chaussée est acheté (décorations et armes comprises), pas avant",
+			function()
+				expect(Regles.boutonVisible("etage_1", tousLesAchats(), 0)).to.equal(true)
+				for _, achat in Reglages.ACHATS do
+					local achats = tousLesAchats()
+					achats[achat.id] = nil
+					expect(Regles.boutonVisible("etage_1", achats, 0)).to.equal(false)
+				end
+				expect(Regles.boutonVisible("etage_1", tousLesAchats(), 1)).to.equal(false) -- déjà acheté
 			end
-			expect(Regles.boutonVisible("etage_1", tousLesAchats(), 1)).to.equal(false) -- déjà acheté
-		end)
+		)
 
 		it("s'achète au prix de l'étage, une seule fois", function()
 			local complet = tousLesAchats()
@@ -245,15 +469,62 @@ return function()
 			expect(Regles.prix("etage_1")).to.equal(PRIX)
 		end)
 
-		it("ses machines et portes n'apparaissent qu'une fois l'étage acheté, une à une", function()
+		it("ses achats n'apparaissent qu'une fois l'étage acheté, chaque chaîne à son premier", function()
 			local achats = tousLesAchats()
 			expect(Regles.boutonVisible("atelier_drones", achats, 0)).to.equal(false)
 			expect(Regles.refusAchat("atelier_drones", 1e12, achats, 0, JOUEUR, JOUEUR)).to.equal("prerequis_manquant")
+			expect(Regles.boutonVisible("circuits_dores", achats, 0)).to.equal(false)
 			expect(Regles.boutonVisible("atelier_drones", achats, 1)).to.equal(true)
-			expect(Regles.boutonVisible("circuits_dores", achats, 1)).to.equal(false)
-			achats.atelier_drones = true
 			expect(Regles.boutonVisible("circuits_dores", achats, 1)).to.equal(true)
+			expect(Regles.boutonVisible("atelier_androides", achats, 1)).to.equal(false)
+			achats.atelier_drones = true
+			expect(Regles.boutonVisible("atelier_androides", achats, 1)).to.equal(true)
 			expect(Regles.refusAchat("circuits_dores", 1e12, achats, 1, JOUEUR, JOUEUR)).never.to.be.ok()
+		end)
+
+		-- Étage 2 (spec 2026-12-17-etage-2-ascenseur, critère 1).
+		it(
+			"le bouton « Étage 2 » apparaît quand l'étage 1 est complet, mur avant de l'étage 1 compris, pas avant",
+			function()
+				local complet = tousLesAchats(1)
+				expect(Regles.boutonVisible("etage_2", complet, 1)).to.equal(true)
+				expect(Regles.boutonVisible("etage_2", complet, 0)).to.equal(false) -- étage 1 pas acheté
+				expect(Regles.boutonVisible("etage_2", complet, 2)).to.equal(false) -- déjà acheté
+				for _, achat in Reglages.ETAGES[1].achats do
+					local achats = tousLesAchats(1)
+					achats[achat.id] = nil
+					expect(Regles.boutonVisible("etage_2", achats, 1)).to.equal(false)
+				end
+			end
+		)
+
+		it("s'achète au prix de l'étage 2, une seule fois, sur sa parcelle, et ouvre ses achats un à un", function()
+			local prix = Reglages.ETAGES[2].prix
+			local complet = tousLesAchats(1)
+			expect(Regles.refusAchat("etage_2", prix, complet, 1, JOUEUR, JOUEUR)).never.to.be.ok()
+			expect(Regles.refusAchat("etage_2", prix - 1, complet, 1, JOUEUR, JOUEUR)).to.equal("trop_pauvre")
+			expect(Regles.refusAchat("etage_2", 1e15, complet, 2, JOUEUR, JOUEUR)).to.equal("deja_achete")
+			expect(Regles.refusAchat("etage_2", 1e15, complet, 1, JOUEUR, AUTRE)).to.equal("parcelle_etrangere")
+			local sansMurAvant = tousLesAchats(1)
+			sansMurAvant.mur_avant_etage_1 = nil
+			expect(Regles.refusAchat("etage_2", 1e15, sansMurAvant, 1, JOUEUR, JOUEUR)).to.equal("prerequis_manquant")
+			expect(Regles.refusAchat("atelier_cyborgs", 1e15, complet, 1, JOUEUR, JOUEUR)).to.equal(
+				"prerequis_manquant"
+			)
+			expect(Regles.boutonVisible("atelier_cyborgs", complet, 2)).to.equal(true)
+			expect(Regles.boutonVisible("aimants_supra", complet, 2)).to.equal(true)
+			expect(Regles.boutonVisible("atelier_sentinelles", complet, 2)).to.equal(false)
+			expect(Regles.boutonVisible("ascenseur", complet, 2)).to.equal(true) -- premier utilitaire, avant les murs
+			expect(Regles.boutonVisible("mur_gauche_etage_2", complet, 2)).to.equal(false)
+			complet.ascenseur = true
+			expect(Regles.boutonVisible("mur_gauche_etage_2", complet, 2)).to.equal(true)
+		end)
+
+		it("compte les robots de l'étage 2 dans le revenu, vendus au bout de leur propre tapis", function()
+			local avant = Regles.revenuParSeconde(tousLesAchats(1))
+			expect(Regles.revenuParSeconde(tousLesAchats(2)) > avant).to.equal(true)
+			expect(Regles.dureeTrajet("atelier_cyborgs") > 0).to.equal(true)
+			expect(#Regles.ameliorateursTraverses("atelier_cyborgs", tousLesAchats(2))).to.equal(5)
 		end)
 
 		it("n'ouvre l'étage 1 que si le mur avant est acheté aussi : « bas complet »", function()
@@ -288,26 +559,25 @@ return function()
 			achats.mur_avant = nil
 			expect(Regles.boutonVisible("mur_avant", achats, 1)).to.equal(true)
 			expect(Regles.refusAchat("etage_1", 1e12, achats, 1, JOUEUR, JOUEUR)).to.equal("deja_achete")
-			expect(Regles.boutonVisible("mur_gauche_etage_1", achats, 1)).to.equal(false)
-			achats.atelier_androides = true
 			expect(Regles.boutonVisible("mur_gauche_etage_1", achats, 1)).to.equal(true)
+			expect(Regles.boutonVisible("mur_droit_etage_1", achats, 1)).to.equal(false)
 		end)
 
-		it("débloque les murs de l'étage 1 un à un, après l'étage acheté et leurs prérequis", function()
+		it("débloque les murs de l'étage 1 un à un, après l'étage acheté et le mur précédent seul", function()
 			local achats = tousLesAchats()
-			local etage = Reglages.ETAGES[1].achats
+			local precedent = nil
 			for _, id in { "mur_gauche_etage_1", "mur_droit_etage_1", "mur_fond_etage_1", "mur_avant_etage_1" } do
 				expect(Regles.boutonVisible(id, achats, 0)).to.equal(false) -- l'étage n'est pas acheté
 				expect(Regles.refusAchat(id, 1e12, achats, 0, JOUEUR, JOUEUR)).to.equal("prerequis_manquant")
-				expect(Regles.boutonVisible(id, achats, 1)).to.equal(false) -- ses prérequis ne sont pas faits
-				for _, achat in etage do
-					if achat.id == id then
-						break
-					end
-					achats[achat.id] = true
+				if precedent then
+					achats[precedent] = nil
+					expect(Regles.boutonVisible(id, achats, 1)).to.equal(false) -- le mur précédent manque
+					achats[precedent] = true
 				end
 				expect(Regles.boutonVisible(id, achats, 1)).to.equal(true)
 				expect(Regles.refusAchat(id, 1e12, achats, 1, JOUEUR, JOUEUR)).never.to.be.ok()
+				achats[id] = true
+				precedent = id
 			end
 		end)
 

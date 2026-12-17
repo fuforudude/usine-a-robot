@@ -18,13 +18,15 @@ return function()
 	end
 
 	describe("types débloqués", function()
-		it("sont les 15 types de robots, dans l'ordre d'achat", function()
+		it("sont les 20 types de robots, dans l'ordre d'achat", function()
 			local ordre = EquipeCombat.ordre()
-			expect(#ordre).to.equal(15)
+			expect(#ordre).to.equal(20)
 			expect(ordre[1]).to.equal("presse_boulons")
 			expect(ordre[10]).to.equal("chaine_robots")
 			expect(ordre[11]).to.equal("atelier_drones")
 			expect(ordre[15]).to.equal("forge_colosses")
+			expect(ordre[16]).to.equal("atelier_cyborgs")
+			expect(ordre[20]).to.equal("forge_leviathans")
 		end)
 
 		it("se déduisent des achats : un robot dont la machine n'est pas achetée n'est pas proposé", function()

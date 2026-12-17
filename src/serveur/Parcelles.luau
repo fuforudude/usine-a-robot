@@ -20,6 +20,7 @@ type Parcelle = {
 	boutons: { [string]: BasePart }, -- étages compris (ceux que la carte contient)
 	batiments: { [string]: Instance },
 	etages: { [number]: Instance }, -- structure de chaque étage que la carte contient
+	trappes: { [BasePart]: Instance }, -- trappe de chaque étage sur le trou de la cage d'ascenseur -> son parent
 	proprietaire: Player?,
 	plaque: BasePart?, -- plaque du collecteur, si la carte en a une
 	suiviPersonnage: RBXScriptConnection?,
@@ -32,6 +33,7 @@ export type SurPlaque = (joueur: Player) -> ()
 
 local DELAI_CARTE = 30 -- s d'attente, au total, des instances de la carte
 local DELAI_PERSONNAGE = 10 -- s
+local DELAI_STREAMING = 3 -- s au plus d'attente du streaming avant de téléporter ; au-delà, le client finit d'attendre seul
 local PORTEE_BOUTON = 10 -- studs entre le personnage et le bouton : un faux contact à distance est ignoré
 local MARGE_PLAQUE = 1 -- studs autour de l'emprise de la plaque où le sondage compte encore le propriétaire dessus
 local HAUTEUR_PLAQUE = 8 -- studs au plus, au-dessus ou au-dessous de la plaque, de la racine du personnage
@@ -133,6 +135,10 @@ local function chargerEtage(parcelle: Parcelle, numero: number, plan: Dispositio
 		return
 	end
 	parcelle.etages[numero] = structure
+	local trappe = structure:FindFirstChild(NOMS.trappeAscenseur)
+	if trappe and trappe:IsA("BasePart") then
+		parcelle.trappes[trappe] = structure
+	end
 	for id, bouton in boutons do
 		parcelle.boutons[id] = bouton
 	end
@@ -153,6 +159,7 @@ local function charger(numero: number, modele: Instance, limite: number): Parcel
 		boutons = {},
 		batiments = {},
 		etages = {},
+		trappes = {},
 		proprietaire = nil,
 		plaque = nil,
 		suiviPersonnage = nil,
@@ -196,6 +203,22 @@ local function masquer(parcelle: Parcelle)
 	end
 end
 
+-- StreamingEnabled : la parcelle (ModelStreamingMode PersistentPerPlayer, posé par World) ne quitte jamais le client de
+-- son propriétaire ; chez les autres, elle arrive et part d'un bloc. Sans effet sur une carte qui n'a pas ce mode.
+local function persistance(parcelle: Parcelle, joueur: Player, garder: boolean)
+	local modele = parcelle.modele
+	if modele:IsA("Model") then
+		local methode = if garder then modele.AddPersistentPlayer else modele.RemovePersistentPlayer
+		pcall(methode, modele, joueur)
+	end
+end
+
+-- Envoie au client ce qui entoure ce point avant d'y poser le personnage : attend, DELAI_STREAMING s au plus. Passé ce
+-- délai, le client attend la suite sans tomber (Workspace.StreamingIntegrityMode). Sans StreamingEnabled : immédiat.
+local function precharger(joueur: Player, cible: CFrame)
+	pcall(joueur.RequestStreamAroundAsync, joueur, cible.Position, DELAI_STREAMING)
+end
+
 -- Pose le personnage sur sa parcelle une fois que Roblox l'a placé à l'apparition de la carte (après CharacterAdded).
 local function placer(joueur: Player, personnage: Model)
 	local limite = os.clock() + DELAI_PERSONNAGE
@@ -207,7 +230,10 @@ local function placer(joueur: Player, personnage: Model)
 	end
 	task.wait()
 	local parcelle = parJoueur[joueur]
-	if parcelle and joueur.Character == personnage then
+	if parcelle then
+		precharger(joueur, parcelle.apparition)
+	end
+	if parcelle and parJoueur[joueur] == parcelle and joueur.Character == personnage then
 		personnage:PivotTo(parcelle.apparition)
 	end
 end
@@ -221,6 +247,7 @@ function Parcelles.attribuer(joueur: Player): boolean
 			parcelle.modele:SetAttribute(ATTRIBUTS.proprietaireId, joueur.UserId)
 			parcelle.modele:SetAttribute(ATTRIBUTS.proprietaireNom, joueur.DisplayName)
 			joueur:SetAttribute(ATTRIBUTS.parcelle, parcelle.numero)
+			persistance(parcelle, joueur, true)
 			parcelle.suiviPersonnage = joueur.CharacterAdded:Connect(function(personnage)
 				placer(joueur, personnage)
 			end)
@@ -245,6 +272,7 @@ function Parcelles.liberer(joueur: Player)
 		parcelle.suiviPersonnage = nil
 	end
 	masquer(parcelle)
+	persistance(parcelle, joueur, false)
 	parcelle.modele:SetAttribute(ATTRIBUTS.proprietaireId, 0)
 	parcelle.modele:SetAttribute(ATTRIBUTS.proprietaireNom, "")
 	joueur:SetAttribute(ATTRIBUTS.parcelle, nil)
@@ -273,11 +301,24 @@ function Parcelles.afficher(joueur: Player, achats: Regles.Achats, etages: numbe
 	for numero, structure in parcelle.etages do
 		structure.Parent = if numero <= etages then dossier else nil
 	end
+	-- La cage de l'ascenseur remplace la trappe qui bouche son trou dans chaque plancher.
+	for trappe, parent in parcelle.trappes do
+		trappe.Parent = if achats[Disposition.ASCENSEUR.id] then nil else parent
+	end
 end
 
---- Pose le personnage vivant du joueur à cet endroit, ou à l'apparition de sa parcelle (nil). Sans effet sans parcelle
---- ou sans personnage.
-function Parcelles.deplacer(joueur: Player, cible: CFrame?)
+--- Envoie au client du joueur ce qui entoure cet endroit, ou l'apparition de sa parcelle (nil), avant Parcelles.poser.
+--- Attend (DELAI_STREAMING s au plus) : tout est à revérifier après. Sans effet sans parcelle.
+function Parcelles.precharger(joueur: Player, cible: CFrame?)
+	local parcelle = parJoueur[joueur]
+	if parcelle then
+		precharger(joueur, cible or parcelle.apparition)
+	end
+end
+
+--- Pose le personnage du joueur à cet endroit, ou à l'apparition de sa parcelle (nil), sans attente (Parcelles.precharger
+--- avant). Sans effet sans parcelle ou sans personnage.
+function Parcelles.poser(joueur: Player, cible: CFrame?)
 	local parcelle, personnage = parJoueur[joueur], joueur.Character
 	if parcelle and personnage and personnage.Parent then
 		personnage:PivotTo(cible or parcelle.apparition)

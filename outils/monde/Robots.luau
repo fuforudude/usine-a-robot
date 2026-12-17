@@ -340,6 +340,94 @@ return function(R, _Disposition, Reglages)
 				piece(m, "Bras", { 0.4, 1.1, 0.5 }, { 1, 1.15, 0 }, rgb(60, 50, 50))
 			end,
 		},
+		-- Étage 2 (spec 2026-12-17-etage-2-ascenseur) : palette néon (magenta, émeraude, ivoire et or, cuivre, bleu abysse),
+		-- une silhouette chacun : mi-humain, araignée de guet, chevalier, géant à fournaise, serpent de mer.
+		-- Cyborg magenta, moitié droite du visage en chrome à l'œil rouge, bras et jambe droits mécaniques.
+		atelier_cyborgs = {
+			pieces = function(m)
+				local chrome = rgb(205, 212, 222)
+				piece(m, "Jambe", { 0.32, 0.8, 0.38 }, { -0.24, 0.4, 0 }, SOMBRE)
+				piece(m, "Jambe", { 0.32, 0.8, 0.38 }, { 0.24, 0.4, 0 }, chrome)
+				piece(m, "Corps", { 0.95, 0.85, 0.6 }, { 0, 1.225, 0 }, rgb(215, 70, 150))
+				piece(m, "Tete", { 0.6, 0.55, 0.55 }, { 0, 1.95, 0 }, rgb(240, 150, 190))
+				piece(m, "Plaque", { 0.32, 0.6, 0.6 }, { 0.16, 1.95, 0 }, chrome, { materiau = MATERIAU.Foil })
+				piece(m, "Oeil", { 0.14, 0.14, 0.06 }, { 0.16, 2, -0.32 }, ROUGE, NEON)
+				piece(m, "Bras", { 0.22, 0.8, 0.26 }, { -0.6, 1.2, 0 }, rgb(215, 70, 150))
+				piece(m, "Bras", { 0.28, 0.85, 0.32 }, { 0.63, 1.17, 0 }, chrome, { materiau = MATERIAU.Foil })
+			end,
+		},
+		-- Sentinelle émeraude : araignée de guet sur quatre pattes inclinées, tête ronde à grosse lentille, antenne.
+		atelier_sentinelles = {
+			pieces = function(m)
+				local inclinaison, demi = math.rad(25), { 0.08, 0.55 } -- pattes de 0,16 x 1,1, pied posé à y = 0
+				local y = demi[2] * math.cos(inclinaison) + demi[1] * math.sin(inclinaison)
+				for _, p in
+					{
+						{ 0.55, 0, { 0, 0, 25 } },
+						{ -0.55, 0, { 0, 0, -25 } },
+						{ 0, 0.55, { -25, 0, 0 } },
+						{ 0, -0.55, { 25, 0, 0 } },
+					}
+				do
+					piece(m, "Patte", { 0.16, 1.1, 0.16 }, { p[1], y, p[2] }, SOMBRE, { angles = p[3] })
+				end
+				piece(m, "Corps", { 0.9, 0.45, 0.9 }, { 0, 1.25, 0 }, rgb(40, 180, 130))
+				piece(m, "Tete", { 0.85, 0.85, 0.85 }, { 0, 1.8, 0 }, rgb(30, 140, 105), { boule = true })
+				piece(
+					m,
+					"Oeil",
+					{ 0.5, 0.5, 0.14 },
+					{ 0, 1.82, -0.38 },
+					rgb(150, 255, 120),
+					{ axe = "Z", materiau = MATERIAU.Neon }
+				)
+				piece(m, "Antenne", { 0.05, 0.35, 0.05 }, { 0.2, 2.2, 0.05 }, SOMBRE, { axe = "Y" })
+			end,
+		},
+		-- Gardien ivoire : chevalier au bouclier d'or (gauche) et à la lance (droite), fente de visière ambre, cimier.
+		atelier_gardiens = {
+			pieces = function(m)
+				local ivoire = rgb(235, 225, 200)
+				piece(m, "Jambe", { 0.34, 0.8, 0.4 }, { -0.25, 0.4, 0 }, SOMBRE)
+				piece(m, "Jambe", { 0.34, 0.8, 0.4 }, { 0.25, 0.4, 0 }, SOMBRE)
+				piece(m, "Corps", { 1, 0.9, 0.65 }, { 0, 1.25, 0 }, ivoire)
+				piece(m, "Tete", { 0.55, 0.55, 0.55 }, { 0, 1.975, 0 }, ivoire)
+				piece(m, "Oeil", { 0.45, 0.1, 0.06 }, { 0, 2, -0.29 }, rgb(255, 170, 40), NEON)
+				piece(m, "Cimier", { 0.12, 0.2, 0.6 }, { 0, 2.3, 0 }, OR)
+				piece(m, "Bouclier", { 0.12, 0.95, 0.75 }, { -0.66, 1.2, -0.05 }, OR, { materiau = MATERIAU.Foil })
+				piece(m, "Lance", { 0.08, 2.2, 0.08 }, { 0.62, 1.1, -0.1 }, ACIER, { axe = "Y" })
+			end,
+		},
+		-- Géant de cuivre, trapu, fournaise lumineuse au ventre, tête ronde : remplit les 2,4 studs.
+		fonderie_geants = {
+			pieces = function(m)
+				local cuivre, fer = rgb(190, 105, 60), rgb(70, 55, 45)
+				piece(m, "Jambe", { 0.55, 0.65, 0.6 }, { -0.42, 0.325, 0 }, fer)
+				piece(m, "Jambe", { 0.55, 0.65, 0.6 }, { 0.42, 0.325, 0 }, fer)
+				piece(m, "Corps", { 1.5, 1.15, 1 }, { 0, 1.225, 0 }, cuivre)
+				piece(m, "Fournaise", { 0.8, 0.5, 0.06 }, { 0, 1.15, -0.52 }, ORANGE, NEON)
+				piece(m, "Tete", { 0.6, 0.6, 0.6 }, { 0, 2, 0 }, rgb(150, 80, 45), { boule = true })
+				piece(m, "Oeil", { 0.36, 0.1, 0.06 }, { 0, 2.03, -0.29 }, JAUNE, NEON)
+				piece(m, "Bras", { 0.42, 1.2, 0.5 }, { -0.97, 1.15, 0 }, fer)
+				piece(m, "Bras", { 0.42, 1.2, 0.5 }, { 0.97, 1.15, 0 }, fer)
+			end,
+		},
+		-- Léviathan bleu abysse : serpent de mer dressé sur sa queue, gueule en avant, bandeau d'yeux cyan, nageoires.
+		forge_leviathans = {
+			pieces = function(m)
+				local abysse, nageoire = rgb(24, 70, 120), rgb(40, 170, 180)
+				piece(m, "Queue", { 0.55, 0.6, 0.8 }, { 0, 0.3, 0.8 }, abysse)
+				piece(m, "Corps", { 1, 0.8, 1 }, { 0, 0.95, 0 }, abysse)
+				piece(m, "Tete", { 0.8, 0.55, 0.85 }, { 0, 1.75, -0.5 }, abysse)
+				piece(m, "Machoire", { 0.7, 0.18, 0.7 }, { 0, 1.38, -0.58 }, rgb(16, 44, 80))
+				piece(m, "Oeil", { 0.75, 0.12, 0.06 }, { 0, 1.85, -0.94 }, CYAN, NEON)
+				piece(m, "Nageoire", { 0.1, 0.6, 0.7 }, { 0, 1.6, 0.25 }, nageoire, { angles = { 30, 0, 0 } })
+				for _, cote in { -1, 1 } do
+					local options = { angles = { 0, 0, -20 * cote } }
+					piece(m, "Aileron", { 0.6, 0.08, 0.4 }, { 0.75 * cote, 0.9, 0 }, nageoire, options)
+				end
+			end,
+		},
 	}
 
 	-- Les marques, posées d'après la boîte de Corps (c) et de Tete (t) : chacune a sa place.
@@ -481,6 +569,55 @@ return function(R, _Disposition, Reglages)
 		end,
 		noyau_quantique = function()
 			return { Couleur = rgb(170, 90, 255), Matiere = "Neon", Cible = "Oeil" }
+		end,
+		-- Étage 2 : aimant en fer à cheval au dos, cœur de fusion devant le corps, nuée de nanites autour de la tête,
+		-- matrice lumineuse sur la tête, corps et tête en verre noir (singularité).
+		aimants_supra = function(d, c)
+			local y, z = c.y, c.dos + 0.07
+			piece(d, "Pole", { 0.16, c.h * 0.45, 0.14 }, { -c.l * 0.18, y, z }, ROUGE)
+			piece(d, "Pole", { 0.16, c.h * 0.45, 0.14 }, { c.l * 0.18, y, z }, BLEU)
+			piece(d, "Champ", { c.l * 0.36 - 0.16, 0.08, 0.08 }, { 0, y, z }, CYAN, NEON)
+		end,
+		reacteur_fusion = function(d, c)
+			local diametre = math.min(c.l, c.h) * 0.32
+			local y = c.y + c.h * 0.08
+			piece(d, "Confinement", { diametre * 1.5, diametre * 1.5, 0.06 }, { 0, y, c.avant - 0.03 }, ACIER, {
+				axe = "Z",
+			})
+			piece(
+				d,
+				"Fusion",
+				{ diametre, diametre, diametre },
+				{ 0, y, c.avant - diametre * 0.25 },
+				rgb(255, 210, 130),
+				{
+					boule = true,
+					materiau = MATERIAU.Neon,
+				}
+			)
+		end,
+		nanites = function(d, _, t)
+			local essaim = {
+				{ t.x - t.l / 2 - 0.12, t.y + t.h * 0.25, t.z },
+				{ t.x + t.l / 2 + 0.14, t.y - t.h * 0.1, t.z - t.p * 0.25 },
+				{ t.x + t.l * 0.2, t.y + t.h * 0.3, t.avant - 0.12 },
+			}
+			for _, centre in essaim do
+				piece(d, "Nanite", { 0.12, 0.12, 0.12 }, centre, rgb(120, 255, 200), {
+					materiau = MATERIAU.Neon,
+					angles = { 45, 45, 0 },
+				})
+			end
+		end,
+		matrice_neurale = function(d, _, t)
+			piece(d, "Matrice", { t.l * 0.7, 0.06, t.p * 0.7 }, { t.x, t.haut + 0.03, t.z }, rgb(230, 70, 200), NEON)
+			piece(d, "Lien", { 0.14, 0.14, 0.14 }, { t.x, t.y, t.dos + 0.05 }, rgb(230, 70, 200), {
+				boule = true,
+				materiau = MATERIAU.Neon,
+			})
+		end,
+		singularite = function()
+			return { Couleur = rgb(28, 16, 48), Matiere = "Glass", Cible = "Corps,Tete" }
 		end,
 	}
 

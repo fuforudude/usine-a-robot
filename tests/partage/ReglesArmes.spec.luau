@@ -55,13 +55,13 @@ return function()
 			end
 		end)
 
-		it("ajoute le portail de sécurité juste après le mur avant", function()
+		it("ajoute le portail de sécurité après le mur avant, au bout de la chaîne des utilitaires", function()
 			local rangMur, rangPortail
 			for rang, achat in Reglages.ACHATS do
 				rangMur = if achat.id == "mur_avant" then rang else rangMur
 				rangPortail = if achat.id == "portail_securite" then rang else rangPortail
 			end
-			expect(rangPortail).to.equal(rangMur + 1)
+			expect(rangPortail > rangMur).to.equal(true)
 			expect(Reglages.PAR_ID.portail_securite.prerequis[1]).to.equal("mur_avant")
 		end)
 

@@ -359,4 +359,106 @@ return function()
 			expect(Profils.lire(copie(profil)).achats.portail_securite).to.equal(true)
 		end)
 	end)
+
+	-- Étage 2 (spec 2026-12-17-etage-2-ascenseur, critère 7) : aucun changement de forme, donc pas de migration.
+	describe("Étage 2 et ascenseur", function()
+		local function tout(etages)
+			local achats = {}
+			for n = 0, etages do
+				for _, achat in Reglages.catalogue(n) do
+					achats[achat.id] = true
+				end
+			end
+			return achats
+		end
+
+		it("garde la version du profil : une sauvegarde d'avant l'étage 2 se lit telle quelle", function()
+			expect(Reglages.DONNEES.version).to.equal(3)
+			local avant = {
+				version = 3,
+				argent = 1e8,
+				collecteur = 5,
+				achats = tout(1),
+				etages = 1,
+				combat = {
+					niveauMax = 0,
+					trophees = 0,
+					pieces = 0,
+					ameliorations = {},
+				},
+				dernierDepart = 0,
+			}
+			local profil = assert(Profils.lire(copie(avant)))
+			expect(profil.etages).to.equal(1)
+			expect(profil.argent).to.equal(1e8)
+			expect(profil.achats.mur_avant_etage_1).to.equal(true)
+			expect(Regles.boutonVisible("etage_2", profil.achats, profil.etages)).to.equal(true)
+		end)
+
+		it("sauvegarde l'étage 2 et l'ascenseur comme les autres achats", function()
+			local profil = assert(Profils.lire({
+				version = 3,
+				argent = 1e15,
+				collecteur = 0,
+				achats = tout(1),
+				etages = 1,
+				combat = {
+					niveauMax = 0,
+					trophees = 0,
+					pieces = 0,
+					ameliorations = {},
+				},
+				dernierDepart = 0,
+			}))
+			expect(Profils.acheter(profil, "etage_2", JOUEUR, JOUEUR)).never.to.be.ok()
+			for _, achat in Reglages.ETAGES[2].achats do
+				expect(Profils.acheter(profil, achat.id, JOUEUR, JOUEUR)).never.to.be.ok()
+			end
+			local relu = assert(Profils.lire(copie(profil)))
+			expect(relu.etages).to.equal(2)
+			expect(relu.achats.ascenseur).to.equal(true)
+			expect(Regles.etageComplet(2, relu.achats)).to.equal(true)
+		end)
+	end)
+
+	-- Progression en chaînes (spec 2026-12-17-progression-parallele, critère 7) : mêmes identifiants, même forme, donc
+	-- aucune migration ; un achat fait avec les anciens prérequis (« hors ordre ») est gardé et ne bloque rien.
+	describe("Chaînes parallèles", function()
+		local function ancienne(achats, etages)
+			return {
+				version = 3,
+				argent = 1e18,
+				collecteur = 0,
+				achats = achats,
+				etages = etages,
+				combat = { niveauMax = 0, trophees = 0, pieces = 0, ameliorations = {} },
+				dernierDepart = 0,
+			}
+		end
+
+		it("lit une sauvegarde « hors ordre » sans migration, avec tous ses achats", function()
+			local achats = {
+				presse_boulons = true,
+				antenne = true, -- arme 2 sans l'arme 1 (l'ancien graphe le permettait)
+				statue_robot = true, -- avant que le mur avant existe
+				ascenseur = true, -- puis un mur : l ordre de la chaîne de l étage 2 a changé
+				mur_gauche_etage_2 = true,
+			}
+			local profil = assert(Profils.lire(ancienne(copie(achats), 2)))
+			expect(profil.version).to.equal(3)
+			for id in achats do
+				expect(profil.achats[id]).to.equal(true)
+			end
+		end)
+
+		it("laisse acheter ce qui manque avant un achat « hors ordre », et le sauvegarde", function()
+			local profil = assert(Profils.lire(ancienne({ presse_boulons = true, antenne = true }, 0)))
+			expect(Regles.boutonVisible("cuve", profil.achats, 0)).to.equal(true)
+			expect(Profils.acheter(profil, "cuve", JOUEUR, JOUEUR)).never.to.be.ok()
+			expect(Profils.acheter(profil, "antenne", JOUEUR, JOUEUR)).to.equal("deja_achete")
+			expect(Regles.boutonVisible("cheminee", profil.achats, 0)).to.equal(true)
+			local relu = assert(Profils.lire(copie(profil)))
+			expect(relu.achats.cuve and relu.achats.antenne).to.equal(true)
+		end)
+	end)
 end

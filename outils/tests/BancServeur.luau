@@ -48,6 +48,7 @@ function Banc.nouveau(options)
 		boutons = {}, -- [parcelle][id] : gardés ici, car masqués ils quittent la carte (étages compris)
 		batiments = {},
 		etages = {}, -- [parcelle][numéro] : structure de l'étage
+		trappes = {}, -- [parcelle][numéro] : trappe de l'étage sur le trou de la cage d'ascenseur
 		plaques = {}, -- [parcelle] : plaque du collecteur (tag PlaqueCollecteur)
 	}
 
@@ -580,11 +581,12 @@ function Banc.nouveau(options)
 			for id in Disposition.BATIMENTS do
 				banc.batiments[n][id] = instance("Model", id, batiments)
 			end
-			banc.etages[n] = {}
+			banc.etages[n], banc.trappes[n] = {}, {}
 			if not options.sansEtages then
 				local dossierEtages = instance("Folder", "Etages", modele)
 				for numero, plan in Disposition.ETAGES do
 					banc.etages[n][numero] = instance("Model", "Etage" .. numero, dossierEtages)
+					banc.trappes[n][numero] = instance("Part", Disposition.NOMS.trappeAscenseur, banc.etages[n][numero])
 					for id, emplacement in plan.boutons do
 						local bouton = instance("Part", id, boutons)
 						local p = Disposition.versMonde(n, emplacement.position)

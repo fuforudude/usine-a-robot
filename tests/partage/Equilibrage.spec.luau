@@ -32,9 +32,9 @@ return function()
 		return math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2)
 	end
 
-	-- Secondes de marche d'un point à l'autre, en ligne droite sur un même étage. D'un étage à l'autre : jusqu'au pied de
-	-- l'escalier, la pente (longueur de l'escalier et hauteur de l'étage), puis du sommet au point (l'escalier monte vers +x,
-	-- Disposition.ETAGES[n].escalier). Seuls le rez-de-chaussée et ses étages sont reliés : ajouter un étage 2 demande son escalier.
+	-- Secondes de marche d'un point à l'autre, en ligne droite sur un même étage. D'un étage à l'autre, à pied (l'ascenseur
+	-- n'est pas compté : il ne fait que raccourcir) : pour chaque étage franchi, jusqu'au pied de son escalier, la pente
+	-- (longueur et hauteur de l'escalier), puis depuis son sommet (l'escalier monte vers +x, Disposition.ETAGES[n].escalier).
 	local function trajet(a, b)
 		if a.etage == b.etage then
 			return distance(a, b) / VITESSE_MARCHE
@@ -43,27 +43,31 @@ return function()
 		if a.etage > b.etage then
 			bas, haut = b, a
 		end
-		assert(bas.etage == 0, "trajet : seuls les étages reliés au rez-de-chaussée sont modélisés")
-		local plan = Disposition.ETAGES[haut.etage]
-		local escalier = plan.escalier
-		local longueur = math.max(escalier.taille.x, escalier.taille.z)
-		local pied = { x = escalier.position.x - longueur / 2, z = escalier.position.z }
-		local sommet = { x = escalier.position.x + longueur / 2, z = escalier.position.z }
-		local pente = math.sqrt(longueur ^ 2 + plan.hauteur ^ 2)
-		return (distance(bas, pied) + pente + distance(sommet, haut)) / VITESSE_MARCHE
+		local metres, ici = 0, bas
+		for n = bas.etage + 1, haut.etage do
+			local escalier = Disposition.ETAGES[n].escalier
+			local longueur = math.max(escalier.taille.x, escalier.taille.z)
+			local pied = { x = escalier.position.x - longueur / 2, z = escalier.position.z }
+			metres += distance(ici, pied) + math.sqrt(longueur ^ 2 + escalier.taille.y ^ 2)
+			ici = { x = escalier.position.x + longueur / 2, z = escalier.position.z }
+		end
+		return (metres + distance(ici, haut)) / VITESSE_MARCHE
 	end
 
-	-- Le joueur choisit un bouton visible par `choisir(visibles, achats)` (visibles : dans l'ordre du catalogue, puis le
-	-- bouton d'étage, de la forme { id, prix }) jusqu'à finir l'étage `dernier` (0 : rez-de-chaussée). Il joue
+	-- Le joueur choisit un bouton visible par `choisir(visibles, achats, possibles)` (visibles : dans l'ordre du catalogue,
+	-- puis le bouton d'étage, de la forme { id, prix } ; possibles : ceux d'entre eux qu'il paierait en ATTENTE_MAX
+	-- secondes au plus, à son revenu du moment, argent et collecteur compris) jusqu'à finir l'étage `dernier` (0 :
+	-- rez-de-chaussée). Il joue
 	-- activement : si son argent suffit, il va droit au bouton (trajet à pied depuis où il est) ; sinon il va à la plaque du collecteur, la vide
 	-- dès que argent + collecteur paient l'achat, puis va au bouton. Les ventes vont au collecteur, jamais à l'argent.
 	-- Rend la durée en secondes jusqu'au dernier achat, la plus longue attente entre deux achats (la première comptée
-	-- depuis le début de la partie), les achats faits, l'instant de l'achat de chaque étage et la liste des achats (id, attente, instant, revenu juste après).
+	-- depuis le début de la partie), les achats faits, l'instant de l'achat de chaque étage, la liste des achats (id, attente, instant, revenu juste après)
+	-- et, à chaque choix, le nombre de boutons visibles et possibles.
 	local function simuler(choisir, dernier)
 		local argent, collecteur, temps, dernierAchat, pireAttente = 0, 0, 0, 0, 0
 		local achats, etages = Regles.achatsDeDepart(), 0
 		local chaine = Chaine.neuve()
-		local iteration, cible, achatsEtages, attentes = 0, nil, {}, {}
+		local iteration, cible, achatsEtages, attentes, choix = 0, nil, {}, {}, {}
 		local arriveePlaque, achatPrevu, ici = nil, nil, DEPART
 		while etages < (dernier or 0) or not Regles.etageComplet(dernier or 0, achats) do
 			iteration += 1
@@ -82,7 +86,15 @@ return function()
 						table.insert(visibles, etage)
 					end
 				end
-				cible = choisir(visibles, achats)
+				local budget = argent + collecteur + ATTENTE_MAX * Regles.revenuParSeconde(achats)
+				local possibles = {}
+				for _, achat in visibles do
+					if achat.prix <= budget then
+						table.insert(possibles, achat)
+					end
+				end
+				table.insert(choix, { visibles = #visibles, possibles = #possibles })
+				cible = choisir(visibles, achats, possibles)
 				if argent >= cible.prix then
 					achatPrevu = dernierAchat + trajet(ici, pointBouton(cible.id))
 				else
@@ -114,7 +126,7 @@ return function()
 				cible, arriveePlaque, achatPrevu, ici = nil, nil, nil, pointBouton(cible.id)
 			end
 		end
-		return temps, pireAttente, achats, achatsEtages, attentes
+		return temps, pireAttente, achats, achatsEtages, attentes, choix
 	end
 
 	-- Le visible de plus petite note (le premier du catalogue en cas d'égalité).
@@ -135,9 +147,23 @@ return function()
 		return table.find(Reglages.CATALOGUE, achat) or 0 -- le bouton d'étage n'est visible que seul
 	end)
 
+	-- Un mauvais ordre parmi les achats possibles (spec 2026-12-17-progression-parallele : toutes les chaînes sont
+	-- visibles, seul le prix freine) : le joueur prend, parmi ce qu'il paierait en 30 s, celui de plus petite note ; s'il
+	-- n'y en a aucun, le moins cher des visibles. Un joueur qui attendrait des heures un achat hors de prix (le canon à
+	-- plasma dès la première minute) n'est pas simulé : chaque chaîne montre aussi son prochain achat, moins cher.
+	local function parmiPossibles(noter)
+		local mauvais = parNote(noter)
+		local moinsCher = parNote(function(achat)
+			return achat.prix
+		end)
+		return function(visibles, achats, possibles)
+			return if #possibles > 0 then mauvais(possibles, achats) else moinsCher(visibles, achats)
+		end
+	end
+
 	-- Les décors (et les armes) avant les machines, puis par prix croissant (signe 1) ou décroissant (signe -1).
 	local function decorsDabord(signe)
-		return parNote(function(achat)
+		return parmiPossibles(function(achat)
 			return (if achat.effet.genre == "decor" or achat.effet.genre == "arme" then -1e12 else 0)
 				+ signe * achat.prix
 		end)
@@ -146,13 +172,16 @@ return function()
 	local MAUVAIS_ORDRES = {
 		["décors d'abord, le moins cher"] = decorsDabord(1),
 		["décors d'abord, le plus cher"] = decorsDabord(-1),
-		["le plus cher d'abord"] = parNote(function(achat)
+		["le plus cher d'abord"] = parmiPossibles(function(achat)
 			return -achat.prix
 		end),
-		["le moins rentable d'abord"] = parNote(function(achat, achats)
+		["le moins rentable d'abord"] = parmiPossibles(function(achat, achats)
 			local apres = table.clone(achats)
 			apres[achat.id] = true
-			return (Regles.revenuParSeconde(apres, 0) - Regles.revenuParSeconde(achats, 0)) / achat.prix
+			return (Regles.revenuParSeconde(apres) - Regles.revenuParSeconde(achats)) / achat.prix
+		end),
+		["le moins cher d'abord"] = parNote(function(achat)
+			return achat.prix
 		end),
 	}
 
@@ -189,7 +218,17 @@ return function()
 		it(
 			"les trajets viennent du plan : à vol d'oiseau en bas, par l'escalier pour monter, dans les deux sens",
 			function()
-				local pireBas, pireHaut = 0, 0
+				local pireBas, pireHaut, pire2 = 0, 0, 0
+				for id in Disposition.ETAGES[2].boutons do
+					local bouton = pointBouton(id)
+					expect(math.abs(trajet(PLAQUE, bouton) - trajet(bouton, PLAQUE)) < 1e-9).to.equal(true)
+					if bouton.etage == 2 then
+						-- par les deux escaliers : plus long que jusqu'au palier de l'étage 1
+						local palier = { x = Disposition.ETAGES[1].escalier.position.x + 16, z = 47, etage = 1 }
+						expect(trajet(PLAQUE, bouton) > trajet(PLAQUE, palier)).to.equal(true)
+						pire2 = math.max(pire2, trajet(PLAQUE, bouton))
+					end
+				end
 				for id in Disposition.BOUTONS do
 					local bouton = pointBouton(id)
 					expect(trajet(PLAQUE, bouton)).to.equal(trajet(bouton, PLAQUE))
@@ -206,21 +245,26 @@ return function()
 				end
 				print(
 					string.format(
-						"[Équilibrage] plaque au bouton le plus loin : %.1f s en bas, %.1f s à l'étage 1",
+						"[Équilibrage] plaque au bouton le plus loin : %.1f s en bas, %.1f s à l'étage 1, %.1f s à l'étage 2",
 						pireBas,
-						pireHaut
+						pireHaut,
+						pire2
 					)
 				)
-				expect(pireBas > 0 and pireHaut > pireBas).to.equal(true)
+				expect(pireBas > 0 and pireHaut > pireBas and pire2 > pireHaut).to.equal(true)
 			end
 		)
 
 		it(
-			"les murs ajoutés (mur avant, et les quatre murs de l'étage 1) sont achetés en moins de 30 s, trajets compris",
+			"les murs ajoutés (mur avant, les murs des étages 1 et 2) et l'ascenseur sont achetés en moins de 30 s, trajets compris",
 			function()
 				local _, _, _, _, attentes = simuler(ordrePrevu, #Reglages.ETAGES)
-				local MURS =
-					{ "mur_avant", "mur_gauche_etage_1", "mur_droit_etage_1", "mur_fond_etage_1", "mur_avant_etage_1" }
+				local MURS = { "mur_avant", "ascenseur" }
+				for n = 1, 2 do
+					for _, cote in { "gauche", "droit", "fond", "avant" } do
+						table.insert(MURS, `mur_{cote}_etage_{n}`)
+					end
+				end
 				for _, id in MURS do
 					local attente
 					for _, a in attentes do
@@ -240,6 +284,35 @@ return function()
 					)
 					expect(attente ~= nil and attente <= ATTENTE_MAX).to.equal(true)
 				end
+			end
+		)
+
+		it(
+			"laisse plusieurs achats possibles la plupart du temps : au moins 2 payables en 30 s à 3 choix sur 4",
+			function()
+				local _, _, _, _, _, choix = simuler(ordrePrevu, #Reglages.ETAGES)
+				local plusieurs, visibles, comptes = 0, 0, {}
+				for _, c in choix do
+					plusieurs += if c.possibles >= 2 then 1 else 0
+					visibles += c.visibles
+					comptes[c.possibles] = (comptes[c.possibles] or 0) + 1
+				end
+				local repartition = {}
+				for n = 0, 10 do
+					if comptes[n] then
+						table.insert(repartition, `{n} : {comptes[n]}`)
+					end
+				end
+				print(
+					string.format(
+						"[Équilibrage] %d choix ; 2 achats possibles ou plus à %.0f %% d'entre eux ; %.1f boutons visibles en moyenne ; achats possibles (nombre : choix) %s",
+						#choix,
+						100 * plusieurs / #choix,
+						visibles / #choix,
+						table.concat(repartition, ", ")
+					)
+				)
+				expect(plusieurs / #choix >= 0.75).to.equal(true)
 			end
 		)
 
@@ -281,6 +354,35 @@ return function()
 				sans.chaine_robots = nil
 				return sans
 			end)())
+
+		it(
+			"l'étage 2 suit la même règle : sa 1re machine produit plus que la forge de colosses, sa dernière environ 20 fois plus",
+			function()
+				local function etage2(id)
+					local achats = { [id] = true }
+					for _, achat in Reglages.ETAGES[2].achats do
+						if achat.effet.genre == "ameliorateur" then
+							achats[achat.id] = true
+						end
+					end
+					return Regles.revenuParSeconde(achats)
+				end
+				local forge = production("forge_colosses")
+				local premiere, derniere = etage2("atelier_cyborgs"), etage2("forge_leviathans")
+				print(
+					string.format(
+						"[Équilibrage] forge de colosses %.0f /s ; étage 2 complet : 1re machine %.0f /s (x%.2f), dernière %.0f /s (x%.1f)",
+						forge,
+						premiere,
+						premiere / forge,
+						derniere,
+						derniere / forge
+					)
+				)
+				expect(premiere > forge).to.equal(true)
+				expect(derniere / forge >= 18 and derniere / forge <= 22).to.equal(true)
+			end
+		)
 
 		it(
 			"sa première machine produit plus que la chaîne de robots du bas, sa dernière environ 20 fois plus",

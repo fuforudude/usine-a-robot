@@ -43,6 +43,7 @@ return function(R, Disposition)
 	for numero, o in Disposition.ARENES do
 		local accent = ACCENTS[(numero - 1) % #ACCENTS + 1]
 		local arene = nouveau("Model", NOMS.prefixeArene .. numero, racine)
+		arene.ModelStreamingMode = R.Enum.ModelStreamingMode.Atomic -- streaming : l'arène arrive entière
 		local origine = R.CFrame.new(o.x, o.y, o.z)
 
 		-- Une pièce dans le repère de l'arène. options : axe ("X", "Y", "Z" : cylindre, taille vue), boule, angles
