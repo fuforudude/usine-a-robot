@@ -101,4 +101,22 @@ return function()
 			expect(ArgentTest.montant(achats, 0, 100, 40 + premier)).to.equal(0)
 		end)
 	end)
+
+	describe("Pas de vol sur un testeur en production", function()
+		it("en production, le testeur est protégé : son tueur ne prend rien", function()
+			expect(ArgentTest.protegeDuVol(false, 1, COMPTE)).to.equal(true)
+		end)
+
+		it("sur la place de test, le testeur est volé normalement", function()
+			expect(ArgentTest.protegeDuVol(false, Reglages.TEST.placeId, COMPTE)).to.equal(false)
+		end)
+
+		it("dans Studio, le testeur est volé normalement", function()
+			expect(ArgentTest.protegeDuVol(true, 1, COMPTE)).to.equal(false)
+		end)
+
+		it("un non-testeur en production est volé", function()
+			expect(ArgentTest.protegeDuVol(false, 1, AUTRE)).to.equal(false)
+		end)
+	end)
 end

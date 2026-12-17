@@ -8,10 +8,12 @@
 local CollectionService = game:GetService("CollectionService")
 local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
+local ArgentTest = require(ReplicatedStorage.Partage.ArgentTest)
 local Disposition = require(ReplicatedStorage.Partage.Disposition)
 local Nombres = require(ReplicatedStorage.Partage.Nombres)
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
@@ -190,6 +192,10 @@ local function solder(victime: Player, depart: boolean)
 	end
 	-- Aucune attente entre la lecture et les deux écritures.
 	local montant = ReglesArmes.butin(tueur, victime, profilVictime.argent)
+	-- Un testeur en production n'est pas volé (spec argent de test, « Après la relecture »).
+	if ArgentTest.protegeDuVol(RunService:IsStudio(), game.PlaceId, victime.UserId) then
+		montant = 0
+	end
 	if montant == 0 then
 		return
 	end
