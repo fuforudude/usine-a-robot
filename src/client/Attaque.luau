@@ -37,7 +37,15 @@ local predits: { [number]: Vector3 } = {} -- bout du trajet prédit (depuis la r
 local numero = 0 -- coups envoyés par ce client : relie l'Impact d'un projectile à son affichage prédit
 
 -- Une épaule en plein geste : sa jointure, son repère dans le torse, l'Animator du personnage et le début du geste.
-type Bras = { jointure: Instance, repere: CFrame, animateur: Animator?, debut: number }
+-- La jointure est rangée selon son genre (contrainte ou moteur), les deux ayant un Transform.
+type Bras = {
+	jointure: Instance,
+	contrainte: AnimationConstraint?,
+	moteur: Motor6D?,
+	repere: CFrame,
+	animateur: Animator?,
+	debut: number,
+}
 local bras: { Bras } = {}
 
 local Attaque = {}
@@ -74,11 +82,12 @@ local function poserBras()
 			table.remove(bras, i)
 		elseif not (enCours.animateur and enCours.animateur.EvaluationThrottled) then
 			local decalage = Ressenti.leverBras(enCours.repere, Ressenti.angleBras(t))
-			local jointure = enCours.jointure
-			if jointure:IsA("AnimationConstraint") then
-				jointure.Transform = decalage * jointure.Transform
-			elseif jointure:IsA("Motor6D") then
-				jointure.Transform = decalage * jointure.Transform
+			local contrainte, moteur = enCours.contrainte, enCours.moteur
+			if contrainte then
+				contrainte.Transform = decalage * contrainte.Transform
+			end
+			if moteur then
+				moteur.Transform = decalage * moteur.Transform
 			end
 		end
 	end
@@ -96,7 +105,14 @@ local function leverBras(personnage: Model)
 		end
 	end
 	local animateur = personnage:FindFirstChildWhichIsA("Animator", true)
-	table.insert(bras, { jointure = jointure, repere = repere, animateur = animateur, debut = os.clock() })
+	table.insert(bras, {
+		jointure = jointure,
+		contrainte = if jointure:IsA("AnimationConstraint") then jointure else nil,
+		moteur = if jointure:IsA("Motor6D") then jointure else nil,
+		repere = repere,
+		animateur = animateur,
+		debut = os.clock(),
+	})
 end
 
 -- Fait bouger l'arme dans la main : la soudure RightGrip (créée par Roblox à l'équipement) tient la poignée, on déplace
