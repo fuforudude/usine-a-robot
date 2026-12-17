@@ -26,3 +26,6 @@ L'utilisateur veut tout essayer vite (armes, portail, étages) sans attendre la 
 ## Tâches
 1. **Gameplay** : remote, droit (`RunService:IsStudio()` ou `game.PlaceId == TEST.placeId` ou UserId dans `TEST.comptes`), calcul du montant (règle pure testée), crédit du collecteur, `testeur` dans l'état.
 2. **UI** : bouton discret, lisible sur ordinateur, mobile et manette, visible seulement si `etat.testeur`, texte dans `Textes.luau`.
+
+## Après la relecture (2026-12-17)
+- Hors Studio et hors place de test (donc en production), un joueur qui a droit au bouton ne peut pas être volé à sa mort : il reste attaquable, mais aucun argent ne passe à son tueur (ni au dernier attaquant). Sur la place de test et dans Studio, le vol reste normal. Option écartée : accepter qu'un tueur récupère de l'argent de test en production.
