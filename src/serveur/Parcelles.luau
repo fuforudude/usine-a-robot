@@ -33,6 +33,7 @@ export type SurPlaque = (joueur: Player) -> ()
 
 local DELAI_CARTE = 30 -- s d'attente, au total, des instances de la carte
 local DELAI_PERSONNAGE = 10 -- s
+local DELAI_STREAMING = 3 -- s au plus d'attente du streaming avant de téléporter ; au-delà, le client finit d'attendre seul
 local PORTEE_BOUTON = 10 -- studs entre le personnage et le bouton : un faux contact à distance est ignoré
 local MARGE_PLAQUE = 1 -- studs autour de l'emprise de la plaque où le sondage compte encore le propriétaire dessus
 local HAUTEUR_PLAQUE = 8 -- studs au plus, au-dessus ou au-dessous de la plaque, de la racine du personnage
@@ -212,10 +213,10 @@ local function persistance(parcelle: Parcelle, joueur: Player, garder: boolean)
 	end
 end
 
--- Le client reçoit au plus tôt ce qui entoure ce point (le personnage y est attendu) ; il attend sans tomber en attendant
--- (Workspace.StreamingIntegrityMode). Sans attente ici.
+-- Envoie au client ce qui entoure ce point avant d'y poser le personnage : attend, DELAI_STREAMING s au plus. Passé ce
+-- délai, le client attend la suite sans tomber (Workspace.StreamingIntegrityMode). Sans StreamingEnabled : immédiat.
 local function precharger(joueur: Player, cible: CFrame)
-	task.spawn(pcall, joueur.RequestStreamAroundAsync, joueur, cible.Position)
+	pcall(joueur.RequestStreamAroundAsync, joueur, cible.Position, DELAI_STREAMING)
 end
 
 -- Pose le personnage sur sa parcelle une fois que Roblox l'a placé à l'apparition de la carte (après CharacterAdded).
@@ -229,8 +230,10 @@ local function placer(joueur: Player, personnage: Model)
 	end
 	task.wait()
 	local parcelle = parJoueur[joueur]
-	if parcelle and joueur.Character == personnage then
+	if parcelle then
 		precharger(joueur, parcelle.apparition)
+	end
+	if parcelle and parJoueur[joueur] == parcelle and joueur.Character == personnage then
 		personnage:PivotTo(parcelle.apparition)
 	end
 end
@@ -304,12 +307,20 @@ function Parcelles.afficher(joueur: Player, achats: Regles.Achats, etages: numbe
 	end
 end
 
---- Pose le personnage vivant du joueur à cet endroit, ou à l'apparition de sa parcelle (nil). Sans effet sans parcelle
---- ou sans personnage.
-function Parcelles.deplacer(joueur: Player, cible: CFrame?)
+--- Envoie au client du joueur ce qui entoure cet endroit, ou l'apparition de sa parcelle (nil), avant Parcelles.poser.
+--- Attend (DELAI_STREAMING s au plus) : tout est à revérifier après. Sans effet sans parcelle.
+function Parcelles.precharger(joueur: Player, cible: CFrame?)
+	local parcelle = parJoueur[joueur]
+	if parcelle then
+		precharger(joueur, cible or parcelle.apparition)
+	end
+end
+
+--- Pose le personnage du joueur à cet endroit, ou à l'apparition de sa parcelle (nil), sans attente (Parcelles.precharger
+--- avant). Sans effet sans parcelle ou sans personnage.
+function Parcelles.poser(joueur: Player, cible: CFrame?)
 	local parcelle, personnage = parJoueur[joueur], joueur.Character
 	if parcelle and personnage and personnage.Parent then
-		precharger(joueur, cible or parcelle.apparition)
 		personnage:PivotTo(cible or parcelle.apparition)
 	end
 end

@@ -16,7 +16,7 @@ Tycoon Roblox, 6 joueurs au plus par serveur (une parcelle chacun). **Carte du p
 Rojo : `default.project.json` (jeu), `test.project.json` (tests). Studio n'est jamais la source du code.
 
 `src/partage/` (serveur et client, sans état) :
-- `Reglages` : toute la valeur d'équilibrage et le catalogue (`ACHATS`, `ETAGES`, `CATALOGUE`, `PAR_ID`, `ETAGE_DE`, `COMBAT`, `COLLECTEUR`, `DONNEES`). Données pures, chargeable dans Lune.
+- `Reglages` : toute la valeur d'équilibrage et le catalogue (`ACHATS`, `ETAGES`, `CATALOGUE`, `PAR_ID`, `ETAGE_DE`, `COMBAT`, `COLLECTEUR`, `ASCENSEUR`, `DONNEES`). Données pures, chargeable dans Lune.
 - `Disposition` : plan du monde (positions, tailles, tapis, étages, arènes, murs, porte) et contrat des instances (`NOMS`, `ATTRIBUTS`, `TAGS`). Données pures.
 - `Regles` : règles d'achat (`refusAchat`, `boutonVisible`, `prix`), revenu, `dureeTrajet` (source unique de l'instant de vente).
 - `ReglesCombat` : stats, améliorations, validation d'une demande, simulation déterministe, récompenses.
@@ -24,10 +24,11 @@ Rojo : `default.project.json` (jeu), `test.project.json` (tests). Studio n'est j
 - `PlacementRobots`, `MarquesRobots` : où est un robot sur le tapis, sa chute, quelles portes il a franchies.
 - `CollecteurAffichage`, `MiseEnPage`, `MiseEnPageCombat`, `EquipeCombat`, `DeroulCombat`, `CameraCombat` : logique pure de l'interface et de la lecture des combats.
 
-`src/serveur/` (point d'entrée `init.server.luau` : `Remotes.obtenir` d'abord, puis `Donnees`, `Parcelles`, `Usine`, `Combats`, `Joueurs`) :
+`src/serveur/` (point d'entrée `init.server.luau` : `Remotes.obtenir` d'abord, puis `Donnees`, `Parcelles`, `Usine`, `Combats`, `Armes`, `Ascenseurs`, `Joueurs`, `Qa`) :
 - `Donnees` : seul accès aux sauvegardes (ProfileStore). `Profils` : lecture, migrations, achat, vidage du collecteur (pur).
 - `Joueurs` : arrivée et départ (parcelle, données, partie). `Parcelles` : attribution, boutons, bâtiments et étages montrés ou masqués (Parent nil), plaques du collecteur.
 - `Usine` : partie d'un joueur (production vers le collecteur, achats, `EtatJoueur`, `leaderstats`). `Chaine` : naissance et vente des pièces (pur). `Combats` : demandes `LancerCombat` et `AmeliorerRobot`. `Validation` : contrôles des demandes.
+- `Ascenseurs` (spec `2026-12-17-etage-2-ascenseur`) : cabine de chaque parcelle sur une glissière en servo, portes de palier, ProximityPrompt (pas de remote), départ retardé tant que le seuil est occupé, secours du puits. `Cabine` : ses règles pures (file des arrêts, trajet, validation des demandes, calage, puits).
 
 `src/client/` (point d'entrée `init.client.luau`) :
 - `AnimationPieces` : robots sur les tapis (une piste par étage), sur `NaissancePiece`. `LectureCombat` : joue un combat dans l'arène.
@@ -43,7 +44,7 @@ Rojo : `default.project.json` (jeu), `test.project.json` (tests). Studio n'est j
 
 **`EtatJoueur`** : `argent`, `collecteur`, `revenu`, `etages`, `achats` (`{[id]: true}`), `combat` (`niveauMax`, `trophees`, `pieces`, `ameliorations`).
 
-**Tags** (`Disposition.TAGS`) : `Parcelle`, `Bouton`, `Batiment`, `Etage`, `EntreeArene`, `PlaqueCollecteur`. **Attributs** (`ATTRIBUTS`) : `Parcelle`, `ProprietaireId`, `ProprietaireNom`, `AchatId`, `Etage`. **Noms** (`Disposition.NOMS`) : `Monde`, `Carte`, `Apparition`, `Parcelles`, `Parcelle<n>`, `Dalle`, `Tapis`, `Vente`, `Enseigne`, `Boutons`, `Batiments`, `Etages`, `Etage<n>`, `Arenes`, `Arene<n>`, `RobotsCorrompus`, `Collecteur`, `Plaque`, `Ecran`. Détail des instances : en-tête de `Disposition.luau`.
+**Tags** (`Disposition.TAGS`) : `Parcelle`, `Bouton`, `Batiment`, `Etage`, `EntreeArene`, `PlaqueCollecteur`. **Attributs** (`ATTRIBUTS`) : `Parcelle`, `ProprietaireId`, `ProprietaireNom`, `AchatId`, `Etage`, `Niveau` (sur la `Cabine` : dernier arrêt atteint, 0 à 2). **Noms** (`Disposition.NOMS`) : `Monde`, `Carte`, `Apparition`, `Parcelles`, `Parcelle<n>`, `Dalle`, `Tapis`, `Vente`, `Enseigne`, `Boutons`, `Batiments`, `Etages`, `Etage<n>`, `Arenes`, `Arene<n>`, `RobotsCorrompus`, `Collecteur`, `Plaque`, `Ecran`, `Cabine`, `Plancher` (sa PrimaryPart), `BoutonNiveau<n>`, `PortePalier<n>`, `TrappeAscenseur`. Détail des instances : en-tête de `Disposition.luau`.
 
 **Joueur** : attribut `Parcelle` (1 à 6, absent sans parcelle) ; dossier `leaderstats` avec `Étages` et `Trophées` (`Trophées` figé jusqu'à la fin d'un combat). Parcelle : `ProprietaireId` (0 si libre), `ProprietaireNom`.
 
@@ -80,6 +81,7 @@ Le Game Director ne répète plus ces règles dans chaque consigne.
 - La vente se fait à la bouche jaune, à `Regles.dureeTrajet` : source unique pour le crédit serveur et la disparition du robot. Ne jamais la recalculer ailleurs.
 - Fins de ligne en LF (StyLua, `.gitattributes`) ; indentation par tabulations, 120 colonnes.
 - La carte commitée doit être identique à la carte générée : régénérer et commiter `monde/` à chaque changement d'un générateur ou de `Disposition`/`Reglages`. Ne pas régénérer une carte dont l'auteur est `utilisateur`.
+- **Streaming** (`StreamingEnabled`) : côté client, tout se suit par les tags (`GetInstanceAddedSignal`/`RemovedSignal`, un retrait peut venir du streaming) ; les parcelles sont en `PersistentPerPlayer` (le serveur y ajoute leur propriétaire). Avant toute téléportation : `Parcelles.precharger` (attente bornée), puis `Parcelles.poser`.
 - Boutons et bâtiments sont masqués par `Parent = nil`, jamais par transparence ni destruction ; le client suit les tags par `GetInstanceAddedSignal`/`RemovedSignal`.
 - Un étage ou un collecteur absent de la carte est ignoré avec un avertissement, pas une erreur : une vieille carte ne casse pas le serveur.
 - `Reglages` et `Disposition` doivent rester des données pures (ni `game`, ni `require`) pour se charger dans Lune.

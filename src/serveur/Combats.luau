@@ -79,7 +79,25 @@ local function lancer(joueur: Player, equipe: unknown, niveau: unknown)
 		prevenir(joueur, "combat_en_cours")
 		return
 	end
-	-- Aucune attente entre la validation, le calcul et le crédit.
+	local refusAvant = ReglesCombat.refusLancement(equipe, niveau, profil.achats, profil.combat)
+	if refusAvant then
+		prevenir(joueur, refusAvant)
+		return
+	end
+	-- L'arène arrive chez le client avant le combat (streaming) : attente, puis tout est revérifié (une autre demande a
+	-- pu lancer un combat entre-temps, le joueur a pu partir).
+	local tribune = Combats.tribune(numero)
+	Parcelles.precharger(joueur, tribune)
+	profil = Donnees.obtenir(joueur)
+	if not profil or sessions[joueur] ~= session or Parcelles.numero(joueur) ~= numero then
+		return
+	end
+	maintenant = os.clock()
+	if maintenant < session.finCombat then
+		prevenir(joueur, "combat_en_cours")
+		return
+	end
+	-- Aucune attente entre cette dernière validation, le calcul et le crédit.
 	local tropheesAvant = profil.combat.trophees
 	local deroule, refus = ReglesCombat.lancer(profil, equipe, niveau)
 	if not deroule then
@@ -90,8 +108,7 @@ local function lancer(joueur: Player, equipe: unknown, niveau: unknown)
 	session.finCombat = maintenant + retour
 	session.jeton += 1
 	local jeton = session.jeton
-	local tribune = Combats.tribune(numero)
-	Parcelles.deplacer(joueur, tribune)
+	Parcelles.poser(joueur, tribune)
 	-- Contrat : Combat part avant l'EtatJoueur qui contient ses gains (le client les retient dès Combat). Aucune attente
 	-- depuis le crédit, donc aucune vente n'a pu envoyer d'état entre-temps.
 	Remotes.obtenir("Combat"):FireClient(joueur, deroule)
@@ -106,10 +123,14 @@ local function lancer(joueur: Player, equipe: unknown, niveau: unknown)
 		if not (sessions[joueur] == session and session.jeton == jeton) then
 			return
 		end
+		Parcelles.precharger(joueur, nil)
+		if not (sessions[joueur] == session and session.jeton == jeton) then
+			return
+		end
 		local personnage = joueur.Character
 		local racine = if personnage then personnage:FindFirstChild("HumanoidRootPart") else nil
 		if racine and racine:IsA("BasePart") and (racine.Position - tribune.Position).Magnitude < PRES_TRIBUNE then
-			Parcelles.deplacer(joueur, nil)
+			Parcelles.poser(joueur, nil)
 		end
 	end)
 end
