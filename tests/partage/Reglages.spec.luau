@@ -367,6 +367,40 @@ return function()
 		end)
 	end)
 
+	-- Décision de l'utilisateur (2026-12-17) : plus on monte, plus les étages sont chers, à tous les niveaux.
+	describe("Plus on monte, plus c'est cher", function()
+		it(
+			"le bouton de l'étage 1 coûte au moins 1,9 M, celui de chaque étage suivant au moins 2 fois plus",
+			function()
+				expect(Reglages.ETAGES[1].prix >= 1900000).to.equal(true)
+				for numero = 2, #Reglages.ETAGES do
+					expect(Reglages.ETAGES[numero].prix >= 2 * Reglages.ETAGES[numero - 1].prix).to.equal(true)
+				end
+			end
+		)
+
+		it(
+			"dans chaque catégorie, le moins cher d'un étage coûte au moins 2 fois le plus cher du dessous",
+			function()
+				for niveau = 1, #Reglages.ETAGES do
+					for _, categorie in { "usine", "buffer", "utilitaire", "arme", "decoration" } do
+						local plusCherDessous = 0
+						for _, achat in deCategorie(niveau - 1, categorie) do
+							plusCherDessous = math.max(plusCherDessous, achat.prix)
+						end
+						for _, achat in deCategorie(niveau, categorie) do
+							if achat.prix < 2 * plusCherDessous then
+								error(
+									`{achat.id} ({achat.prix}) : moins de 2 fois {plusCherDessous}, le plus cher du dessous`
+								)
+							end
+						end
+					end
+				end
+			end
+		)
+	end)
+
 	it("porte les valeurs décidées dans la spec", function()
 		expect(Reglages.PARCELLES).to.equal(6)
 		expect(Reglages.RENAISSANCE).never.to.be.ok()

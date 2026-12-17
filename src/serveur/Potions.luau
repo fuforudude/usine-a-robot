@@ -16,7 +16,8 @@ local Validation = require(script.Parent.Validation)
 local POTIONS = Reglages.POTIONS
 local NOMS, TAGS, ATTRIBUTS = Disposition.NOMS, Disposition.TAGS, Disposition.ATTRIBUTS
 local MARGE_PRISE = 4 -- studs de plus que l'invite : le personnage a pu bouger pendant l'aller-retour réseau
-local ATTRIBUT_EFFET = { vitesse = ATTRIBUTS.multiplicateurVitesse, degats = ATTRIBUTS.multiplicateurDegats }
+local ATTRIBUT_EFFET: { [string]: string } =
+	{ vitesse = ATTRIBUTS.multiplicateurVitesse, degats = ATTRIBUTS.multiplicateurDegats }
 
 local prises: { [Player]: { [BasePart]: number } } = {} -- dernière prise, par joueur et par distributeur
 local jetons: { [Player]: { [string]: number } } = {} -- effet en cours (par attribut) : un délai plus ancien n'y touche pas
@@ -38,7 +39,10 @@ end
 local function potionsDe(joueur: Player): { Tool }
 	local liste: { Tool } = {}
 	local function chercher(conteneur: Instance?)
-		for _, outil in if conteneur then conteneur:GetChildren() else {} do
+		if not conteneur then
+			return
+		end
+		for _, outil in conteneur:GetChildren() do
 			if outil:IsA("Tool") and outil:GetAttribute(ATTRIBUTS.potion) ~= nil then
 				table.insert(liste, outil)
 			end
