@@ -2,8 +2,10 @@
 -- La partie d'un joueur : production (tous étages) versée au collecteur, vidage du collecteur, achats, gain d'absence,
 -- l'état envoyé à son client et le tableau des scores (leaderstats).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local ArgentTest = require(ReplicatedStorage.Partage.ArgentTest)
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
 local Regles = require(ReplicatedStorage.Partage.Regles)
 local Remotes = require(ReplicatedStorage.Partage.Remotes)
@@ -21,6 +23,7 @@ type Session = {
 	trophees: IntValue,
 	tropheesFiges: number?, -- pendant la lecture d'un combat : valeur montrée au tableau des scores (gains pas annoncés)
 	derniereCollecte: number?, -- os.clock() du dernier contact retenu avec la plaque du collecteur
+	dernierArgentTest: number?, -- os.clock() du dernier appui retenu sur le bouton d'argent de test
 	reprise: number, -- pas de production avant cet instant (après une erreur)
 }
 
@@ -32,6 +35,11 @@ local DELAI_REPRISE = 30 -- s sans production pour un joueur dont la production 
 local sessions: { [Player]: Session } = {}
 
 local Usine = {}
+
+-- Droit au bouton d'argent de test : décidé ici seulement, jamais par le client.
+local function testeur(joueur: Player): boolean
+	return ArgentTest.droit(RunService:IsStudio(), game.PlaceId, joueur.UserId)
+end
 
 --- Envoie l'état complet au client et met le tableau des scores à jour. Sans effet si le joueur n'est pas chargé.
 function Usine.envoyerEtat(joueur: Player)
@@ -48,6 +56,7 @@ function Usine.envoyerEtat(joueur: Player)
 		collecteur = profil.collecteur,
 		revenu = Regles.revenuParSeconde(profil.achats),
 		etages = profil.etages,
+		testeur = testeur(joueur),
 		achats = profil.achats,
 		combat = profil.combat,
 	}
@@ -95,6 +104,7 @@ function Usine.ouvrir(joueur: Player)
 		trophees = valeurEntiere(scores, NOM_TROPHEES),
 		tropheesFiges = nil,
 		derniereCollecte = nil,
+		dernierArgentTest = nil,
 		reprise = 0,
 	}
 	scores.Parent = joueur
@@ -137,6 +147,27 @@ function Usine.vider(joueur: Player)
 	end
 end
 
+--- Appui sur le bouton d'argent de test : verse au collecteur la somme qui manque pour tout acheter. Sans droit, sans
+--- profil ou trop rapproché de l'appui précédent : ignoré. Le collecteur fait partie du profil, donc sauvegardé.
+function Usine.argentTest(joueur: Player)
+	local session, profil = sessions[joueur], Donnees.obtenir(joueur)
+	local maintenant = os.clock()
+	if
+		not session
+		or not profil
+		or not testeur(joueur)
+		or not Validation.delaiRespecte(session.dernierArgentTest, maintenant, Reglages.TEST.delaiAppui)
+	then
+		return
+	end
+	session.dernierArgentTest = maintenant
+	local montant = ArgentTest.montant(profil.achats, profil.etages, profil.argent, profil.collecteur)
+	if montant > 0 then
+		profil.collecteur += montant
+		envoyerEtat(joueur)
+	end
+end
+
 local function produirePour(joueur: Player, session: Session, maintenant: number, decalage: number)
 	local profil, numero = Donnees.obtenir(joueur), Parcelles.numero(joueur)
 	if not profil or not numero then
@@ -171,6 +202,9 @@ local function produire()
 end
 
 function Usine.demarrer()
+	Remotes.obtenir("ArgentTest").OnServerEvent:Connect(function(joueur)
+		Usine.argentTest(joueur)
+	end)
 	task.spawn(function()
 		while true do
 			task.wait(PAS)
