@@ -33,3 +33,9 @@ Une fois l'étage 1 complet, le joueur achète l'étage 2 : une nouvelle chaîne
 2. **World** (sur les contrats) : étage 2 et ses murs, murs de l'étage 1 montés jusqu'au plancher de l'étage 2, cage et cabine de l'ascenseur, modes de streaming des modèles, plafond de pièces relevé à 12 000 dans `controler.luau`.
 3. **UI** : rien de nouveau à l'écran ; adaptation au streaming des étiquettes et de l'écran du collecteur si Gameplay ne la couvre pas.
 4. **QA** : parcours complet jusqu'à l'étage 2 (avec le bouton d'argent de test), ascenseur à plusieurs, mesure des performances.
+
+## Décisions après Gameplay (2026-12-17)
+- Prix et revenus de l'étage 2 proposés par Gameplay (bouton « Étage 2 » à 58 M, ascenseur à 84 M, mur avant à 580 M ; attentes de 24 à 28 s, partie complète 25,9 min) : acceptés pour essai.
+- Les robots de l'étage 2 battent le boss du niveau 10 sans amélioration : accepté jusqu'à la refonte des combats en V3 (tâche 106). Option écartée : ajouter des niveaux maintenant, ou exclure ces robots des combats.
+- Bouton « Appeler » sur chaque porte de palier (ajout de Gameplay) : gardé.
+- Streaming : rayon 96 / 192, parcelles `PersistentPerPlayer` pour le propriétaire (Atomic pour les autres), carte `Persistent`, arènes `Atomic`.
