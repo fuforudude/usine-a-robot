@@ -16,12 +16,21 @@ export type Arme = {
 	portee: number, -- studs au plus entre les deux personnages
 }
 
+-- Catégorie d'un achat (spec 2026-12-17-progression-parallele). Chaque catégorie d'un niveau est une chaîne : son
+-- premier achat est proposé dès que le niveau est là, chacun des suivants dès que le précédent est acheté, quoi qu'il en
+-- soit des autres chaînes (seul le prix freine). Usines : générateurs ; buffers : améliorateurs (portes) ; utilitaires :
+-- portails, murs, ascenseur ; armes : porte-armes (rez-de-chaussée) ; décorations : sans effet, chacune débloquée par un
+-- mur du niveau (la k-ième au k-ième mur). « etage » : le bouton d'achat d'un étage (Etage), proposé quand tout le
+-- niveau du dessous est acheté.
+export type Categorie = "usine" | "buffer" | "utilitaire" | "arme" | "decoration" | "etage"
+
 export type Achat = {
 	id: string, -- stable : il est dans les sauvegardes, ne jamais le renommer ni le réutiliser
 	nom: string, -- affiché au joueur
 	prix: number, -- 0 = offert dès le départ, sans bouton
-	prerequis: { string }, -- identifiants à posséder avant que le bouton apparaisse
+	prerequis: { string }, -- identifiants à posséder avant que le bouton apparaisse : le précédent de sa chaîne
 	effet: Effet,
+	categorie: Categorie,
 }
 
 local Reglages = {}
@@ -64,96 +73,91 @@ local function generateur(
 	prerequis: { string }
 ): Achat
 	local effet: Effet = { genre = "generateur", valeur = valeur, periode = periode }
-	return { id = id, nom = nom, prix = prix, prerequis = prerequis, effet = effet }
+	return { id = id, nom = nom, prix = prix, prerequis = prerequis, effet = effet, categorie = "usine" }
 end
 
 local function ameliorateur(id: string, nom: string, prix: number, multiplicateur: number, prerequis: { string }): Achat
 	local effet: Effet = { genre = "ameliorateur", multiplicateur = multiplicateur }
-	return { id = id, nom = nom, prix = prix, prerequis = prerequis, effet = effet }
+	return { id = id, nom = nom, prix = prix, prerequis = prerequis, effet = effet, categorie = "buffer" }
 end
 
-local function decor(id: string, nom: string, prix: number, prerequis: { string }): Achat
+local function utilitaire(id: string, nom: string, prix: number, prerequis: { string }): Achat
 	local effet: Effet = { genre = "decor" }
-	return { id = id, nom = nom, prix = prix, prerequis = prerequis, effet = effet }
+	return { id = id, nom = nom, prix = prix, prerequis = prerequis, effet = effet, categorie = "utilitaire" }
+end
+
+local function decoration(id: string, nom: string, prix: number, prerequis: { string }): Achat
+	local effet: Effet = { genre = "decor" }
+	return { id = id, nom = nom, prix = prix, prerequis = prerequis, effet = effet, categorie = "decoration" }
 end
 
 local function arme(id: string, nom: string, prix: number, prerequis: { string }, stats: Arme): Achat
 	local effet: Effet = { genre = "arme", arme = stats }
-	return { id = id, nom = nom, prix = prix, prerequis = prerequis, effet = effet }
+	return { id = id, nom = nom, prix = prix, prerequis = prerequis, effet = effet, categorie = "arme" }
 end
 
--- Le catalogue, dans l'ordre d'achat prévu (celui que simule tests/partage/Equilibrage.spec.luau). Prix : en jouant
--- activement (vider le collecteur dès qu'on peut payer, acheter dès qu'on a l'argent), environ 26 s d'attente avant
--- chaque achat, 30 s au plus (spec 2026-12-16-collecteur-rythme) ; la simulation le vérifie. Changer un revenu ou un
--- prix : relancer les tests, une attente au-delà de 30 s les fait échouer.
+-- Le catalogue du rez-de-chaussée, dans l'ordre d'achat prévu (celui que simule tests/partage/Equilibrage.spec.luau :
+-- les chaînes y sont entrelacées). Les prérequis forment les chaînes (spec 2026-12-17-progression-parallele) :
+--   usines : presse à boulons (offerte) -> presse à engrenages -> ... -> chaîne de robots ;
+--   buffers : polissage -> peinture -> ... -> certification ;
+--   utilitaires : portail -> mur gauche -> mur droit -> mur du fond -> mur avant -> portail de sécurité ;
+--   armes : clé à molette (cuve) -> masse (antenne) -> pistolet (cheminee) -> fusil (panneaux_solaires) -> canon (entrepot) ;
+--   décorations : extincteur au mur gauche, bureau au mur droit, plante au mur du fond, statue (la grande) au mur avant.
+-- Prix : en jouant activement (vider le collecteur dès qu'on peut payer, acheter dès qu'on a l'argent), environ 25 s
+-- d'attente avant chaque achat, 30 s au plus ; la simulation le vérifie. Changer un revenu ou un prix : relancer les
+-- tests, une attente au-delà de 30 s les fait échouer.
 local ACHATS: { Achat } = {
 	generateur("presse_boulons", "Presse à boulons", 0, 1, 1, {}),
 	generateur("presse_engrenages", "Presse à engrenages", 8, 4, 2, { "presse_boulons" }),
-	ameliorateur("polissage", "Polissage", 37, 1.25, { "presse_engrenages" }),
-	decor("portail", "Portail", 84, { "polissage" }),
-	generateur("atelier_cables", "Atelier de câbles", 97, 12, 2, { "presse_engrenages", "polissage" }),
+	ameliorateur("polissage", "Polissage", 37, 1.25, {}),
+	utilitaire("portail", "Portail", 84, {}),
+	generateur("atelier_cables", "Atelier de câbles", 97, 12, 2, { "presse_engrenages" }),
 	ameliorateur("peinture", "Cabine de peinture", 120, 1.5, { "polissage" }),
+	-- Les cinq armes occupent les emplacements des anciens décors de la rangée de droite : mêmes identifiants (déjà
+	-- dans les sauvegardes), leur bâtiment est un porte-arme. Les deux premières frappent au corps à corps, les trois
+	-- plus chères tirent à distance.
+	arme("cuve", "Clé à molette", 200, {}, { distance = false, degats = 15, cadence = 1.5, portee = 7 }),
 	generateur("atelier_moteurs", "Atelier de moteurs", 330, 30, 2, { "atelier_cables" }),
-	decor("mur_gauche", "Mur gauche", 550, { "portail", "peinture", "atelier_moteurs" }),
-	ameliorateur("soudure", "Soudure", 1100, 1.25, { "peinture", "atelier_moteurs" }),
+	utilitaire("mur_gauche", "Mur gauche", 550, { "portail" }),
+	ameliorateur("soudure", "Soudure", 1100, 1.25, { "peinture" }),
+	decoration("extincteur", "Extincteur", 1150, { "mur_gauche" }),
 	generateur("atelier_batteries", "Atelier de batteries", 1200, 70, 2, { "atelier_moteurs" }),
-	decor("mur_droit", "Mur droit", 1600, { "mur_gauche", "soudure", "atelier_batteries" }),
+	utilitaire("mur_droit", "Mur droit", 1600, { "mur_gauche" }),
 	ameliorateur("vernis", "Vernis", 3500, 1.5, { "soudure" }),
 	generateur("atelier_capteurs", "Atelier de capteurs", 3900, 150, 2, { "atelier_batteries" }),
-	ameliorateur("calibrage", "Banc de calibrage", 7500, 1.25, { "vernis", "atelier_capteurs" }),
-	decor("bureau", "Bureau", 13000, { "mur_droit", "calibrage" }),
+	ameliorateur("calibrage", "Banc de calibrage", 7500, 1.25, { "vernis" }),
+	decoration("bureau", "Bureau", 13000, { "mur_droit" }),
+	arme("antenne", "Masse hydraulique", 14000, { "cuve" }, { distance = false, degats = 30, cadence = 1, portee = 8 }),
 	generateur("atelier_bras", "Atelier de bras", 15000, 330, 2, { "atelier_capteurs" }),
-	ameliorateur("programmation", "Programmation", 19000, 1.5, { "calibrage", "bureau" }),
-	decor("mur_fond", "Mur du fond", 39000, { "mur_droit", "programmation", "atelier_bras" }),
-	decor("mur_avant", "Mur avant", 42000, { "mur_fond" }), -- ferme l'entrée, avec une porte (Disposition.PORTE)
-	-- Champ de force dans la porte : seul le propriétaire passe (Disposition.CHAMP_FORCE).
-	decor("portail_securite", "Portail de sécurité", 46000, { "mur_avant" }),
-	-- Les cinq armes remplacent les cinq décors de la rangée de droite : mêmes identifiants (déjà dans les sauvegardes,
-	-- leur bâtiment devient un porte-arme au même emplacement), donc aucune migration. Les deux premières frappent au
-	-- corps à corps, les trois plus chères tirent à distance.
-	arme(
-		"cuve",
-		"Clé à molette",
-		51000,
-		{ "programmation", "atelier_bras" },
-		{ distance = false, degats = 15, cadence = 1.5, portee = 7 }
-	),
+	ameliorateur("programmation", "Programmation", 19000, 1.5, { "calibrage" }),
+	utilitaire("mur_fond", "Mur du fond", 39000, { "mur_droit" }),
+	decoration("plante_verte", "Plante verte", 40000, { "mur_fond" }),
 	generateur("atelier_chassis", "Atelier de châssis", 52000, 750, 2, { "atelier_bras" }),
-	ameliorateur("chromage", "Chromage", 66000, 1.25, { "programmation", "atelier_chassis" }),
-	arme(
-		"antenne",
-		"Masse hydraulique",
-		120000,
-		{ "bureau", "chromage" },
-		{ distance = false, degats = 30, cadence = 1, portee = 8 }
-	),
+	ameliorateur("chromage", "Chromage", 66000, 1.25, { "programmation" }),
+	arme("cheminee", "Pistolet à rivets", 70000, { "antenne" }, { distance = true, degats = 15, cadence = 2, portee = 60 }),
+	utilitaire("mur_avant", "Mur avant", 80000, { "mur_fond" }), -- ferme l'entrée, avec une porte (Disposition.PORTE)
 	generateur("atelier_cerveaux", "Atelier de cerveaux", 140000, 1700, 2, { "atelier_chassis" }),
-	ameliorateur("blindage", "Blindage", 170000, 1.5, { "chromage", "atelier_cerveaux" }),
-	arme(
-		"cheminee",
-		"Pistolet à rivets",
-		360000,
-		{ "cuve", "blindage" },
-		{ distance = true, degats = 15, cadence = 2, portee = 60 }
-	),
+	ameliorateur("blindage", "Blindage", 170000, 1.5, { "chromage" }),
+	-- Champ de force dans la porte : seul le propriétaire passe (Disposition.CHAMP_FORCE).
+	utilitaire("portail_securite", "Portail de sécurité", 200000, { "mur_avant" }),
 	ameliorateur("emballage", "Emballage", 490000, 1.25, { "blindage" }),
-	generateur("chaine_robots", "Chaîne de robots", 530000, 4000, 2, { "atelier_cerveaux" }),
 	arme(
 		"panneaux_solaires",
 		"Fusil laser",
-		670000,
-		{ "antenne", "emballage", "chaine_robots" },
+		500000,
+		{ "cheminee" },
 		{ distance = true, degats = 35, cadence = 1, portee = 75 }
 	),
-	ameliorateur("certification", "Certification", 1400000, 1.5, { "emballage", "chaine_robots" }),
+	generateur("chaine_robots", "Chaîne de robots", 530000, 4000, 2, { "atelier_cerveaux" }),
+	ameliorateur("certification", "Certification", 1400000, 1.5, { "emballage" }),
 	arme(
 		"entrepot",
 		"Canon à plasma",
 		1500000,
-		{ "mur_fond", "certification" },
+		{ "panneaux_solaires" },
 		{ distance = true, degats = 55, cadence = 0.8, portee = 90 }
 	),
-	decor("statue_robot", "Statue du robot", 2100000, { "entrepot", "certification" }),
+	decoration("statue_robot", "Statue du robot", 2100000, { "mur_avant" }),
 }
 Reglages.ACHATS = ACHATS
 
@@ -184,54 +188,67 @@ export type Etage = {
 	id: string, -- identifiant du bouton d'achat de l'étage, stable (comme un achat)
 	nom: string, -- affiché au joueur
 	prix: number,
-	achats: { Achat }, -- dans l'ordre d'achat prévu ; le premier n'a pour prérequis que l'étage lui-même
+	categorie: Categorie, -- toujours « etage »
+	achats: { Achat }, -- dans l'ordre d'achat prévu ; le premier de chaque chaîne n'a pour prérequis que l'étage lui-même
 }
 
+-- Chaque étage a les mêmes chaînes que le rez-de-chaussée, sans armes : usines, buffers, utilitaires (les quatre murs,
+-- puis l'ascenseur à l'étage 2) et quatre décorations (trois discrètes, la 4e bien visible), aux jalons des murs.
 local ETAGES: { Etage } = {
 	{
 		id = "etage_1",
 		nom = "Étage 1",
 		prix = 2100000,
+		categorie = "etage",
 		achats = {
 			generateur("atelier_drones", "Atelier de drones", 1800000, 25000, 2, {}),
-			ameliorateur("circuits_dores", "Circuits dorés", 2200000, 1.25, { "atelier_drones" }),
-			generateur("atelier_androides", "Atelier d'androïdes", 2400000, 51000, 2, { "circuits_dores" }),
-			decor("mur_gauche_etage_1", "Mur gauche (étage 1)", 2500000, { "atelier_androides" }),
-			ameliorateur("bouclier_plasma", "Bouclier plasma", 2600000, 1.5, { "atelier_androides" }),
-			generateur("atelier_mechas", "Atelier de mechas", 3500000, 103000, 2, { "bouclier_plasma" }),
-			ameliorateur("turbo", "Turbo", 3900000, 1.25, { "atelier_mechas" }),
-			decor("mur_droit_etage_1", "Mur droit (étage 1)", 6500000, { "mur_gauche_etage_1", "turbo" }),
-			generateur("atelier_titans", "Atelier de titans", 6600000, 210000, 2, { "turbo" }),
-			ameliorateur("hologramme", "Hologramme", 7600000, 1.5, { "atelier_titans" }),
-			decor("mur_fond_etage_1", "Mur du fond (étage 1)", 13500000, { "mur_droit_etage_1", "hologramme" }),
-			generateur("forge_colosses", "Forge de colosses", 14000000, 420000, 2, { "hologramme" }),
-			ameliorateur("noyau_quantique", "Noyau quantique", 20000000, 1.25, { "forge_colosses" }),
-			decor("mur_avant_etage_1", "Mur avant (étage 1)", 35000000, { "mur_fond_etage_1", "noyau_quantique" }),
+			ameliorateur("circuits_dores", "Circuits dorés", 2200000, 1.25, {}),
+			utilitaire("mur_gauche_etage_1", "Mur gauche (étage 1)", 2500000, {}),
+			generateur("atelier_androides", "Atelier d'androïdes", 2400000, 51000, 2, { "atelier_drones" }),
+			decoration("caisses", "Pile de caisses", 2500000, { "mur_gauche_etage_1" }),
+			ameliorateur("bouclier_plasma", "Bouclier plasma", 2600000, 1.5, { "circuits_dores" }),
+			generateur("atelier_mechas", "Atelier de mechas", 3500000, 103000, 2, { "atelier_androides" }),
+			utilitaire("mur_droit_etage_1", "Mur droit (étage 1)", 6500000, { "mur_gauche_etage_1" }),
+			decoration("fontaine", "Fontaine à eau", 6500000, { "mur_droit_etage_1" }),
+			ameliorateur("turbo", "Turbo", 3900000, 1.25, { "bouclier_plasma" }),
+			generateur("atelier_titans", "Atelier de titans", 6600000, 210000, 2, { "atelier_mechas" }),
+			ameliorateur("hologramme", "Hologramme", 7600000, 1.5, { "turbo" }),
+			utilitaire("mur_fond_etage_1", "Mur du fond (étage 1)", 13500000, { "mur_droit_etage_1" }),
+			decoration("etagere", "Étagère à pièces", 13500000, { "mur_fond_etage_1" }),
+			generateur("forge_colosses", "Forge de colosses", 14000000, 420000, 2, { "atelier_titans" }),
+			ameliorateur("noyau_quantique", "Noyau quantique", 20000000, 1.25, { "hologramme" }),
+			utilitaire("mur_avant_etage_1", "Mur avant (étage 1)", 35000000, { "mur_fond_etage_1" }),
+			decoration("maquette_fusee", "Maquette de fusée", 35000000, { "mur_avant_etage_1" }),
 		},
 	},
-	-- Étage 2 (spec 2026-12-17-etage-2-ascenseur) : comme l'étage 1, plus l'ascenseur, un décor (sans revenu) qui dessert
-	-- les trois niveaux. Machines : la première produit plus que la forge de colosses à étage 1 complet, la dernière
-	-- environ 20 fois plus.
+	-- Étage 2 (spec 2026-12-17-etage-2-ascenseur) : comme l'étage 1, plus l'ascenseur, un utilitaire (sans revenu) qui
+	-- dessert les trois niveaux. Machines : la première produit plus que la forge de colosses à étage 1 complet, la
+	-- dernière environ 20 fois plus.
 	{
 		id = "etage_2",
 		nom = "Étage 2",
 		prix = 58000000,
+		categorie = "etage",
 		achats = {
 			generateur("atelier_cyborgs", "Atelier de cyborgs", 34000000, 500000, 2, {}),
-			ameliorateur("aimants_supra", "Aimants supraconducteurs", 35000000, 1.25, { "atelier_cyborgs" }),
-			generateur("atelier_sentinelles", "Atelier de sentinelles", 36000000, 1000000, 2, { "aimants_supra" }),
-			decor("mur_gauche_etage_2", "Mur gauche (étage 2)", 37000000, { "atelier_sentinelles" }),
-			ameliorateur("reacteur_fusion", "Réacteur à fusion", 56000000, 1.5, { "atelier_sentinelles" }),
-			decor("ascenseur", "Ascenseur", 84000000, { "mur_gauche_etage_2", "reacteur_fusion" }),
-			generateur("atelier_gardiens", "Atelier de gardiens", 86000000, 2000000, 2, { "reacteur_fusion" }),
-			ameliorateur("nanites", "Nanites", 88000000, 1.25, { "atelier_gardiens" }),
-			decor("mur_droit_etage_2", "Mur droit (étage 2)", 130000000, { "ascenseur", "nanites" }),
-			generateur("fonderie_geants", "Fonderie de géants", 150000000, 4100000, 2, { "nanites" }),
-			ameliorateur("matrice_neurale", "Matrice neurale", 160000000, 1.5, { "fonderie_geants" }),
-			decor("mur_fond_etage_2", "Mur du fond (étage 2)", 300000000, { "mur_droit_etage_2", "matrice_neurale" }),
-			generateur("forge_leviathans", "Forge de léviathans", 350000000, 8200000, 2, { "matrice_neurale" }),
-			ameliorateur("singularite", "Singularité", 380000000, 1.25, { "forge_leviathans" }),
-			decor("mur_avant_etage_2", "Mur avant (étage 2)", 580000000, { "mur_fond_etage_2", "singularite" }),
+			ameliorateur("aimants_supra", "Aimants supraconducteurs", 35000000, 1.25, {}),
+			utilitaire("mur_gauche_etage_2", "Mur gauche (étage 2)", 37000000, {}),
+			generateur("atelier_sentinelles", "Atelier de sentinelles", 36000000, 1000000, 2, { "atelier_cyborgs" }),
+			decoration("chariot", "Chariot à outils", 37000000, { "mur_gauche_etage_2" }),
+			ameliorateur("reacteur_fusion", "Réacteur à fusion", 56000000, 1.5, { "aimants_supra" }),
+			generateur("atelier_gardiens", "Atelier de gardiens", 86000000, 2000000, 2, { "atelier_sentinelles" }),
+			utilitaire("mur_droit_etage_2", "Mur droit (étage 2)", 130000000, { "mur_gauche_etage_2" }),
+			decoration("ventilateur", "Ventilateur", 130000000, { "mur_droit_etage_2" }),
+			ameliorateur("nanites", "Nanites", 88000000, 1.25, { "reacteur_fusion" }),
+			generateur("fonderie_geants", "Fonderie de géants", 150000000, 4100000, 2, { "atelier_gardiens" }),
+			ameliorateur("matrice_neurale", "Matrice neurale", 160000000, 1.5, { "nanites" }),
+			utilitaire("mur_fond_etage_2", "Mur du fond (étage 2)", 300000000, { "mur_droit_etage_2" }),
+			decoration("tableau_plans", "Tableau des plans", 300000000, { "mur_fond_etage_2" }),
+			generateur("forge_leviathans", "Forge de léviathans", 350000000, 8200000, 2, { "fonderie_geants" }),
+			ameliorateur("singularite", "Singularité", 380000000, 1.25, { "matrice_neurale" }),
+			utilitaire("mur_avant_etage_2", "Mur avant (étage 2)", 580000000, { "mur_fond_etage_2" }),
+			utilitaire("ascenseur", "Ascenseur", 600000000, { "mur_avant_etage_2" }),
+			decoration("globe_holographique", "Globe holographique", 600000000, { "mur_avant_etage_2" }),
 		},
 	},
 }

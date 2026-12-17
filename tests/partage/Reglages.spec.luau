@@ -1,11 +1,88 @@
--- Catalogue : identifiants, prix et graphe des prérequis.
+-- Catalogue : identifiants, prix, catégories et chaînes de déblocage (spec 2026-12-17-progression-parallele).
 return function()
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local Reglages = require(ReplicatedStorage.Partage.Reglages)
 
+	-- Les chaînes attendues de chaque niveau (0 : rez-de-chaussée), dans l'ordre de déblocage.
+	local CHAINES = {
+		[0] = {
+			usine = {
+				"presse_boulons",
+				"presse_engrenages",
+				"atelier_cables",
+				"atelier_moteurs",
+				"atelier_batteries",
+				"atelier_capteurs",
+				"atelier_bras",
+				"atelier_chassis",
+				"atelier_cerveaux",
+				"chaine_robots",
+			},
+			buffer = {
+				"polissage",
+				"peinture",
+				"soudure",
+				"vernis",
+				"calibrage",
+				"programmation",
+				"chromage",
+				"blindage",
+				"emballage",
+				"certification",
+			},
+			utilitaire = { "portail", "mur_gauche", "mur_droit", "mur_fond", "mur_avant", "portail_securite" },
+			arme = { "cuve", "antenne", "cheminee", "panneaux_solaires", "entrepot" },
+		},
+		[1] = {
+			usine = { "atelier_drones", "atelier_androides", "atelier_mechas", "atelier_titans", "forge_colosses" },
+			buffer = { "circuits_dores", "bouclier_plasma", "turbo", "hologramme", "noyau_quantique" },
+			utilitaire = { "mur_gauche_etage_1", "mur_droit_etage_1", "mur_fond_etage_1", "mur_avant_etage_1" },
+		},
+		[2] = {
+			usine = {
+				"atelier_cyborgs",
+				"atelier_sentinelles",
+				"atelier_gardiens",
+				"fonderie_geants",
+				"forge_leviathans",
+			},
+			buffer = { "aimants_supra", "reacteur_fusion", "nanites", "matrice_neurale", "singularite" },
+			utilitaire = {
+				"mur_gauche_etage_2",
+				"mur_droit_etage_2",
+				"mur_fond_etage_2",
+				"mur_avant_etage_2",
+				"ascenseur",
+			},
+		},
+	}
+
+	-- Les quatre murs d'un niveau, dans l'ordre de leur chaîne : les jalons des décorations.
+	local function murs(niveau)
+		if niveau == 0 then
+			return { "mur_gauche", "mur_droit", "mur_fond", "mur_avant" }
+		end
+		local liste = {}
+		for _, cote in { "gauche", "droit", "fond", "avant" } do
+			table.insert(liste, `mur_{cote}_etage_{niveau}`)
+		end
+		return liste
+	end
+
+	-- Les achats d'une catégorie à ce niveau, dans l'ordre du catalogue.
+	local function deCategorie(niveau, categorie)
+		local liste = {}
+		for _, achat in Reglages.catalogue(niveau) do
+			if achat.categorie == categorie then
+				table.insert(liste, achat)
+			end
+		end
+		return liste
+	end
+
 	describe("Catalogue", function()
-		it("compte 32 achats payants et un seul offert, en premier", function()
-			expect(#Reglages.ACHATS).to.equal(33)
+		it("compte 34 achats payants au rez-de-chaussée et un seul offert, en premier", function()
+			expect(#Reglages.ACHATS).to.equal(35)
 			for rang, achat in Reglages.ACHATS do
 				expect(achat.prix == 0).to.equal(rang == 1)
 			end
@@ -27,12 +104,32 @@ return function()
 			end
 		end)
 
-		it("a des prix entiers et croissants dans l'ordre prévu", function()
-			local precedent = -1
-			for _, achat in Reglages.ACHATS do
+		it("garde tous les identifiants déjà sauvegardés (aucun renommé ni retiré)", function()
+			local anciens = {}
+			for niveau = 0, 2 do
+				for _, chaine in CHAINES[niveau] do
+					for _, id in chaine do
+						table.insert(anciens, id)
+					end
+				end
+			end
+			for _, id in { "bureau", "statue_robot" } do
+				table.insert(anciens, id)
+			end
+			for _, id in anciens do
+				if not Reglages.PAR_ID[id] then
+					error(`{id} a disparu du catalogue`)
+				end
+			end
+		end)
+
+		it("a des prix entiers et positifs, sauf l'achat offert", function()
+			for _, achat in Reglages.CATALOGUE do
 				expect(achat.prix % 1).to.equal(0)
-				expect(achat.prix > precedent).to.equal(true)
-				precedent = achat.prix
+				expect(achat.prix > 0).to.equal(achat.id ~= "presse_boulons")
+			end
+			for _, etage in Reglages.ETAGES do
+				expect(etage.prix % 1 == 0 and etage.prix > 0).to.equal(true)
 			end
 		end)
 
@@ -53,70 +150,102 @@ return function()
 		end)
 	end)
 
-	describe("Graphe des prérequis", function()
-		it("ne cite que des achats existants, sans doublon", function()
+	-- Critère : une catégorie par achat (usines, buffers, utilitaires, armes, décorations) et le bouton d'étage.
+	describe("Catégories", function()
+		local GENRE = { usine = "generateur", buffer = "ameliorateur", arme = "arme", utilitaire = "decor", decoration = "decor" }
+
+		it("donne à chaque achat une catégorie qui va avec son effet", function()
 			for _, achat in Reglages.CATALOGUE do
-				local vus = {}
-				for _, prerequis in achat.prerequis do
-					expect(Reglages.PAR_ID[prerequis]).to.be.ok()
-					expect(vus[prerequis]).never.to.be.ok()
-					vus[prerequis] = true
+				local genre = GENRE[achat.categorie]
+				if genre ~= achat.effet.genre then
+					error(`{achat.id} : catégorie {tostring(achat.categorie)}, effet {achat.effet.genre}`)
 				end
 			end
 		end)
 
-		it("n'a pas de cycle", function()
-			local etat = {}
-			local function visiter(id)
-				assert(etat[id] ~= "en cours", `cycle passant par {id}`)
-				if etat[id] == nil then
-					etat[id] = "en cours"
-					for _, prerequis in Reglages.PAR_ID[id].prerequis do
-						visiter(prerequis)
-					end
-					etat[id] = "fait"
-				end
+		it("range chaque bouton d'étage dans la catégorie « etage »", function()
+			for _, etage in Reglages.ETAGES do
+				expect(etage.categorie).to.equal("etage")
 			end
-			for _, achat in Reglages.ACHATS do
-				visiter(achat.id)
-			end
-			expect(etat.statue_robot).to.equal("fait")
 		end)
 
-		it("ne montre un décor (ou une arme) qu'après toutes les machines moins chères que lui", function()
-			local function sansRevenu(genre)
-				return genre == "decor" or genre == "arme"
+		it("n'a des armes qu'au rez-de-chaussée", function()
+			for niveau = 1, #Reglages.ETAGES do
+				expect(#deCategorie(niveau, "arme")).to.equal(0)
 			end
-			for rang, achat in Reglages.ACHATS do
-				if sansRevenu(achat.effet.genre) then
-					local acquis = {}
-					local function ajouter(id)
-						for _, prerequis in Reglages.PAR_ID[id].prerequis do
-							acquis[prerequis] = true
-							ajouter(prerequis)
+		end)
+	end)
+
+	-- Critère 2 : acheter un élément d'une chaîne débloque le suivant de cette chaîne, sans rien exiger des autres.
+	describe("Chaînes", function()
+		for niveau = 0, 2 do
+			for categorie, attendue in CHAINES[niveau] do
+				it(`niveau {niveau}, {categorie} : {table.concat(attendue, " -> ")}, chacun après le précédent seul`, function()
+					local chaine = deCategorie(niveau, categorie)
+					expect(#chaine).to.equal(#attendue)
+					for rang, achat in chaine do
+						expect(achat.id).to.equal(attendue[rang])
+						expect(Reglages.ETAGE_DE[achat.id]).to.equal(niveau)
+						if rang == 1 then
+							expect(#achat.prerequis).to.equal(0) -- le premier n'attend que son niveau
+						else
+							expect(#achat.prerequis).to.equal(1)
+							expect(achat.prerequis[1]).to.equal(attendue[rang - 1])
 						end
 					end
-					ajouter(achat.id)
-					for i = 1, rang - 1 do
-						local machine = Reglages.ACHATS[i]
-						assert(
-							sansRevenu(machine.effet.genre) or acquis[machine.id],
-							`{achat.id} visible avant {machine.id}`
-						)
+				end)
+			end
+		end
+
+		it("a des prix croissants le long de chaque chaîne", function()
+			for niveau = 0, 2 do
+				for categorie in CHAINES[niveau] do
+					local precedent = -1
+					for _, achat in deCategorie(niveau, categorie) do
+						if achat.prix <= precedent then
+							error(`{achat.id} coûte moins que son prédécesseur`)
+						end
+						precedent = achat.prix
 					end
 				end
 			end
 		end)
 
-		it("est respecté par l'ordre du catalogue, depuis le générateur offert", function()
-			local faits = {}
-			for rang, achat in Reglages.ACHATS do
-				expect(#achat.prerequis == 0).to.equal(rang == 1)
-				for _, prerequis in achat.prerequis do
-					expect(faits[prerequis]).to.equal(true)
+		it("n'a pas de cycle, et l'ordre du catalogue respecte les prérequis", function()
+			for niveau = 0, 2 do
+				local faits = {}
+				for _, achat in Reglages.catalogue(niveau) do
+					for _, prerequis in achat.prerequis do
+						expect(faits[prerequis]).to.equal(true)
+						expect(Reglages.ETAGE_DE[prerequis]).to.equal(niveau)
+					end
+					faits[achat.id] = true
 				end
-				faits[achat.id] = true
 			end
+		end)
+	end)
+
+	-- Critère 3 : 4 décorations par niveau ; la k-ième au k-ième mur du niveau ; la 4e est la grande.
+	describe("Décorations", function()
+		for niveau = 0, 2 do
+			it(`niveau {niveau} : 4 décorations, la k-ième débloquée par le k-ième mur seul`, function()
+				local decorations = deCategorie(niveau, "decoration")
+				expect(#decorations).to.equal(4)
+				for rang, achat in decorations do
+					expect(#achat.prerequis).to.equal(1)
+					expect(achat.prerequis[1]).to.equal(murs(niveau)[rang])
+				end
+			end)
+		end
+
+		it("au rez-de-chaussée, compte le bureau et la statue (la 4e, la grande) parmi les quatre", function()
+			local decorations = deCategorie(0, "decoration")
+			local ids = {}
+			for _, achat in decorations do
+				ids[achat.id] = true
+			end
+			expect(ids.bureau).to.equal(true)
+			expect(decorations[4].id).to.equal("statue_robot")
 		end)
 	end)
 
@@ -128,37 +257,30 @@ return function()
 			expect(Reglages.ETAGE_PAR_ID.etage_2).to.equal(2)
 		end)
 
-		for numero, decors in { 4, 5 } do
+		for numero, utilitaires in { 4, 5 } do
 			it(
-				`l'étage {numero} a 5 machines, 5 portes et {decors} décors (murs, ascenseur), payants, à prix entiers croissants, dans l'ordre de leurs prérequis`,
+				`l'étage {numero} a 5 usines, 5 buffers, {utilitaires} utilitaires (murs, ascenseur) et 4 décorations`,
 				function()
-					local etage = Reglages.ETAGES[numero]
-					local genres = { generateur = 0, ameliorateur = 0, decor = 0 }
-					local precedent, faits = 0, {}
-					for rang, achat in etage.achats do
-						genres[achat.effet.genre] += 1
+					local compte = {}
+					for _, achat in Reglages.ETAGES[numero].achats do
+						compte[achat.categorie] = (compte[achat.categorie] or 0) + 1
 						expect(Reglages.ETAGE_DE[achat.id]).to.equal(numero)
-						expect(achat.prix % 1).to.equal(0)
-						expect(achat.prix > precedent).to.equal(true)
-						precedent = achat.prix
-						expect(#achat.prerequis == 0).to.equal(rang == 1)
-						for _, prerequis in achat.prerequis do
-							expect(faits[prerequis]).to.equal(true)
-						end
-						faits[achat.id] = true
 					end
-					expect(genres.generateur).to.equal(5)
-					expect(genres.ameliorateur).to.equal(5)
-					expect(genres.decor).to.equal(decors)
+					expect(compte.usine).to.equal(5)
+					expect(compte.buffer).to.equal(5)
+					expect(compte.utilitaire).to.equal(utilitaires)
+					expect(compte.decoration).to.equal(4)
 				end
 			)
 		end
 
-		it("vend l'ascenseur à l'étage 2, comme un décor sans revenu, avant les derniers murs", function()
+		it("vend l'ascenseur à l'étage 2, comme un utilitaire sans revenu, après le mur avant", function()
 			local ascenseur = Reglages.PAR_ID.ascenseur
 			expect(ascenseur).to.be.ok()
 			expect(Reglages.ETAGE_DE.ascenseur).to.equal(2)
 			expect(ascenseur.effet.genre).to.equal("decor")
+			expect(ascenseur.categorie).to.equal("utilitaire")
+			expect(ascenseur.prerequis[1]).to.equal("mur_avant_etage_2")
 			expect(ascenseur.prix > 0).to.equal(true)
 		end)
 
@@ -183,85 +305,10 @@ return function()
 		end)
 	end)
 
-	-- Les murs ajoutés (spec 2026-12-16-collecteur-rythme, « Décors et murs ») : l'ordre de déblocage.
-	describe("Les murs", function()
-		local function rang(liste, id)
-			for i, achat in liste do
-				if achat.id == id then
-					return i
-				end
-			end
-			return nil
-		end
-
-		it("ajoute le mur avant au rez-de-chaussée, après le mur du fond, comme un décor sans effet", function()
-			local achat = Reglages.PAR_ID.mur_avant
-			expect(achat).to.be.ok()
-			expect(Reglages.ETAGE_DE.mur_avant).to.equal(0)
-			expect(achat.effet.genre).to.equal("decor")
-			expect(achat.prerequis[1]).to.equal("mur_fond")
-			expect(rang(Reglages.ACHATS, "mur_avant")).to.equal(rang(Reglages.ACHATS, "mur_fond") + 1)
-		end)
-
-		for numero = 1, 2 do
-			it(
-				`ajoute les quatre murs de l'étage {numero}, gauche puis droite puis fond puis avant, après leurs prérequis`,
-				function()
-					local etage = Reglages.ETAGES[numero].achats
-					local ordre = {}
-					for _, cote in { "gauche", "droit", "fond", "avant" } do
-						table.insert(ordre, `mur_{cote}_etage_{numero}`)
-					end
-					local precedent = 0
-					for _, id in ordre do
-						local achat = Reglages.PAR_ID[id]
-						expect(achat).to.be.ok()
-						expect(Reglages.ETAGE_DE[id]).to.equal(numero)
-						expect(achat.effet.genre).to.equal("decor")
-						expect(#achat.prerequis >= 1).to.equal(true)
-						expect(rang(etage, id) > precedent).to.equal(true)
-						precedent = rang(etage, id)
-					end
-					-- chaque mur suit le précédent (l'ascenseur s'intercale à l'étage 2) : on enchaîne les quatre côtés, le
-					-- dernier clôt l'étage
-					for i = 2, #ordre do
-						local prerequis = Reglages.PAR_ID[ordre[i]].prerequis
-						local suit = table.find(prerequis, ordre[i - 1])
-							or (
-								table.find(prerequis, "ascenseur")
-								and table.find(Reglages.PAR_ID.ascenseur.prerequis, ordre[i - 1])
-							)
-						expect(suit).to.be.ok()
-					end
-					expect(etage[#etage].id).to.equal(ordre[4])
-				end
-			)
-		end
-
-		it("garde les achats d'étage 1 existants tels quels, avec leurs identifiants", function()
-			for _, id in
-				{
-					"atelier_drones",
-					"circuits_dores",
-					"atelier_androides",
-					"bouclier_plasma",
-					"atelier_mechas",
-					"turbo",
-					"atelier_titans",
-					"hologramme",
-					"forge_colosses",
-					"noyau_quantique",
-				}
-			do
-				expect(Reglages.ETAGE_DE[id]).to.equal(1)
-			end
-		end)
-	end)
-
 	it("porte les valeurs décidées dans la spec", function()
 		expect(Reglages.PARCELLES).to.equal(6)
 		expect(Reglages.RENAISSANCE).never.to.be.ok()
-		expect(Reglages.DONNEES.version).to.equal(3)
+		expect(Reglages.DONNEES.version).to.equal(3) -- aucune migration : les identifiants n'ont pas changé
 		expect(Reglages.HORS_LIGNE).never.to.be.ok()
 	end)
 end

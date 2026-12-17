@@ -167,6 +167,47 @@ return function()
 		end)
 	end)
 
+	-- Spec 2026-12-17-progression-parallele : 4 décorations par niveau, 3 discrètes et la 4e qui se voit de loin. Leur
+	-- place hors des chaînes, des escaliers, des trémies et de la cage est vérifiée avec le reste (chevauchements, tapis,
+	-- escaliers, ascenseur) ; leur hauteur, par « La hauteur utile ».
+	describe("Les décorations", function()
+		local DISCRETE = { x = 4, y = 6, z = 4 } -- encombrement maximal d'une décoration discrète
+		local GRANDE = 12 -- studs de haut au moins pour la 4e
+
+		for niveau = 0, #Disposition.ETAGES do
+			it(`niveau {niveau} : un bâtiment et un bouton par décoration, 3 discrètes, la 4e grande et la plus haute`, function()
+				local decorations = {}
+				for _, achat in Reglages.catalogue(niveau) do
+					if achat.categorie == "decoration" then
+						table.insert(decorations, achat.id)
+					end
+				end
+				expect(#decorations).to.equal(4)
+				local chaine = Disposition.chaine(niveau)
+				local hauteur = if niveau == 0 then 0 else Disposition.ETAGES[niveau].hauteur
+				local grande = chaine.batiments[decorations[4]]
+				expect(grande.taille.y >= GRANDE).to.equal(true)
+				for rang, id in decorations do
+					local batiment, bouton = chaine.batiments[id], chaine.boutons[id]
+					expect(batiment ~= nil and bouton ~= nil).to.equal(true)
+					expect(batiment.position.y).to.equal(hauteur)
+					expect(bouton.position.y).to.equal(hauteur)
+					expect(batiment.distanceTapis).never.to.be.ok()
+					-- le bureau du rez-de-chaussée existait avant la spec : il garde sa taille
+					if rang < 4 and id ~= "bureau" then
+						local t = batiment.taille
+						if t.x > DISCRETE.x or t.y > DISCRETE.y or t.z > DISCRETE.z then
+							error(`{id} n'est pas discrète : {t.x} x {t.y} x {t.z}`)
+						end
+					end
+					if rang < 4 then
+						expect(batiment.taille.y < grande.taille.y).to.equal(true)
+					end
+				end
+			end)
+		end
+	end)
+
 	describe("Une parcelle", function()
 		it("n'a aucun chevauchement entre bâtiments, boutons, vente, enseigne et apparition", function()
 			verifierSansChevauchement(emprises())

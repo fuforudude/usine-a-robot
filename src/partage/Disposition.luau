@@ -404,6 +404,10 @@ decor("cheminee", 36, 20, point(8, 19, 8), 28, 20)
 decor("panneaux_solaires", 36, 4, point(10, 8, 12), 28, 4)
 decor("entrepot", 36, 38, point(10, 14, 16), 28, 38)
 decor("statue_robot", 3, 32, point(8, 18, 8), 3, 22)
+-- Décorations discrètes (spec 2026-12-17-progression-parallele) : petites, contre un mur ou dans un coin, hors des
+-- chaînes, des escaliers et de la cage. Avec le bureau et la statue (la grande), les quatre décorations du rez.
+decor("extincteur", 39, -46, point(2, 4, 2), 34, -46) -- coin avant droit, près du mur droit
+decor("plante_verte", -30, -31, point(3, 4, 3), -27, -26) -- entre le bureau et les machines côté mur gauche
 
 Disposition.BOUTONS = BOUTONS
 
@@ -495,6 +499,24 @@ local function escalierEtage(plan: PlanEtage, x1: number, z1: number)
 	plan.escalier = { position = point(x1 + 16, h - PAS_ETAGE, z1 + 2), taille = point(32, PAS_ETAGE, 4), lacet = -90 }
 end
 
+-- Les quatre décorations d'un étage (spec 2026-12-17-progression-parallele), aux mêmes places à chaque étage : trois
+-- discrètes (au plus 4 x 6 x 4), dans les coins avant et au fond à droite, et la 4e, grande, bien visible le long du mur
+-- gauche. Toutes hors des chaînes, de la trémie, de son palier, de l'escalier de l'étage du dessus et de la cage.
+local function decorationsEtage(plan: PlanEtage, ids: { string })
+	local h = plan.hauteur
+	local places = {
+		{ x = -37, z = -40, taille = point(4, 4, 4), xBouton = -31, zBouton = -40 }, -- coin avant gauche
+		{ x = 38, z = -40, taille = point(3, 5, 3), xBouton = 32, zBouton = -40 }, -- coin avant droit
+		{ x = 38, z = 30, taille = point(3, 6, 4), xBouton = 32, zBouton = 30 }, -- au fond à droite, contre le mur
+		{ x = -34, z = 20, taille = point(8, 16, 8), xBouton = -34, zBouton = 10 }, -- la grande, le long du mur gauche
+	}
+	for rang, id in ids do
+		local place = places[rang]
+		plan.batiments[id] = { position = point(place.x, h, place.z), taille = place.taille, lacet = 0 }
+		plan.boutons[id] = { position = point(place.xBouton, h, place.zBouton), taille = point(4, 0.5, 4), lacet = 0 }
+	end
+end
+
 local function etage1(): PlanEtage
 	local plan = chaineEtage(
 		PAS_ETAGE,
@@ -509,6 +531,7 @@ local function etage1(): PlanEtage
 	murEtage(plan, "mur_droit_etage_1", 41.5, 0, 1, 100, hauteur, 36, 4)
 	murEtage(plan, "mur_fond_etage_1", -0.5, 49.5, 83, 1, hauteur, 35, 46) -- bouton hors de l'escalier de l'étage 2
 	murEtage(plan, "mur_avant_etage_1", 0, -49.5, 82, 1, hauteur, -20, -42)
+	decorationsEtage(plan, { "caisses", "fontaine", "etagere", "maquette_fusee" })
 	return plan
 end
 
@@ -526,6 +549,7 @@ local function etage2(): PlanEtage
 	murEtage(plan, "mur_droit_etage_2", 41.5, 0, 1, 100, 12, 36, 4)
 	murEtage(plan, "mur_fond_etage_2", 0, 49.5, 82, 1, 12, 35, 46)
 	murEtage(plan, "mur_avant_etage_2", 0, -49.5, 82, 1, 12, -20, -42)
+	decorationsEtage(plan, { "chariot", "ventilateur", "tableau_plans", "globe_holographique" })
 	return plan
 end
 

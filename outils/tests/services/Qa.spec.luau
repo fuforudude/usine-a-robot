@@ -165,8 +165,8 @@ return function()
 
 		essai("acheter : un prérequis manquant n'est jamais contourné, même avec payer", function(b, joueur, Donnees)
 			ok(b, '{ action = "etat", nom = "neuf" }')
-			contient(qa(b, '{ action = "acheter", ids = { "portail" }, payer = true }').erreur, "prerequis_manquant")
-			expect(Donnees.obtenir(joueur).achats.portail).never.to.be.ok()
+			contient(qa(b, '{ action = "acheter", ids = { "mur_gauche" }, payer = true }').erreur, "prerequis_manquant")
+			expect(Donnees.obtenir(joueur).achats.mur_gauche).never.to.be.ok()
 		end)
 
 		for version = 1, Reglages.DONNEES.version do
