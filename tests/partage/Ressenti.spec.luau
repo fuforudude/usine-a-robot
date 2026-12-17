@@ -105,6 +105,11 @@ return function()
 			end
 		end)
 
+		it("est au bout de la Bouche du canon à plasma (cylindre court, bien en avant de la poignée)", function()
+			local bouche = Ressenti.boucheCanon(Vector3.new(0, 0.8, -2.9), Vector3.new(0, 0, -1), 0.5, avant)
+			expect((bouche - Vector3.new(0, 0.8, -3.15)).Magnitude < 1e-6).to.equal(true)
+		end)
+
 		it("reste au centre d'un axe nul ou absurde", function()
 			for _, axe in { Vector3.zero, Vector3.new(0 / 0, 0, 0) } do
 				expect((Ressenti.boucheCanon(centre, axe, 1.4, avant) - centre).Magnitude < 1e-6).to.equal(true)
