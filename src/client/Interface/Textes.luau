@@ -13,6 +13,9 @@ return {
 	parSeconde = "%s/s",
 	etages = "Étages",
 
+	-- Bouton d'essai (réservé aux testeurs)
+	argentTest = "Argent de test",
+
 	-- Collecteur : écran du modèle de la parcelle
 	collecteur = "Collecteur",
 	collecteurAstuce = "Marche sur la plaque",

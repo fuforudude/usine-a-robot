@@ -1,6 +1,7 @@
 --!strict
 -- Interface du jeu : monte tous les écrans, les montre au premier EtatJoueur (avant : « Chargement »), les détruit à l'arrêt.
 -- Un écran qui plante n'entraîne pas les autres : chaque étape est protégée et l'erreur est écrite dans la console.
+local ArgentTest = require(script.ArgentTest)
 local Chargement = require(script.Chargement)
 local Combats = require(script.Combats)
 local EcranCollecteur = require(script.EcranCollecteur)
@@ -25,6 +26,7 @@ local function montrerJeu()
 	Chargement.cacher()
 	proteger("Hud", Hud.afficher)
 	proteger("Combats", Combats.afficher)
+	proteger("ArgentTest", ArgentTest.afficher)
 end
 
 --- Monte les écrans, puis connecte les remotes et attend le premier état du serveur.
@@ -39,6 +41,7 @@ function Interface.demarrer()
 	proteger("EtiquettesMonde", EtiquettesMonde.monter)
 	proteger("EcranCollecteur", EcranCollecteur.monter)
 	proteger("Combats", Combats.monter)
+	proteger("ArgentTest", ArgentTest.monter)
 
 	Notifications.afficher()
 	Chargement.afficher()
@@ -65,6 +68,7 @@ function Interface.detruire()
 		desabonner()
 		desabonner = nil
 	end
+	proteger("ArgentTest", ArgentTest.detruire)
 	proteger("Combats", Combats.detruire)
 	proteger("EcranCollecteur", EcranCollecteur.detruire)
 	EtiquettesMonde.detruire()

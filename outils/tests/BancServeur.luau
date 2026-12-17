@@ -35,7 +35,7 @@ end
 local Banc = {}
 
 --- options.sansCarte : pas de parcelles ; options.sansEtages : parcelles sans étages (World ne les a pas construits) ;
---- options.sansCollecteur : parcelles sans modèle Collecteur ; options.studio : RunService:IsStudio() vrai (pont de QA) ; options.base : contenu du DataStore { [clé] = données }.
+--- options.sansCollecteur : parcelles sans modèle Collecteur ; options.studio : RunService:IsStudio() vrai (pont de QA) ; options.placeId : game.PlaceId (1 par défaut) ; options.base : contenu du DataStore { [clé] = données }.
 function Banc.nouveau(options)
 	options = options or {}
 	local banc = {
@@ -394,7 +394,7 @@ function Banc.nouveau(options)
 	}
 	banc.ReplicatedStorage, banc.ServerStorage = ReplicatedStorage, services.ServerStorage
 	local jeu = {
-		PlaceId = 1,
+		PlaceId = options.placeId or 1,
 		JobId = "serveur-A",
 		GetService = function(_, nom)
 			return services[nom] or error(`service {nom} absent du banc`)

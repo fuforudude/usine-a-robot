@@ -45,6 +45,11 @@
 --     les dégâts (Reglages). Ignoré sans réponse : visée pas un Vector3 fini, pas d'arme en main, personnage mort, coup
 --     plus rapproché que 1 / cadence. Frapper retire sa propre protection d'apparition. Un coup mortel fait passer
 --     25 % de l'argent de la victime (Reglages.JOUEURS.partVol) au tueur : EtatJoueur et Message aux deux.
+-- - ArgentTest() (spec 2026-12-17-argent-de-test) : le bouton d'argent de test. Sans argument. Le serveur décide seul du
+--     droit (Studio, place de test ou compte de Reglages.TEST.comptes : ArgentTest.droit) et du montant (ArgentTest.montant) ;
+--     il verse la somme qui manque pour tout acheter dans le collecteur du joueur. Sans droit, joueur pas chargé ou appui
+--     plus rapproché que Reglages.TEST.delaiAppui : ignoré sans réponse. Succès : EtatJoueur (le client n'affiche le
+--     bouton que si EtatJoueur.testeur).
 -- Prendre une arme : aucun RemoteEvent, le serveur écoute le ProximityPrompt de chaque porte-arme (Disposition).
 -- Les achats (machines, portes, décors et étages) ne passent par aucun RemoteEvent : le serveur écoute Touched sur
 -- les boutons. De même pour vider le collecteur : le serveur écoute Touched sur la plaque (tag PlaqueCollecteur).
@@ -62,15 +67,32 @@ export type EtatJoueur = {
 	revenu: number, -- revenu théorique par seconde, tous étages additionnés
 	etages: number, -- étages achetés ; bouton de l'étage suivant visible si Regles.boutonVisible(id, achats, etages)
 	achats: { [string]: boolean }, -- types de robots débloqués : ReglesCombat.debloque(type, achats)
+	testeur: boolean, -- le joueur a droit au bouton d'argent de test (ArgentTest() ci-dessus) ; sinon ne pas l'afficher
 	combat: Regles.Combat, -- niveauMax, trophees, pieces, ameliorations ({ [type]: niveau }, absent = 0)
 }
 
 export type GenreMessage = "info" | "succes" | "erreur"
 
-export type Nom = "EtatJoueur" | "NaissancePiece" | "Message" | "Combat" | "LancerCombat" | "AmeliorerRobot" | "Attaquer"
+export type Nom =
+	"EtatJoueur"
+	| "NaissancePiece"
+	| "Message"
+	| "Combat"
+	| "LancerCombat"
+	| "AmeliorerRobot"
+	| "Attaquer"
+	| "ArgentTest"
 
-local NOMS: { Nom } =
-	{ "EtatJoueur", "NaissancePiece", "Message", "Combat", "LancerCombat", "AmeliorerRobot", "Attaquer" }
+local NOMS: { Nom } = {
+	"EtatJoueur",
+	"NaissancePiece",
+	"Message",
+	"Combat",
+	"LancerCombat",
+	"AmeliorerRobot",
+	"Attaquer",
+	"ArgentTest",
+}
 local DELAI = 30 -- s d'attente côté client
 
 local Remotes = {}
