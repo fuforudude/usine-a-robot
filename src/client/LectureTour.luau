@@ -5,10 +5,12 @@
 -- sous la caméra du ring (CameraCombat), avec au-dessus de chacun ses PV, son bouclier, ses statuts et la recharge de sa
 -- spéciale ; on joue l'animation générique de chaque capacité (coup, tir, soin, bouclier, special), puis ses résultats.
 --
--- Modèles : ReplicatedStorage.Robots.<robot> (ennemis : RobotsCorrompus.<robot>, sinon le robot du joueur assombri ; un
--- boss est mis à l'échelle 2). Sans modèle, un bloc de la couleur du rôle : le combat reste jouable.
--- Animations de World (contrat proposé) : un dossier « Animations » dans le modèle, avec des Animation nommées coup, tir,
--- soin, bouclier, special, et un Animator dans le modèle. Si elles manquent, repli par mouvement du modèle (élan, saut).
+-- Modèles : ReplicatedStorage.Robots.<robot> (ennemis : RobotsCorrompus.<robot>, sinon le robot du joueur assombri), mis à
+-- l'échelle Disposition.ARENE.echelle (un boss : le double). Sans modèle, un bloc de la couleur du rôle : le combat reste
+-- jouable.
+-- Animations : client/AnimationsRobots (contrat de World en tête de outils/monde/Robots.luau : pièces Corps, BrasArme, Arme,
+-- attaches PivotArme et PointTir) ; les résultats se montrent à PosesRobots.IMPACT[animation] de la durée. Un modèle sans
+-- ces pièces (bloc de remplacement) bouge en entier par Tween (élan, saut).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -19,8 +21,10 @@ local CameraCombat = require(ReplicatedStorage.Partage.CameraCombat)
 local Disposition = require(ReplicatedStorage.Partage.Disposition)
 local MoteurCombat = require(ReplicatedStorage.Partage.MoteurCombat)
 local Nombres = require(ReplicatedStorage.Partage.Nombres)
+local PosesRobots = require(ReplicatedStorage.Partage.PosesRobots)
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
 local VueCombat = require(ReplicatedStorage.Partage.VueCombat)
+local AnimationsRobots = require(script.Parent.AnimationsRobots)
 local CameraCabine = require(script.Parent.CameraCabine)
 local ApercuRobot = require(script.Parent.Interface.Composants.ApercuRobot)
 local Style = require(script.Parent.Interface.Style)
@@ -47,7 +51,6 @@ type Robot = {
 }
 type CameraAvant = { type: Enum.CameraType, sujet: Instance?, champ: number }
 
-local ECHELLE_BOSS = 2
 local TEINTE_CORROMPU = Color3.fromRGB(34, 12, 18)
 local COULEURS_STATUT: { [string]: Color3 } = {
 	brulure = Style.COULEURS.orange,
@@ -352,7 +355,7 @@ local function creerRobot(c: MoteurCombat.CombattantVu, origine: Vector3)
 			transparences[part] = part.Transparency
 		end
 	end
-	local echelle = if c.boss then ECHELLE_BOSS else 1
+	local echelle = Disposition.ARENE.echelle * (if c.boss then 2 else 1)
 	local corps = modele.PrimaryPart :: BasePart
 	local boite, taille = modele:GetBoundingBox()
 	local hauteur = corps.Position.Y -- contrat World : pieds à y = 0, Corps au pivot
@@ -496,18 +499,11 @@ local function mouvement(r: Robot, duree: number, profil: (number) -> (Vector3, 
 	end)
 end
 
---- Joue l'animation de World si le modèle en a une de ce nom ; sinon rend false (repli par mouvement).
-local function animationModele(r: Robot, nom: string): boolean
-	local dossierAnimations = r.modele:FindFirstChild("Animations")
-	local animation = if dossierAnimations then dossierAnimations:FindFirstChild(nom) else nil
-	local animator = r.modele:FindFirstChildWhichIsA("Animator", true)
-	if not (animation and animation:IsA("Animation") and animator) then
-		return false
-	end
-	local ok = pcall(function()
-		(animator :: Animator):LoadAnimation(animation :: Animation):Play()
-	end)
-	return ok
+--- Vrai si le modèle suit le contrat d'animation de World (Corps et son attache PivotArme) : AnimationsRobots peut le jouer.
+local function aPoses(r: Robot): boolean
+	local corps = r.modele.PrimaryPart
+	local pivot = if corps then corps:FindFirstChild("PivotArme") else nil
+	return corps ~= nil and corps.Name == "Corps" and pivot ~= nil and pivot:IsA("Attachment")
 end
 
 --- Entoure l'acteur du tour (or pour le joueur, rouge pour l'ennemi), et lui seul.
@@ -672,8 +668,8 @@ function LectureTour.tour(ev: { acteur: string, recharge: number, resultats: { M
 	montrerResultats(ev.resultats, ev.duree * 0.6)
 end
 
---- « action » : anime l'acteur selon la capacité, puis montre ses résultats au moment de l'impact. Rend vers la fin de
---- `duree` (le serveur attend toute la durée avant le tour suivant).
+--- « action » : anime l'acteur selon la capacité, puis montre ses résultats à l'instant d'impact de l'animation
+--- (PosesRobots.IMPACT). Rend vers la fin de `duree` (le serveur attend toute la durée avant le tour suivant).
 function LectureTour.action(ev: {
 	acteur: string,
 	animation: Reglages.Animation,
@@ -682,76 +678,103 @@ function LectureTour.action(ev: {
 	recharge: number,
 	duree: number,
 })
+	local debut = os.clock()
 	local acteur = robots[ev.acteur]
 	local duree = math.max(0.3, ev.duree)
 	local cibles = ciblesAction(ev)
-	local premiere = cibles[1]
-	local impact = duree * 0.4
+	local visee: Robot? = nil -- la première cible autre que l'acteur : celle du geste
+	for _, cible in cibles do
+		if cible ~= acteur then
+			visee = cible
+			break
+		end
+	end
+	local impact = (PosesRobots.IMPACT[ev.animation] or 0.5) * duree
+	local poses = acteur ~= nil and aPoses(acteur)
 	if acteur then
-		local animee = animationModele(acteur, ev.animation)
-		local direction = Vector3.new(0, 0, if etat[ev.acteur] and etat[ev.acteur].camp == "joueur" then 1 else -1)
-		if premiere and premiere ~= acteur then
-			local ecart = premiere.sol - acteur.sol
+		local c = etat[ev.acteur]
+		local direction = Vector3.new(0, 0, if c and c.camp == "joueur" then 1 else -1)
+		if visee then
+			local ecart = visee.sol - acteur.sol
 			ecart = Vector3.new(ecart.X, 0, ecart.Z)
 			if ecart.Magnitude > 0.1 then
 				direction = ecart.Unit
 			end
 		end
-		if ev.animation == "coup" then
-			-- Grand élan vers la cible, puis retour.
-			local distance = if premiere and premiere ~= acteur
-				then math.max(0, math.min(14, (premiere.sol - acteur.sol).Magnitude - 4))
-				else 6
-			if not animee then
-				mouvement(acteur, duree * 0.8, function(t)
-					local aller = if t < 0.5 then math.sin(t * math.pi) else math.sin(t * math.pi) ^ 2
-					return direction * distance * aller + Vector3.new(0, math.sin(t * math.pi) * 1.2, 0), 0
-				end)
+		if poses then
+			local contact = 1.2 * (acteur.modele:GetScale() + (if visee then visee.modele:GetScale() else 0))
+			task.spawn(AnimationsRobots.jouer, acteur.modele, ev.animation, {
+				cible = if visee then centre(visee) else nil,
+				duree = duree,
+				ecart = contact,
+				parent = dossier :: Instance?,
+			})
+			if ev.animation == "tir" then -- AnimationsRobots tire sur la première cible : les autres reçoivent le leur
+				for _, cible in cibles do
+					if cible ~= acteur and cible ~= visee then
+						task.delay(PosesRobots.DEPART_TIR * duree, function()
+							projectile(
+								centre(acteur),
+								centre(cible),
+								Style.COULEURS.argent,
+								impact - PosesRobots.DEPART_TIR * duree
+							)
+						end)
+					end
+				end
 			end
+		elseif ev.animation == "coup" then
+			-- Repli : grand élan vers la cible, puis retour.
+			local distance = if visee then math.max(0, math.min(14, (visee.sol - acteur.sol).Magnitude - 4)) else 6
+			mouvement(acteur, duree * 0.8, function(t)
+				local aller = if t < 0.5 then math.sin(t * math.pi) else math.sin(t * math.pi) ^ 2
+				return direction * distance * aller + Vector3.new(0, math.sin(t * math.pi) * 1.2, 0), 0
+			end)
 		elseif ev.animation == "tir" then
-			if not animee then
-				mouvement(acteur, impact, function(t)
-					return -direction * 0.8 * math.sin(t * math.pi), 0
-				end)
-			end
+			mouvement(acteur, impact, function(t)
+				return -direction * 0.8 * math.sin(t * math.pi), 0
+			end)
 			for _, cible in cibles do
 				if cible ~= acteur then
 					projectile(centre(acteur), centre(cible), Style.COULEURS.argent, impact)
 				end
 			end
 		elseif ev.animation == "special" then
-			if not animee then
-				mouvement(acteur, duree * 0.7, function(t)
-					return Vector3.new(0, math.sin(t * math.pi) * 3, 0), t * 2 * math.pi
-				end)
-			end
+			mouvement(acteur, duree * 0.7, function(t)
+				return Vector3.new(0, math.sin(t * math.pi) * 3, 0), t * 2 * math.pi
+			end)
 			eclat(centre(acteur), Style.COULEURS.violet, 7, impact)
-		elseif not animee then
+		else
 			-- soin, bouclier : petit bond sur place.
 			mouvement(acteur, duree * 0.5, function(t)
 				return Vector3.new(0, math.sin(t * math.pi) * 1.5, 0), 0
 			end)
 		end
-		local c = etat[ev.acteur]
 		if c then
 			c.recharge = ev.recharge
 		end
 	end
 	attendre(impact)
-	if ev.animation == "soin" then
+	if ev.animation == "soin" or ev.animation == "bouclier" then
+		local soin = ev.animation == "soin"
 		for _, cible in cibles do
-			eclat(centre(cible), COULEUR_SOIN, 6, 0.3, Enum.Material.ForceField)
-		end
-	elseif ev.animation == "bouclier" then
-		for _, cible in cibles do
-			eclat(centre(cible), COULEUR_BOUCLIER, 8, 0.3, Enum.Material.ForceField)
+			-- AnimationsRobots montre déjà l'effet sur la cible du geste (ou sur l'acteur seul).
+			if not (poses and cible == (visee or acteur)) then
+				eclat(
+					centre(cible),
+					if soin then COULEUR_SOIN else COULEUR_BOUCLIER,
+					if soin then 6 else 8,
+					0.3,
+					Enum.Material.ForceField
+				)
+			end
 		end
 	end
-	montrerResultats(ev.resultats, duree * 0.35)
+	montrerResultats(ev.resultats, duree * 0.2)
 	if acteur then
 		afficherEtat(acteur)
 	end
-	attendre(math.max(0, duree * 0.8 - impact - duree * 0.35))
+	attendre(duree * 0.9 - (os.clock() - debut))
 end
 
 --- État courant des combattants (résultats appliqués), pour le menu radial.
