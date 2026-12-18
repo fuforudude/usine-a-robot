@@ -178,7 +178,7 @@ function avancer(joueur: Player, session: Session, c: Combat)
 		task.delay(duree, function()
 			if actif(joueur, session, c) then
 				local capacite, cible = MoteurCombat.choixIA(c.etat)
-				jouer(joueur, session, c, capacite, cible)
+				jouer(joueur, session, c, capacite :: MoteurCombat.Choix, cible)
 			end
 		end)
 	end

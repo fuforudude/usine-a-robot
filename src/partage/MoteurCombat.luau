@@ -511,7 +511,7 @@ local function appliquer(
 					math.min(u.vieMax, u.bouclier + arrondi((effet.puissance or 0) * f * acteur.attaque * (1 + bonus)))
 				noter(res, u, "bouclier", u.bouclier - avant, acteur, origine)
 			elseif g == "statut" then
-				local statut = effet.statut :: string
+				local statut = effet.statut :: Reglages.StatutId
 				local valeur = (effet.valeur or 0) * f
 				if statut == "brulure" or statut == "regeneration" then
 					valeur = arrondi(valeur * acteur.attaque) -- points par tour
@@ -546,7 +546,7 @@ local function appliquer(
 						etat,
 						res,
 						u,
-						p.statut :: string,
+						p.statut :: Reglages.StatutId,
 						(p.valeurStatut or 0) * facteurRang(acteur.rangs.passive),
 						p.tours or 1,
 						acteur,
@@ -796,7 +796,7 @@ function MoteurCombat.simuler(etat: Etat): (Issue, number, { joueur: number, enn
 		end
 		if not passe then
 			local choix, cible = MoteurCombat.choixIA(etat)
-			MoteurCombat.jouer(etat, choix, cible)
+			MoteurCombat.jouer(etat, choix :: Choix, cible)
 			actions[acteur.camp] += 1
 		end
 	end

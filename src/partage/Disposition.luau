@@ -104,8 +104,8 @@
 --
 -- ARÈNES (spec 2026-12-15-combats) : Workspace.Monde.Arenes (Folder), Arene1 … Arene6 : Model, une par parcelle, posée
 --   à ARENES[n] (hors de la carte), décor seulement (sol, murs, tribune). Le serveur n'y lit rien : il y place le
---   personnage (ARENE.tribune) et calcule le combat sur les emplacements ARENE.joueurs et ARENE.ennemis ; le client y
---   pose les robots (voir Remotes : Combat). Robots ennemis : ReplicatedStorage.RobotsCorrompus.<type>, même repère que
+--   personnage (ARENE.tribune) ; le client y pose les robots aux emplacements ARENE.joueurs et ARENE.ennemis (combat
+--   tour par tour, voir Remotes : EvenementCombat, CombattantVu.emplacement). Robots ennemis : ReplicatedStorage.RobotsCorrompus.<type>, même repère que
 --   ReplicatedStorage.Robots ; un boss est le même modèle mis à l'échelle 2 par le client.
 --   Bâtiment arène sur la place centrale (World, sans script) : une part taguée « EntreeArene » avec un ProximityPrompt ;
 --   son déclenchement, côté client, ouvre l'écran des combats (le serveur ne vérifie pas la distance : un combat lancé
