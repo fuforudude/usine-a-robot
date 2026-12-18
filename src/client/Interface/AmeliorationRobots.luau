@@ -124,14 +124,12 @@ local function rafraichir()
 		ligne.nom.Text = info.nom
 		ligne.description.Text = info.description
 		ligne.rang.Text = string.format(Textes.tourRang, rang, rangMax)
-		if rang >= rangMax then
-			ligne.bouton.texte.Text = Textes.tourRangMax
-			BoutonComposant.activer(ligne.bouton, false)
-		else
-			local cout = ProgressionCombat.coutAmelioration(rang)
-			ligne.bouton.texte.Text = string.format(Textes.tourCout, cout)
-			BoutonComposant.activer(ligne.bouton, total >= cout and not enAttente)
-		end
+		local cout = if rang < rangMax then ProgressionCombat.coutAmelioration(rang) else 0
+		local etatBouton = VueCombat.etatAmelioration(rang, rangMax, total, cout)
+		ligne.bouton.texte.Text = if etatBouton == "max"
+			then Textes.tourRangMax
+			else string.format(Textes.tourCout, cout)
+		BoutonComposant.activer(ligne.bouton, etatBouton == "possible" and not enAttente)
 	end
 end
 

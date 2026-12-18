@@ -9,6 +9,7 @@ local Reglages = require(ReplicatedStorage.Partage.Reglages)
 export type Combattants = { [string]: MoteurCombat.CombattantVu }
 export type EtatEtape = "gagnee" | "jouable" | "fermee"
 export type Point = { x: number, y: number }
+export type EtatAmelioration = "max" | "possible" | "trop_cher"
 
 local COMBAT = Reglages.COMBAT
 
@@ -177,6 +178,15 @@ function VueCombat.cibles(combattants: Combattants, acteur: string, cible: Regla
 	local retenus = if #provocateurs > 0 then provocateurs else liste
 	table.sort(retenus)
 	return retenus
+end
+
+--- Le bouton d'amélioration d'une capacité au rang `rang` : rang max atteint, possible, ou pièces insuffisantes pour
+--- `cout` (le serveur revérifie tout).
+function VueCombat.etatAmelioration(rang: number, rangMax: number, pieces: number, cout: number): EtatAmelioration
+	if rang >= rangMax then
+		return "max"
+	end
+	return if pieces >= cout then "possible" else "trop_cher"
 end
 
 --- La capacité doit-elle attendre une cible touchée par le joueur ?
