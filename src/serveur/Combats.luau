@@ -250,7 +250,8 @@ end
 
 local function quitter(joueur: Player)
 	local session, numero = sessionDe(joueur), Parcelles.numero(joueur)
-	if not session or not numero or not retenir(session, "QuitterCombat") then
+	-- Pas de délai ici : le client est déjà revenu à l'usine, une demande refusée laisserait le combat tourner sans lui.
+	if not session or not numero then
 		return
 	end
 	local c = session.combat

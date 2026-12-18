@@ -30,12 +30,22 @@ export type CombattantVu = {
 
 -- Une conséquence, dans l'ordre où elle arrive. vie et bouclier : ceux de la cible juste après.
 --   degats : valeur = vie + bouclier retirés ; soin : vie regagnée ; bouclier : bouclier gagné ; statut : posé (statut,
---   tours, valeur) ; fin_statut : expiré ou retiré (statut) ; detruit : la cible tombe à 0 ; releve : la cible revient ;
+--   tours, valeur) ; decompte : le statut perd un tour à la fin du tour de son porteur (statut, tours = tours restants) ;
+--   fin_statut : expiré ou retiré (statut) ; detruit : la cible tombe à 0 ; releve : la cible revient ;
 --   rempart : la passive « dernier rempart » la sauve ; passe : la cible, étourdie, passe son tour.
 -- par : qui la cause (l'acteur, ou le porteur d'une passive : épines, vampirisme...) ; origine : ce qui la cause.
 export type Resultat = {
 	cible: string,
-	genre: "degats" | "soin" | "bouclier" | "statut" | "fin_statut" | "detruit" | "releve" | "rempart" | "passe",
+	genre: "degats"
+		| "soin"
+		| "bouclier"
+		| "statut"
+		| "decompte"
+		| "fin_statut"
+		| "detruit"
+		| "releve"
+		| "rempart"
+		| "passe",
 	valeur: number,
 	vie: number,
 	bouclier: number,
@@ -584,6 +594,7 @@ local function finirTour(etat: Etat, res: { Resultat })
 					retirerStatut(res, acteur, statut, acteur, "statut")
 				else
 					acteur.statuts[statut] = tours - 1
+					noter(res, acteur, "decompte", 0, acteur, "statut", statut, tours - 1)
 				end
 			end
 		end

@@ -53,7 +53,7 @@
 -- - VitesseCombat(rapide: boolean) : vitesse x2 (true) ou normale. Retenue pour les combats suivants de la session.
 --     Succès : EvenementCombat « vitesse » si un combat est en cours.
 -- - QuitterCombat() : « Retour à l'usine ». Un combat en cours est abandonné (défaite, aucun gain, « fin » avec
---     abandon) ; le personnage est ramené sur sa parcelle s'il est encore près de l'arène. Sans argument.
+--     abandon) ; le personnage est ramené sur sa parcelle s'il est encore près de l'arène. Sans argument. Jamais refusé pour cause de délai.
 -- - AmeliorerCapacite(robot: string, capacite: "base" | "speciale" | "passive") : +1 rang (au plus
 --     Reglages.COMBAT.amelioration.rangMax) pour ProgressionCombat.coutAmelioration(rang actuel) pièces de combat.
 --     robot débloqué. Possible pendant un combat (prend effet au suivant). Succès : EtatJoueur ; robot verrouillé,

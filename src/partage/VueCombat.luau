@@ -145,7 +145,7 @@ function VueCombat.appliquer(combattants: Combattants, resultats: { MoteurCombat
 		if c then
 			c.vie = r.vie
 			c.bouclier = r.bouclier
-			if r.genre == "statut" and r.statut then
+			if (r.genre == "statut" or r.genre == "decompte") and r.statut then
 				c.statuts[r.statut] = r.tours or 1
 			elseif r.genre == "fin_statut" and r.statut then
 				c.statuts[r.statut] = nil
