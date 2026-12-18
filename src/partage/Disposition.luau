@@ -786,10 +786,10 @@ Disposition.ARENES = ARENES -- origine de l'arène de chaque parcelle, dans le m
 Disposition.ARENE = {
 	taille = point(60, 0, 70),
 	tribune = { position = point(0, 9, -30), taille = point(40, 6, 8), lacet = 180 },
-	joueurs = { point(0, 0, -10), point(-10, 0, -10), point(10, 0, -10) },
-	ennemis = { point(0, 0, 10), point(-10, 0, 10), point(10, 0, 10) },
+	joueurs = { point(0, 0, -10), point(10, 0, -10), point(-10, 0, -10) }, -- +X : à gauche vu de la caméra (elle regarde +Z)
+	ennemis = { point(0, 0, 10), point(10, 0, 10), point(-10, 0, 10) },
 	echelle = 2,
-	camera = { position = point(0, 24, -36), cible = point(0, 2, 2) }, -- au-dessus de l'auvent de la tribune
+	camera = { position = point(0, 20, -24), cible = point(0, 1, 3) }, -- devant l'auvent de la tribune, J1..J3 en bas de l'image
 } :: Arene
 
 return Disposition

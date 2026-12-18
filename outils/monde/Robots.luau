@@ -120,7 +120,7 @@ return function(R, _Disposition, Reglages)
 			peinture = ROUGE,
 			chrome = "Tete,Bras,BrasArme",
 			pivot = { 0.45, 1.2, 0 },
-			tir = { 0.45, 0.68, -0.8 },
+			tir = { 0.45, 1.6, -0.2 },
 			pieces = function(m)
 				paire(m, "Jambe", { 0.22, 0.6, 0.26 }, { 0.17, 0.3, 0 }, SOMBRE)
 				piece(m, "Corps", { 0.7, 0.7, 0.55 }, { 0, 0.95, 0 }, ACIER)
@@ -128,8 +128,8 @@ return function(R, _Disposition, Reglages)
 				paire(m, "Oeil", { 0.14, 0.14, 0.14 }, { 0.13, 1.52, -0.25 }, SOMBRE, { boule = true })
 				piece(m, "Bras", { 0.16, 0.6, 0.2 }, { -0.45, 0.95, 0 }, ACIER)
 				piece(m, "BrasArme", { 0.16, 0.6, 0.2 }, { 0.45, 0.95, 0 }, ACIER)
-				piece(m, "Arme", { 0.12, 0.12, 0.6 }, { 0.45, 0.68, -0.32 }, LAME, { axe = "Z" })
-				piece(m, "Arme", { 0.34, 0.34, 0.18 }, { 0.45, 0.68, -0.66 }, ROUGE, { axe = "Z" })
+				piece(m, "Arme", { 0.12, 0.9, 0.12 }, { 0.45, 1.05, -0.2 }, LAME, { axe = "Y" })
+				piece(m, "Arme", { 0.38, 0.24, 0.38 }, { 0.45, 1.6, -0.2 }, ROUGE, { axe = "Y" })
 			end,
 		},
 		-- Tank : monocycle orange sur sa roue, large, un engrenage pour bouclier.
@@ -316,7 +316,7 @@ return function(R, _Disposition, Reglages)
 			peinture = ROUGE,
 			chrome = "Jambe,Tete,Bras,BrasArme,Antenne",
 			pivot = { 0.52, 1.5, 0 },
-			tir = { 0.52, 0.8, -1.05 },
+			tir = { 0.52, 1.95, -0.2 },
 			pieces = function(m)
 				paire(m, "Jambe", { 0.28, 0.75, 0.32 }, { 0.2, 0.375, 0 }, BLANC)
 				piece(m, "Corps", { 0.8, 0.8, 0.55 }, { 0, 1.15, 0 }, BLANC)
@@ -324,8 +324,8 @@ return function(R, _Disposition, Reglages)
 				piece(m, "Oeil", { 0.48, 0.18, 0.05 }, { 0, 1.83, -0.28 }, NOIR, VITRE)
 				piece(m, "Bras", { 0.22, 0.75, 0.28 }, { -0.52, 1.15, 0 }, OR)
 				piece(m, "BrasArme", { 0.22, 0.75, 0.28 }, { 0.52, 1.15, 0 }, OR)
-				piece(m, "Arme", { 0.08, 0.2, 1 }, { 0.52, 0.8, -0.55 }, LAME, { materiau = MATERIAU.Foil })
-				piece(m, "Arme", { 0.3, 0.08, 0.12 }, { 0.52, 0.8, -0.05 }, OR)
+				piece(m, "Arme", { 0.08, 1.1, 0.22 }, { 0.52, 1.39, -0.2 }, LAME, { materiau = MATERIAU.Foil })
+				piece(m, "Arme", { 0.32, 0.08, 0.14 }, { 0.52, 0.8, -0.2 }, OR)
 				piece(m, "Antenne", { 0.06, 0.28, 0.06 }, { 0.2, 2.19, 0 }, OR, { axe = "Y" })
 			end,
 		},
@@ -333,7 +333,7 @@ return function(R, _Disposition, Reglages)
 		-- Attaquant : drone sarcelle sur son patin, dôme de verre, quatre rotors jaunes, deux canons dessous.
 		atelier_drones = {
 			pivot = { 0, 0.3, -0.45 },
-			tir = { 0, 0.3, -1.05 },
+			tir = { 0, 0.3, -1.15 },
 			pieces = function(m)
 				piece(m, "Patin", { 0.9, 0.2, 1.1 }, { 0, 0.1, 0 }, SOMBRE, CAOUTCHOUC)
 				piece(m, "Corps", { 1.1, 0.5, 1.1 }, { 0, 0.45, 0 }, rgb(60, 180, 160))
@@ -347,7 +347,7 @@ return function(R, _Disposition, Reglages)
 						piece(m, "Rotor", { 0.75, 0.08, 0.75 }, { 0.75 * sx, 0.74, 0.75 * sz }, JAUNE, { axe = "Y" })
 					end
 				end
-				paire(m, "Arme", { 0.12, 0.12, 0.6 }, { 0.32, 0.3, -0.75 }, SOMBRE, { axe = "Z" })
+				paire(m, "Arme", { 0.18, 0.18, 0.7 }, { 0.32, 0.3, -0.8 }, ROUGE, { axe = "Z" })
 			end,
 		},
 		-- Soigneur : androïde argenté au buste rond, visière violette, fiole dans la main droite.
@@ -392,7 +392,7 @@ return function(R, _Disposition, Reglages)
 		-- Attaquant : titan bleu nuit, élancé, bras d'or, cimier d'or, grande épée.
 		atelier_titans = {
 			pivot = { 0.67, 1.6, 0 },
-			tir = { 0.67, 0.85, -1.15 },
+			tir = { 0.67, 2.15, -0.22 },
 			pieces = function(m)
 				local nuit = rgb(40, 70, 140)
 				paire(m, "Jambe", { 0.34, 0.8, 0.42 }, { 0.26, 0.4, 0 }, SOMBRE)
@@ -402,8 +402,8 @@ return function(R, _Disposition, Reglages)
 				piece(m, "Crete", { 0.1, 0.2, 0.5 }, { 0, 2.275, 0 }, OR)
 				piece(m, "Bras", { 0.28, 0.85, 0.36 }, { -0.67, 1.25, 0 }, OR)
 				piece(m, "BrasArme", { 0.28, 0.85, 0.36 }, { 0.67, 1.25, 0 }, OR)
-				piece(m, "Arme", { 0.1, 0.24, 1.05 }, { 0.67, 0.85, -0.6 }, LAME, { materiau = MATERIAU.Foil })
-				piece(m, "Arme", { 0.4, 0.1, 0.14 }, { 0.67, 0.85, -0.07 }, OR)
+				piece(m, "Arme", { 0.1, 1.3, 0.26 }, { 0.67, 1.5, -0.22 }, LAME, { materiau = MATERIAU.Foil })
+				piece(m, "Arme", { 0.42, 0.1, 0.16 }, { 0.67, 0.82, -0.22 }, OR)
 			end,
 		},
 		-- Tank : colosse noir de forge, couronne d'or, œil de braise, enclume en plastron, marteau de forge.
@@ -488,7 +488,7 @@ return function(R, _Disposition, Reglages)
 		-- Attaquant : goliath d'acier bleu-gris à cornes d'or, hache de guerre.
 		forge_goliaths = {
 			pivot = { 0.72, 1.6, 0 },
-			tir = { 0.72, 0.95, -1.1 },
+			tir = { 0.72, 1.85, -0.7 },
 			pieces = function(m)
 				local acier = rgb(80, 95, 115)
 				paire(m, "Jambe", { 0.4, 0.75, 0.5 }, { 0.3, 0.375, 0 }, SOMBRE)
@@ -498,8 +498,8 @@ return function(R, _Disposition, Reglages)
 				piece(m, "Cornes", { 0.9, 0.14, 0.14 }, { 0, 2.24, 0 }, OR, { materiau = MATERIAU.Foil })
 				piece(m, "Bras", { 0.32, 1, 0.42 }, { -0.72, 1.2, 0 }, SOMBRE)
 				piece(m, "BrasArme", { 0.32, 1, 0.42 }, { 0.72, 1.2, 0 }, SOMBRE)
-				piece(m, "Arme", { 0.1, 0.1, 1 }, { 0.72, 0.75, -0.5 }, rgb(110, 80, 60), { axe = "Z" })
-				piece(m, "Arme", { 0.08, 0.6, 0.4 }, { 0.72, 0.95, -0.85 }, LAME, { materiau = MATERIAU.Foil })
+				piece(m, "Arme", { 0.1, 1.4, 0.1 }, { 0.72, 1.35, -0.22 }, rgb(110, 80, 60), { axe = "Y" })
+				piece(m, "Arme", { 0.08, 0.55, 0.5 }, { 0.72, 1.85, -0.47 }, LAME, { materiau = MATERIAU.Foil })
 			end,
 		},
 		-- Étage 2 (palette néon : magenta, émeraude, ivoire et or, cuivre, bleu abysse...).
@@ -597,7 +597,7 @@ return function(R, _Disposition, Reglages)
 					})
 				end
 				piece(m, "Arme", { 0.7, 0.18, 0.7 }, { 0, 1.38, -0.58 }, rgb(16, 44, 80))
-				paire(m, "Arme", { 0.1, 0.2, 0.1 }, { 0.22, 1.55, -0.86 }, BLANC, { angles = { 0, 0, 0 } })
+				paire(m, "Arme", { 0.12, 0.3, 0.12 }, { 0.22, 1.55, -0.86 }, BLANC)
 			end,
 		},
 		-- Soutien : mastodonte, éléphant de fonte sur quatre pattes, trompe en avant, deux antennes de relais au dos.
@@ -621,7 +621,7 @@ return function(R, _Disposition, Reglages)
 		-- Attaquant : béhémoth vert sombre, voûté, corne frontale d'ivoire, griffes au bras droit.
 		atelier_behemoths = {
 			pivot = { 0.87, 1.55, 0 },
-			tir = { 0.87, 0.45, -0.5 },
+			tir = { 0.87, 0.55, -0.95 },
 			pieces = function(m)
 				local vert = rgb(40, 90, 60)
 				paire(m, "Jambe", { 0.5, 0.7, 0.6 }, { 0.38, 0.35, 0 }, SOMBRE)
@@ -631,7 +631,9 @@ return function(R, _Disposition, Reglages)
 				piece(m, "Corne", { 0.14, 0.45, 0.14 }, { 0, 2.15, -0.4 }, rgb(235, 225, 200), { axe = "Y" })
 				piece(m, "Bras", { 0.4, 1.1, 0.5 }, { -0.87, 1.05, 0 }, SOMBRE)
 				piece(m, "BrasArme", { 0.4, 1.1, 0.5 }, { 0.87, 1.05, 0 }, SOMBRE)
-				paire(m, "Arme", { 0.08, 0.08, 0.55 }, { 0.12, 0.5, -0.4 }, rgb(235, 225, 200))
+				for _, dx in { -0.13, 0.13 } do
+					piece(m, "Arme", { 0.1, 0.1, 0.75 }, { 0.87 + dx, 0.55, -0.55 }, rgb(235, 225, 200))
+				end
 			end,
 		},
 		-- Soigneur : hydre turquoise à trois têtes sur un corps rond, croix verte au poitrail.

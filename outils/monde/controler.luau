@@ -27,6 +27,8 @@ local TOLERANCE = 0.01
 -- Étage 2 et ascenseur (2026-12-17) : plafond relevé à 12 000 (décision de l'utilisateur, avec StreamingEnabled).
 -- Armes et étages (2026-12-17) : 11 956 comptées (+8 usines et +10 portes par parcelle, porte-armes et distributeurs des
 -- étages ; -6 par parcelle : réservoirs de l'étage 2 retirés, machines et portiques nouveaux réduits au plus juste).
+-- Combat V3 (2026-12-18) : 11 980 comptées (+4 par arène : six disques d'emplacement J1..J3 et E1..E3 au lieu des deux
+-- bandes de camp). Les robots (ReplicatedStorage) ne comptent pas.
 local BUDGET = 12000
 -- Peinture au sol : plaques plates dont le dessus est à y <= 0,4 (couches du sol de Parcelles.luau, jusqu'à 0,36).
 local SOL_PEINT = 0.4
