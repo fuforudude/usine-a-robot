@@ -27,6 +27,8 @@ local TOLERANCE = 0.01
 -- Étage 2 et ascenseur (2026-12-17) : plafond relevé à 12 000 (décision de l'utilisateur, avec StreamingEnabled).
 -- Armes et étages (2026-12-17) : 11 956 comptées (+8 usines et +10 portes par parcelle, porte-armes et distributeurs des
 -- étages ; -6 par parcelle : réservoirs de l'étage 2 retirés, machines et portiques nouveaux réduits au plus juste).
+-- Combat V3 (2026-12-18) : 11 980 comptées (+4 par arène : six disques d'emplacement J1..J3 et E1..E3 au lieu des deux
+-- bandes de camp). Les robots (ReplicatedStorage) ne comptent pas.
 local BUDGET = 12000
 -- Peinture au sol : plaques plates dont le dessus est à y <= 0,4 (couches du sol de Parcelles.luau, jusqu'à 0,36).
 local SOL_PEINT = 0.4
@@ -1035,15 +1037,20 @@ if fs.isFile(`{DOSSIER}/Decor.rbxm`) then
 end
 
 -- Les robots (construction Robots, ReplicatedStorage.Robots, spec 2026-12-13-robots-v2) : un Model par générateur de
--- tout l'immeuble (Reglages.CATALOGUE), PrimaryPart Corps sans rotation, au plus 8 pièces visibles ; un dossier de marque
--- par améliorateur de son étage, au plus 3 pièces, invisibles, attributs Couleur / Matiere / Cible valides ; ni script ni
--- MeshPart, rien ne collisionne ni ne reçoit de requête ; tout tient dans 2,4 studs de côté, dessous à y = 0.
--- Version corrompue (RobotsCorrompus, spec 2026-12-15-combats) : les mêmes robots, sans marques, yeux rouges lumineux.
+-- tout l'immeuble (Reglages.CATALOGUE), PrimaryPart Corps sans rotation, au plus 10 pièces visibles (V3 : rôle lisible) ;
+-- un dossier de marque par améliorateur de son étage, au plus 3 pièces, invisibles, attributs Couleur / Matiere / Cible
+-- valides ; ni script ni MeshPart, rien ne collisionne ni ne reçoit de requête ; attaches PivotArme et PointTir dans
+-- Corps (contrat des animations) ; tout tient dans 2,4 studs de côté, dessous à y = 0.
+-- Version corrompue (RobotsCorrompus, spec 2026-12-15-combats) : les mêmes robots, sans marques, yeux rouges lumineux,
+-- lumière et particules de corruption permises dans Corps.
 -- Rend le nombre de pièces visibles de tous les robots neufs.
 local YEUX = { Oeil = true, Phare = true, Cerveau = true } -- ce qui rougit chez un robot corrompu
 local function controlerRobots(nomRacine, corrompus)
-	local COTE, VISIBLES, PAR_MARQUE = 2.4, 8, 3
-	local CLASSES_ROBOT = { Model = true, Folder = true, Part = true }
+	local COTE, VISIBLES, PAR_MARQUE = 2.4, 10, 3
+	local CLASSES_ROBOT = { Model = true, Folder = true, Part = true, Attachment = true }
+	if corrompus then -- effets de la corruption, dans Corps
+		CLASSES_ROBOT.PointLight, CLASSES_ROBOT.ParticleEmitter = true, true
+	end
 	local racines = roblox.deserializeModel(fs.readFile(`{DOSSIER}/{nomRacine}.rbxm`))
 	local racine = racines[1]
 	if
@@ -1090,6 +1097,20 @@ local function controlerRobots(nomRacine, corrompus)
 				`{ou}.Corps : tourné (le repère du robot est celui de Corps)`
 			)
 			verifier(presque(r.Position.X, 0) and presque(r.Position.Z, 0), `{ou}.Corps : pas centré en X et Z`)
+			-- Contrat des animations (en-tête de Robots.luau) : les deux attaches de Corps, dans la boîte du robot.
+			for _, nom in { "PivotArme", "PointTir" } do
+				local attache = enfant(corps, nom, "Attachment", ou)
+				if attache then
+					local p = r * attache.CFrame
+					verifier(
+						math.abs(p.X) <= 1.2 + TOLERANCE
+							and math.abs(p.Z) <= 1.2 + TOLERANCE
+							and p.Y >= 0
+							and p.Y <= 2.4 + TOLERANCE,
+						`{ou}.Corps.{nom} : hors du robot`
+					)
+				end
+			end
 		end
 		local boite
 		for _, instance in robot:GetDescendants() do
@@ -1285,7 +1306,7 @@ end
 -- Les arènes (construction Arenes, Workspace.Monde.Arenes, spec 2026-12-15-combats) : un Model par parcelle, origine à
 -- Disposition.ARENES[n], loin du terrain et des autres arènes ; un sol porte toute ARENE.taille (dessus à y = 0), un
 -- plancher porte le joueur à la tribune (HumanoidRootPart 3 studs au-dessus), les emplacements des robots sont libres
--- (2,4 studs de côté, le double pour le boss du premier emplacement ennemi), une enceinte ferme le sol.
+-- (2,4 studs de côté x ARENE.echelle, le double pour le boss du premier emplacement ennemi), une enceinte ferme le sol.
 local arenes = charger(NOMS.arenes, "Folder")
 local piecesArenes = communs(arenes)
 couchesDistinctes(arenes, NOMS.arenes)
@@ -1328,12 +1349,12 @@ for numero, o in Disposition.ARENES do
 		end
 		if b.y2 > SOL_PEINT then
 			for k, e in ARENE.joueurs do
-				local zone =
-					{ x1 = e.x - 1.2, x2 = e.x + 1.2, y1 = e.y, y2 = e.y + 2.4, z1 = e.z - 1.2, z2 = e.z + 1.2 }
+				local d = 1.2 * ARENE.echelle
+				local zone = { x1 = e.x - d, x2 = e.x + d, y1 = e.y, y2 = e.y + 2 * d, z1 = e.z - d, z2 = e.z + d }
 				verifier(not seTouchent(zone, b), `{ou} : {piece.Name} sur l'emplacement du robot {k} du joueur`)
 			end
 			for k, e in ARENE.ennemis do
-				local d = if k == 1 then 2.4 else 1.2 -- le boss, à l'échelle 2, au premier emplacement
+				local d = (if k == 1 then 2.4 else 1.2) * ARENE.echelle -- le boss, deux fois plus grand, au premier emplacement
 				local zone = { x1 = e.x - d, x2 = e.x + d, y1 = e.y, y2 = e.y + 2 * d, z1 = e.z - d, z2 = e.z + d }
 				verifier(not seTouchent(zone, b), `{ou} : {piece.Name} sur l'emplacement de l'ennemi {k}`)
 			end

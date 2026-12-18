@@ -1,22 +1,39 @@
--- Les robots qui roulent sur les tapis (spec 2026-12-13-robots-v2, contrat World) : ReplicatedStorage.Robots, un Model par
--- générateur (identifiant de Reglages.CATALOGUE : les 10 du bas, puis ceux de chaque étage), cloné par le client
--- (AnimationPieces). RobotsCorrompus.luau en tire la version ennemie des combats.
+-- Les robots (spec 2026-12-13-robots-v2, V3 2026-12-18-v3-combat-tour-par-tour, contrat World) : ReplicatedStorage.Robots,
+-- un Model par générateur (identifiant de Reglages.CATALOGUE : les 10 du bas, puis ceux de chaque étage). Le même modèle
+-- roule sur les tapis (AnimationPieces), illustre les cartes (CarteRobot) et combat dans l'arène, mis à l'échelle
+-- Disposition.ARENE.echelle (x2 de plus pour un boss). RobotsCorrompus.luau en tire la version ennemie.
 --
 -- Repère de chaque robot : debout, avant vers -Z (LookVector), haut vers +Y, centré sur l'origine en X et Z, dessous des
--- pieds ou des roues à y = 0. PrimaryPart = Corps, un bloc SANS rotation : Corps.CFrame vaut CFrame.new(0, hauteur, 0),
--- donc pour poser le robot on place Corps à (point du dessus du tapis + hauteur) orienté dans le sens de la marche, et
--- chaque autre pièce garde son décalage Corps.CFrame:ToObjectSpace(piece.CFrame). Tout tient dans 2,4 x 2,4 x 2,4 studs,
--- marques comprises.
+-- pieds ou des roues à y = 0. PrimaryPart = Corps, un bloc ou une boule SANS rotation : Corps.CFrame vaut
+-- CFrame.new(0, hauteur, 0), donc pour poser le robot on place Corps à (point du dessus du tapis + hauteur) orienté dans le
+-- sens de la marche, et chaque autre pièce garde son décalage Corps.CFrame:ToObjectSpace(piece.CFrame). Tout tient dans
+-- 2,4 x 2,4 x 2,4 studs, marques comprises.
 --
--- Marques : dossier Marques > un dossier par améliorateur de l'étage du robot (un robot ne roule que sur son étage). Ses pièces ont Transparency = 1 (le client les rend visibles,
--- Transparency = 0) ; une marque de couleur ou de matière porte les attributs Couleur (Color3), Matiere (nom d'un
--- Enum.Material) et Cible (noms de pièces du robot, enfants directs du modèle, séparés par des virgules). Deux marques
--- sur la même cible : la dernière franchie l'emporte (ordre du tapis, qui est celui de Reglages.catalogue(étage)). Les marques à
--- pièces sont posées d'après la boîte de Corps et de Tete, chacune à sa place (avant, dos, tête, bas du corps) : elles se
--- cumulent sans se recouvrir.
+-- Le rôle se lit à la silhouette (Reglages.COMBAT.robots[id].role) :
+--   attaquant : fin et armé (pièces « Arme » : lame, canon, hache, griffes, crocs) ;
+--   tank : large et massif, le plus souvent un « Bouclier » (engrenage, lame de bulldozer, enclume, dalle, écu) ;
+--   soigneur : corps rond (boule) et « Croix » verte lumineuse sur la poitrine, parfois une fiole en main ;
+--   soutien : « Antenne » lumineuses bleues (deux en général).
+-- Chacun garde en plus sa tête, sa couleur et un détail de son usine (boulon, engrenage, câbles, pot d'échappement...).
 --
--- Budget : au plus 8 pièces visibles par robot neuf, 3 par marque, aucune MeshPart ni script ; seul Corps projette une
--- ombre (environ 450 robots en vol avec 6 usines complètes).
+-- CONTRAT DES ANIMATIONS (client/AnimationsRobots les joue ; l'UI n'a qu'à l'appeler) :
+--   Corps          PrimaryPart : tout le robot suit Corps (élan, recul, saut, tour sur lui-même).
+--   Tete           la tête (hochement), une pièce au moins par robot.
+--   BrasArme, Arme le geste : ces pièces tournent ensemble autour de l'attache PivotArme (axe X du repère du robot,
+--                  angle positif = vers l'avant et le haut). Facultatives (un robot sans bras se penche en entier).
+--   Attachments de Corps : PivotArme (épaule du bras armé, ou base de l'arme) et PointTir (bouche du canon, bout de
+--                  l'arme ou antenne : départ d'un tir ou d'un soin). Présents sur chaque robot.
+--   Les autres pièces (Oeil, Croix, Antenne, Bouclier...) suivent Corps sans bouger entre elles.
+--
+-- Marques : dossier Marques > un dossier par améliorateur de l'étage du robot (un robot ne roule que sur son étage). Ses
+-- pièces ont Transparency = 1 (le client les rend visibles, Transparency = 0) ; une marque de couleur ou de matière porte
+-- les attributs Couleur (Color3), Matiere (nom d'un Enum.Material) et Cible (noms de pièces du robot, enfants directs du
+-- modèle, séparés par des virgules). Deux marques sur la même cible : la dernière franchie l'emporte (ordre du tapis, qui
+-- est celui de Reglages.catalogue(étage)). Les marques à pièces sont posées d'après la boîte de Corps et de Tete, chacune
+-- à sa place (avant, dos, tête, bas du corps) : elles se cumulent sans se recouvrir.
+--
+-- Budget : au plus 10 pièces visibles par robot neuf, 3 par marque, aucune MeshPart ni script ; seul Corps projette une
+-- ombre (le client plafonne les pièces en vol sur les tapis : AnimationPieces, PLAFOND_PIECES).
 return function(R, _Disposition, Reglages)
 	local MATERIAU, FORME = R.Enum.Material, R.Enum.PartType
 
@@ -30,6 +47,8 @@ return function(R, _Disposition, Reglages)
 	local VERT, CYAN, BLEU = rgb(88, 190, 98), rgb(80, 210, 230), rgb(62, 128, 220)
 	local VIOLET, ROSE, OR = rgb(145, 95, 215), rgb(240, 120, 175), rgb(255, 190, 40)
 	local CUIVRE, NOIR, VERRE = rgb(214, 128, 70), rgb(30, 34, 44), rgb(180, 225, 250)
+	-- Couleurs des rôles : croix des soigneurs, antennes des soutiens, lames des attaquants.
+	local SOIN, SIGNAL, LAME = rgb(90, 255, 140), rgb(90, 200, 255), rgb(215, 225, 235)
 
 	-- Une pièce. options : axe ("X", "Y", "Z" : cylindre), boule, angles (degrés), materiau, transparence.
 	local function piece(parent, nom, taille, centre, couleur, options)
@@ -76,288 +95,435 @@ return function(R, _Disposition, Reglages)
 	local NEON, VITRE = { materiau = MATERIAU.Neon }, { materiau = MATERIAU.Glass }
 	local CAOUTCHOUC = { materiau = MATERIAU.Rubber }
 
-	-- Chaque robot : ses pièces (dans son repère), la couleur vive de sa peinture et les pièces que le chromage recouvre
-	-- (membres et tête, pas le Corps : la peinture reste visible). Du plus simple au plus abouti, une silhouette et une
-	-- couleur dominante chacun.
+	-- Repères des rôles.
+	local function croix(m, y, z, taille) -- deux pièces ; la seconde un peu en retrait (pas de faces confondues)
+		local s = taille or 0.36
+		piece(m, "Croix", { s, s / 3, 0.06 }, { 0, y, z }, SOIN, NEON)
+		piece(m, "Croix", { s / 3, s, 0.06 }, { 0, y, z + 0.01 }, SOIN, NEON)
+	end
+	local function antenne(m, x, y, z, hauteur)
+		piece(m, "Antenne", { 0.07, hauteur, 0.07 }, { x, y, z }, SIGNAL, { axe = "Y", materiau = MATERIAU.Neon })
+	end
+	local function paire(m, nom, taille, centre, couleur, options) -- deux pièces symétriques en X
+		for _, s in { -1, 1 } do
+			piece(m, nom, taille, { s * centre[1], centre[2], centre[3] }, couleur, options)
+		end
+	end
+
+	-- Chaque robot : ses pièces (dans son repère), l'épaule du geste (pivot) et le point de tir (tir), la couleur vive de
+	-- sa peinture (marque du rez) et les pièces que le chromage recouvre (membres et tête, pas le Corps : la peinture
+	-- reste visible).
 	local ROBOTS = {
-		-- Petit bloc d'acier à tête jaune, posé sans jambes : le premier robot.
+		-- Rez-de-chaussée.
+		-- Attaquant : petit presseur d'acier à tête jaune, lance-boulon au bras droit.
 		presse_boulons = {
 			peinture = ROUGE,
-			chrome = "Tete",
+			chrome = "Tete,Bras,BrasArme",
+			pivot = { 0.45, 1.2, 0 },
+			tir = { 0.45, 1.6, -0.2 },
 			pieces = function(m)
-				piece(m, "Corps", { 1, 0.8, 0.8 }, { 0, 0.4, 0 }, ACIER)
-				piece(m, "Tete", { 0.6, 0.4, 0.6 }, { 0, 1, 0 }, JAUNE)
-				piece(m, "Oeil", { 0.16, 0.16, 0.16 }, { -0.15, 1.02, -0.3 }, SOMBRE, { boule = true })
-				piece(m, "Oeil", { 0.16, 0.16, 0.16 }, { 0.15, 1.02, -0.3 }, SOMBRE, { boule = true })
+				paire(m, "Jambe", { 0.22, 0.6, 0.26 }, { 0.17, 0.3, 0 }, SOMBRE)
+				piece(m, "Corps", { 0.7, 0.7, 0.55 }, { 0, 0.95, 0 }, ACIER)
+				piece(m, "Tete", { 0.55, 0.4, 0.5 }, { 0, 1.5, 0 }, JAUNE)
+				paire(m, "Oeil", { 0.14, 0.14, 0.14 }, { 0.13, 1.52, -0.25 }, SOMBRE, { boule = true })
+				piece(m, "Bras", { 0.16, 0.6, 0.2 }, { -0.45, 0.95, 0 }, ACIER)
+				piece(m, "BrasArme", { 0.16, 0.6, 0.2 }, { 0.45, 0.95, 0 }, ACIER)
+				piece(m, "Arme", { 0.12, 0.9, 0.12 }, { 0.45, 1.05, -0.2 }, LAME, { axe = "Y" })
+				piece(m, "Arme", { 0.38, 0.24, 0.38 }, { 0.45, 1.6, -0.2 }, ROUGE, { axe = "Y" })
 			end,
 		},
-		-- Monocycle orange sur une roue dentée, un seul œil.
+		-- Tank : monocycle orange sur sa roue, large, un engrenage pour bouclier.
 		presse_engrenages = {
 			peinture = BLEU,
-			chrome = "Roue,Moyeu,Tete",
+			chrome = "Roue,Moyeu,Tete,Bras,BrasArme",
+			pivot = { 0.98, 1.65, 0 },
+			tir = { 0.98, 0.95, -0.3 },
 			pieces = function(m)
-				piece(m, "Roue", { 0.35, 0.9, 0.9 }, { 0, 0.45, 0 }, SOMBRE, { axe = "X", materiau = MATERIAU.Rubber })
-				piece(m, "Moyeu", { 0.45, 0.4, 0.4 }, { 0, 0.45, 0 }, ACIER, { axe = "X" })
-				piece(m, "Corps", { 1.1, 0.8, 0.8 }, { 0, 1.2, 0 }, ORANGE)
-				piece(m, "Tete", { 0.7, 0.45, 0.6 }, { 0, 1.825, 0 }, ORANGE)
+				piece(m, "Roue", { 0.5, 1, 1 }, { 0, 0.5, 0 }, SOMBRE, { axe = "X", materiau = MATERIAU.Rubber })
+				piece(m, "Moyeu", { 0.6, 0.45, 0.45 }, { 0, 0.5, 0 }, ACIER, { axe = "X" })
+				piece(m, "Corps", { 1.6, 0.9, 1 }, { 0, 1.4, 0 }, ORANGE)
+				piece(m, "Tete", { 0.7, 0.45, 0.6 }, { 0, 2.075, 0 }, ORANGE)
 				piece(
 					m,
 					"Oeil",
 					{ 0.24, 0.24, 0.24 },
-					{ 0, 1.85, -0.3 },
+					{ 0, 2.1, -0.3 },
 					JAUNE,
+					{ boule = true, materiau = MATERIAU.Neon }
+				)
+				piece(m, "Bouclier", { 1.1, 1.1, 0.15 }, { 0, 1.35, -0.6 }, ACIER, { axe = "Z" })
+				piece(m, "Dent", { 1.45, 0.24, 0.12 }, { 0, 1.35, -0.6 }, ACIER, { angles = { 0, 0, 45 } })
+				piece(m, "Dent", { 1.45, 0.24, 0.12 }, { 0, 1.35, -0.6 }, ACIER, { angles = { 0, 0, -45 } })
+				piece(m, "Bras", { 0.35, 0.8, 0.45 }, { -0.98, 1.3, 0 }, SOMBRE)
+				piece(m, "BrasArme", { 0.35, 0.8, 0.45 }, { 0.98, 1.3, 0 }, SOMBRE)
+			end,
+		},
+		-- Soigneur : boule rouge aux bras-câbles jaunes, prise au bout du câble droit, bobine dans le dos.
+		atelier_cables = {
+			peinture = CYAN,
+			chrome = "Pied,Tete,Bras,BrasArme",
+			pivot = { 0.62, 1.25, 0 },
+			tir = { 0.62, 0.2, 0 },
+			pieces = function(m)
+				piece(m, "Pied", { 0.8, 0.25, 0.7 }, { 0, 0.125, 0 }, SOMBRE, CAOUTCHOUC)
+				piece(m, "Corps", { 1.1, 1.1, 1.1 }, { 0, 0.8, 0 }, ROUGE, { boule = true })
+				piece(m, "Tete", { 0.6, 0.45, 0.55 }, { 0, 1.55, 0 }, ROUGE)
+				piece(m, "Oeil", { 0.4, 0.12, 0.05 }, { 0, 1.6, -0.29 }, NOIR)
+				croix(m, 0.85, -0.57)
+				piece(m, "Bras", { 0.16, 1, 0.16 }, { -0.62, 0.8, 0 }, JAUNE, { axe = "Y", materiau = MATERIAU.Rubber })
+				piece(
+					m,
+					"BrasArme",
+					{ 0.16, 1, 0.16 },
+					{ 0.62, 0.8, 0 },
+					JAUNE,
+					{ axe = "Y", materiau = MATERIAU.Rubber }
+				)
+				piece(m, "Arme", { 0.22, 0.2, 0.22 }, { 0.62, 0.2, 0 }, CUIVRE)
+				piece(m, "Bobine", { 0.5, 0.5, 0.5 }, { 0, 0.95, 0.6 }, JAUNE, { axe = "X" })
+			end,
+		},
+		-- Attaquant : char vert à chenilles, tourelle et long canon, pot d'échappement et piston.
+		atelier_moteurs = {
+			peinture = ORANGE,
+			chrome = "Chenille,Tete,Pot",
+			pivot = { 0, 1.25, 0 },
+			tir = { 0, 1.25, -1.15 },
+			pieces = function(m)
+				paire(m, "Chenille", { 0.3, 0.45, 1.3 }, { 0.42, 0.225, 0 }, SOMBRE, CAOUTCHOUC)
+				piece(m, "Corps", { 0.75, 0.6, 1 }, { 0, 0.75, 0 }, VERT)
+				piece(m, "Tete", { 0.55, 0.4, 0.55 }, { 0, 1.25, 0.05 }, VERT)
+				paire(m, "Oeil", { 0.14, 0.14, 0.14 }, { 0.13, 1.3, -0.23 }, SOMBRE, { boule = true })
+				piece(m, "Pot", { 0.18, 0.6, 0.18 }, { 0.25, 1.35, 0.45 }, ACIER, { axe = "Y" })
+				piece(m, "Piston", { 0.14, 0.35, 0.14 }, { -0.25, 1.22, 0.4 }, CUIVRE, { axe = "Y" })
+				piece(m, "Arme", { 0.16, 0.16, 0.9 }, { 0, 1.2, -0.65 }, SOMBRE, { axe = "Z" })
+				piece(m, "Arme", { 0.26, 0.26, 0.15 }, { 0, 1.2, -1.05 }, ROUGE, { axe = "Z" })
+			end,
+		},
+		-- Soutien : pile noire à bande cuivrée, borne sur la tête, deux antennes, œil vert sur le ventre.
+		atelier_batteries = {
+			peinture = JAUNE,
+			chrome = "Jambe,Tete,Bras",
+			pivot = { 0, 1.45, 0 },
+			tir = { 0.3, 2.05, 0 },
+			pieces = function(m)
+				paire(m, "Jambe", { 0.25, 0.45, 0.3 }, { 0.22, 0.225, 0 }, SOMBRE)
+				piece(m, "Corps", { 0.85, 1, 0.85 }, { 0, 0.95, 0 }, NOIR)
+				piece(m, "Bande", { 0.89, 0.3, 0.89 }, { 0, 1.25, 0 }, CUIVRE)
+				piece(m, "Tete", { 0.3, 0.22, 0.3 }, { 0, 1.56, 0 }, ACIER)
+				piece(m, "Oeil", { 0.5, 0.12, 0.05 }, { 0, 0.9, -0.43 }, rgb(150, 240, 60), NEON)
+				antenne(m, -0.3, 1.75, 0, 0.6)
+				antenne(m, 0.3, 1.75, 0, 0.6)
+				paire(m, "Bras", { 0.18, 0.55, 0.2 }, { 0.53, 1, 0 }, CUIVRE)
+			end,
+		},
+		-- Soutien : cyan, tête ronde à grosse lentille, deux antennes, parabole au flanc.
+		atelier_capteurs = {
+			peinture = ROSE,
+			chrome = "Jambe,Tete,Parabole",
+			pivot = { 0, 1.2, 0 },
+			tir = { 0.22, 2.24, 0 },
+			pieces = function(m)
+				paire(m, "Jambe", { 0.22, 0.5, 0.25 }, { 0.25, 0.25, 0 }, ACIER)
+				piece(m, "Corps", { 0.9, 0.7, 0.75 }, { 0, 0.85, 0 }, CYAN)
+				piece(m, "Tete", { 0.8, 0.8, 0.8 }, { 0, 1.6, 0 }, CYAN, { boule = true })
+				piece(m, "Oeil", { 0.45, 0.45, 0.16 }, { 0, 1.62, -0.32 }, rgb(40, 60, 120), {
+					axe = "Z",
+					materiau = MATERIAU.Glass,
+				})
+				antenne(m, -0.22, 2.1, 0, 0.36)
+				antenne(m, 0.22, 2.1, 0, 0.36)
+				piece(m, "Parabole", { 0.08, 0.55, 0.55 }, { 0.5, 0.95, 0 }, BLANC, { axe = "X" })
+			end,
+		},
+		-- Tank : violet sur sa roue, large, plaque blindée au ventre, deux gros bras à pinces orange.
+		atelier_bras = {
+			peinture = VERT,
+			chrome = "Roue,Tete,Bras,BrasArme,Pince,Arme",
+			pivot = { 0.83, 1.4, 0 },
+			tir = { 0.83, 0.4, -0.35 },
+			pieces = function(m)
+				piece(m, "Roue", { 0.7, 0.6, 0.6 }, { 0, 0.3, 0 }, SOMBRE, { axe = "X", materiau = MATERIAU.Rubber })
+				piece(m, "Corps", { 1.3, 0.9, 0.9 }, { 0, 1.05, 0 }, VIOLET)
+				piece(m, "Tete", { 0.6, 0.45, 0.55 }, { 0, 1.725, 0 }, VIOLET)
+				piece(m, "Oeil", { 0.4, 0.1, 0.05 }, { 0, 1.75, -0.3 }, JAUNE, NEON)
+				piece(m, "Bouclier", { 1, 0.6, 0.1 }, { 0, 1.05, -0.5 }, ACIER, { materiau = MATERIAU.DiamondPlate })
+				piece(m, "Bras", { 0.35, 0.95, 0.42 }, { -0.83, 1.05, 0 }, ACIER)
+				piece(m, "BrasArme", { 0.35, 0.95, 0.42 }, { 0.83, 1.05, 0 }, ACIER)
+				piece(m, "Pince", { 0.48, 0.34, 0.55 }, { -0.83, 0.4, -0.05 }, ORANGE)
+				piece(m, "Arme", { 0.48, 0.34, 0.55 }, { 0.83, 0.4, -0.05 }, ORANGE)
+			end,
+		},
+		-- Tank : bolide bleu blindé, quatre roues, lame de bulldozer devant, gyrophare sur la cabine.
+		atelier_chassis = {
+			peinture = JAUNE,
+			chrome = "Roue,Tete",
+			pivot = { 0, 0.6, -0.8 },
+			tir = { 0, 0.8, -1.05 },
+			pieces = function(m)
+				for _, x in { -0.665, 0.665 } do
+					for _, z in { -0.5, 0.5 } do
+						piece(m, "Roue", { 0.25, 0.55, 0.55 }, { x, 0.275, z }, SOMBRE, {
+							axe = "X",
+							materiau = MATERIAU.Rubber,
+						})
+					end
+				end
+				piece(m, "Corps", { 1.1, 0.6, 1.5 }, { 0, 0.65, 0 }, BLEU)
+				piece(m, "Tete", { 0.8, 0.45, 0.6 }, { 0, 1.175, 0.1 }, BLEU)
+				paire(m, "Phare", { 0.22, 0.1, 0.05 }, { 0.22, 1.2, -0.225 }, JAUNE, NEON)
+				piece(m, "Bouclier", { 1.4, 0.6, 0.12 }, { 0, 0.55, -0.92 }, ACIER, { angles = { -15, 0, 0 } })
+				piece(
+					m,
+					"Gyrophare",
+					{ 0.22, 0.22, 0.22 },
+					{ 0, 1.5, 0.1 },
+					ORANGE,
 					{ boule = true, materiau = MATERIAU.Neon }
 				)
 			end,
 		},
-		-- Rouge, bras-câbles jaunes qui pendent.
-		atelier_cables = {
-			peinture = CYAN,
-			chrome = "Pied,Tete,Bras",
-			pieces = function(m)
-				piece(m, "Pied", { 0.9, 0.25, 0.8 }, { 0, 0.125, 0 }, SOMBRE, CAOUTCHOUC)
-				piece(m, "Corps", { 0.9, 1, 0.7 }, { 0, 0.75, 0 }, ROUGE)
-				piece(m, "Tete", { 0.6, 0.5, 0.55 }, { 0, 1.5, 0 }, ROUGE)
-				piece(m, "Oeil", { 0.4, 0.12, 0.05 }, { 0, 1.55, -0.29 }, NOIR)
-				piece(
-					m,
-					"Bras",
-					{ 0.18, 1.1, 0.18 },
-					{ -0.57, 0.75, 0 },
-					JAUNE,
-					{ axe = "Y", materiau = MATERIAU.Rubber }
-				)
-				piece(
-					m,
-					"Bras",
-					{ 0.18, 1.1, 0.18 },
-					{ 0.57, 0.75, 0 },
-					JAUNE,
-					{ axe = "Y", materiau = MATERIAU.Rubber }
-				)
-			end,
-		},
-		-- Char vert à chenilles, pot d'échappement sur le dos.
-		atelier_moteurs = {
-			peinture = ORANGE,
-			chrome = "Chenille,Tete,Pot",
-			pieces = function(m)
-				piece(m, "Chenille", { 0.35, 0.45, 1.3 }, { -0.5, 0.225, 0 }, SOMBRE, CAOUTCHOUC)
-				piece(m, "Chenille", { 0.35, 0.45, 1.3 }, { 0.5, 0.225, 0 }, SOMBRE, CAOUTCHOUC)
-				piece(m, "Corps", { 1, 0.75, 1 }, { 0, 0.775, 0 }, VERT)
-				piece(m, "Tete", { 0.6, 0.45, 0.55 }, { 0, 1.375, -0.1 }, VERT)
-				piece(m, "Oeil", { 0.16, 0.16, 0.16 }, { -0.14, 1.4, -0.375 }, SOMBRE, { boule = true })
-				piece(m, "Oeil", { 0.16, 0.16, 0.16 }, { 0.14, 1.4, -0.375 }, SOMBRE, { boule = true })
-				piece(m, "Pot", { 0.2, 0.6, 0.2 }, { 0.3, 1.45, 0.32 }, ACIER, { axe = "Y" })
-			end,
-		},
-		-- Pile noire à bande cuivrée, borne sur la tête, œil vert sur le ventre.
-		atelier_batteries = {
-			peinture = JAUNE,
-			chrome = "Jambe,Tete,Bras",
-			pieces = function(m)
-				piece(m, "Jambe", { 0.25, 0.45, 0.3 }, { -0.22, 0.225, 0 }, SOMBRE)
-				piece(m, "Jambe", { 0.25, 0.45, 0.3 }, { 0.22, 0.225, 0 }, SOMBRE)
-				piece(m, "Corps", { 0.85, 1.1, 0.85 }, { 0, 1, 0 }, NOIR)
-				piece(m, "Bande", { 0.89, 0.35, 0.89 }, { 0, 1.35, 0 }, CUIVRE)
-				piece(m, "Tete", { 0.3, 0.22, 0.3 }, { 0, 1.66, 0 }, ACIER)
-				piece(m, "Oeil", { 0.5, 0.12, 0.05 }, { 0, 0.95, -0.43 }, rgb(150, 240, 60), NEON)
-				piece(m, "Bras", { 0.18, 0.55, 0.2 }, { -0.53, 1.05, 0 }, CUIVRE)
-				piece(m, "Bras", { 0.18, 0.55, 0.2 }, { 0.53, 1.05, 0 }, CUIVRE)
-			end,
-		},
-		-- Cyan, tête ronde à grosse lentille, deux antennes.
-		atelier_capteurs = {
-			peinture = ROSE,
-			chrome = "Jambe,Tete,Antenne",
-			pieces = function(m)
-				piece(m, "Jambe", { 0.22, 0.5, 0.25 }, { -0.25, 0.25, 0 }, ACIER)
-				piece(m, "Jambe", { 0.22, 0.5, 0.25 }, { 0.25, 0.25, 0 }, ACIER)
-				piece(m, "Corps", { 0.9, 0.7, 0.75 }, { 0, 0.85, 0 }, CYAN)
-				piece(m, "Tete", { 0.8, 0.8, 0.8 }, { 0, 1.6, 0 }, CYAN, { boule = true })
-				piece(
-					m,
-					"Oeil",
-					{ 0.45, 0.45, 0.16 },
-					{ 0, 1.62, -0.32 },
-					rgb(40, 60, 120),
-					{ axe = "Z", materiau = MATERIAU.Glass }
-				)
-				piece(m, "Antenne", { 0.06, 0.32, 0.06 }, { -0.22, 2.08, 0 }, SOMBRE, { axe = "Y" })
-				piece(m, "Antenne", { 0.06, 0.32, 0.06 }, { 0.22, 2.08, 0 }, SOMBRE, { axe = "Y" })
-			end,
-		},
-		-- Violet sur une roue, deux gros bras à pinces orange.
-		atelier_bras = {
-			peinture = VERT,
-			chrome = "Roue,Tete,Bras,Pince",
-			pieces = function(m)
-				piece(m, "Roue", { 0.6, 0.5, 0.5 }, { 0, 0.25, 0 }, SOMBRE, { axe = "X", materiau = MATERIAU.Rubber })
-				piece(m, "Corps", { 0.9, 0.8, 0.7 }, { 0, 0.85, 0 }, VIOLET)
-				piece(m, "Tete", { 0.55, 0.45, 0.5 }, { 0, 1.475, 0 }, VIOLET)
-				piece(m, "Oeil", { 0.35, 0.1, 0.05 }, { 0, 1.5, -0.27 }, JAUNE, NEON)
-				piece(m, "Bras", { 0.3, 0.85, 0.35 }, { -0.62, 0.95, 0 }, ACIER)
-				piece(m, "Bras", { 0.3, 0.85, 0.35 }, { 0.62, 0.95, 0 }, ACIER)
-				piece(m, "Pince", { 0.42, 0.3, 0.5 }, { -0.62, 0.4, -0.05 }, ORANGE)
-				piece(m, "Pince", { 0.42, 0.3, 0.5 }, { 0.62, 0.4, -0.05 }, ORANGE)
-			end,
-		},
-		-- Bolide bleu, plat et long, quatre roues, cabine à l'avant.
-		atelier_chassis = {
-			peinture = JAUNE,
-			chrome = "Roue,Tete",
-			pieces = function(m)
-				for _, x in { -0.665, 0.665 } do
-					for _, z in { -0.55, 0.55 } do
-						piece(
-							m,
-							"Roue",
-							{ 0.25, 0.55, 0.55 },
-							{ x, 0.275, z },
-							SOMBRE,
-							{ axe = "X", materiau = MATERIAU.Rubber }
-						)
-					end
-				end
-				piece(m, "Corps", { 1, 0.6, 1.6 }, { 0, 0.65, 0 }, BLEU)
-				piece(m, "Tete", { 0.8, 0.45, 0.6 }, { 0, 1.175, -0.2 }, BLEU)
-				piece(m, "Phare", { 0.22, 0.08, 0.05 }, { -0.32, 0.59, -0.82 }, JAUNE, NEON)
-				piece(m, "Phare", { 0.22, 0.08, 0.05 }, { 0.32, 0.59, -0.82 }, JAUNE, NEON)
-			end,
-		},
-		-- Rose, cerveau sous un dôme de verre.
+		-- Soigneur : boule rose, cerveau sous un dôme de verre, fiole verte dans la main droite.
 		atelier_cerveaux = {
 			peinture = CYAN,
-			chrome = "Jambe,Bras,Collier",
+			chrome = "Jambe,Bras,BrasArme",
+			pivot = { 0.58, 1.2, 0 },
+			tir = { 0.58, 0.6, -0.05 },
 			pieces = function(m)
-				piece(m, "Jambe", { 0.25, 0.5, 0.3 }, { -0.25, 0.25, 0 }, ACIER)
-				piece(m, "Jambe", { 0.25, 0.5, 0.3 }, { 0.25, 0.25, 0 }, ACIER)
-				piece(m, "Corps", { 0.95, 0.75, 0.8 }, { 0, 0.875, 0 }, ROSE)
-				piece(m, "Collier", { 0.7, 0.1, 0.7 }, { 0, 1.3, 0 }, SOMBRE, { axe = "Y" })
-				piece(
-					m,
-					"Tete",
-					{ 0.8, 0.8, 0.8 },
-					{ 0, 1.63, 0 },
-					VERRE,
-					{ boule = true, materiau = MATERIAU.Glass, transparence = 0.5 }
-				)
-				piece(
-					m,
-					"Cerveau",
-					{ 0.5, 0.5, 0.5 },
-					{ 0, 1.62, 0 },
-					rgb(255, 150, 190),
-					{ boule = true, materiau = MATERIAU.SmoothPlastic }
-				)
-				piece(m, "Bras", { 0.2, 0.6, 0.25 }, { -0.58, 0.95, 0 }, ACIER)
-				piece(m, "Bras", { 0.2, 0.6, 0.25 }, { 0.58, 0.95, 0 }, ACIER)
+				paire(m, "Jambe", { 0.25, 0.45, 0.3 }, { 0.25, 0.225, 0 }, ACIER)
+				piece(m, "Corps", { 1, 1, 1 }, { 0, 0.9, 0 }, ROSE, { boule = true })
+				piece(m, "Tete", { 0.8, 0.8, 0.8 }, { 0, 1.75, 0 }, VERRE, {
+					boule = true,
+					materiau = MATERIAU.Glass,
+					transparence = 0.5,
+				})
+				piece(m, "Cerveau", { 0.5, 0.5, 0.5 }, { 0, 1.74, 0 }, rgb(255, 150, 190), {
+					boule = true,
+					materiau = MATERIAU.SmoothPlastic,
+				})
+				croix(m, 0.95, -0.52, 0.32)
+				piece(m, "Bras", { 0.2, 0.55, 0.25 }, { -0.58, 0.95, 0 }, ACIER)
+				piece(m, "BrasArme", { 0.2, 0.55, 0.25 }, { 0.58, 0.95, 0 }, ACIER)
+				piece(m, "Arme", { 0.2, 0.3, 0.2 }, { 0.58, 0.55, -0.05 }, SOIN, {
+					axe = "Y",
+					materiau = MATERIAU.Glass,
+					transparence = 0.2,
+				})
 			end,
 		},
-		-- Le plus abouti : humanoïde blanc et or, écran noir en guise de visage, le plus grand.
+		-- Attaquant : humanoïde blanc et or, écran noir en guise de visage, épée au poing.
 		chaine_robots = {
 			peinture = ROUGE,
-			chrome = "Jambe,Tete,Bras,Antenne",
+			chrome = "Jambe,Tete,Bras,BrasArme,Antenne",
+			pivot = { 0.52, 1.5, 0 },
+			tir = { 0.52, 1.95, -0.2 },
 			pieces = function(m)
-				piece(m, "Jambe", { 0.3, 0.75, 0.35 }, { -0.24, 0.375, 0 }, BLANC)
-				piece(m, "Jambe", { 0.3, 0.75, 0.35 }, { 0.24, 0.375, 0 }, BLANC)
-				piece(m, "Corps", { 1, 0.85, 0.7 }, { 0, 1.175, 0 }, BLANC)
-				piece(m, "Tete", { 0.65, 0.5, 0.6 }, { 0, 1.85, 0 }, BLANC)
-				piece(m, "Oeil", { 0.48, 0.18, 0.05 }, { 0, 1.88, -0.3 }, NOIR, VITRE)
-				piece(m, "Bras", { 0.24, 0.8, 0.3 }, { -0.64, 1.2, 0 }, OR)
-				piece(m, "Bras", { 0.24, 0.8, 0.3 }, { 0.64, 1.2, 0 }, OR)
-				piece(m, "Antenne", { 0.06, 0.28, 0.06 }, { 0.2, 2.24, 0 }, OR, { axe = "Y" })
+				paire(m, "Jambe", { 0.28, 0.75, 0.32 }, { 0.2, 0.375, 0 }, BLANC)
+				piece(m, "Corps", { 0.8, 0.8, 0.55 }, { 0, 1.15, 0 }, BLANC)
+				piece(m, "Tete", { 0.6, 0.5, 0.55 }, { 0, 1.8, 0 }, BLANC)
+				piece(m, "Oeil", { 0.48, 0.18, 0.05 }, { 0, 1.83, -0.28 }, NOIR, VITRE)
+				piece(m, "Bras", { 0.22, 0.75, 0.28 }, { -0.52, 1.15, 0 }, OR)
+				piece(m, "BrasArme", { 0.22, 0.75, 0.28 }, { 0.52, 1.15, 0 }, OR)
+				piece(m, "Arme", { 0.08, 1.1, 0.22 }, { 0.52, 1.39, -0.2 }, LAME, { materiau = MATERIAU.Foil })
+				piece(m, "Arme", { 0.32, 0.08, 0.14 }, { 0.52, 0.8, -0.2 }, OR)
+				piece(m, "Antenne", { 0.06, 0.28, 0.06 }, { 0.2, 2.19, 0 }, OR, { axe = "Y" })
 			end,
 		},
-		-- Étage 1 : plus grands et plus lourds de machine en machine, jusqu'au colosse qui remplit les 2,4 studs.
-		-- Drone jaune et sarcelle sur son patin, dôme de verre, quatre rotors aux coins.
+		-- Étage 1.
+		-- Attaquant : drone sarcelle sur son patin, dôme de verre, quatre rotors jaunes, deux canons dessous.
 		atelier_drones = {
+			pivot = { 0, 0.3, -0.45 },
+			tir = { 0, 0.3, -1.15 },
 			pieces = function(m)
 				piece(m, "Patin", { 0.9, 0.2, 1.1 }, { 0, 0.1, 0 }, SOMBRE, CAOUTCHOUC)
 				piece(m, "Corps", { 1.1, 0.5, 1.1 }, { 0, 0.45, 0 }, rgb(60, 180, 160))
-				piece(
-					m,
-					"Tete",
-					{ 0.7, 0.7, 0.7 },
-					{ 0, 0.85, 0.05 },
-					rgb(40, 60, 120),
-					{ boule = true, materiau = MATERIAU.Glass }
-				)
-				piece(m, "Oeil", { 0.34, 0.12, 0.05 }, { 0, 0.5, -0.575 }, JAUNE, NEON)
+				piece(m, "Tete", { 0.7, 0.7, 0.7 }, { 0, 0.85, 0.05 }, rgb(40, 60, 120), {
+					boule = true,
+					materiau = MATERIAU.Glass,
+				})
+				piece(m, "Oeil", { 0.34, 0.12, 0.05 }, { 0, 0.55, -0.575 }, JAUNE, NEON)
 				for _, sx in { -1, 1 } do
 					for _, sz in { -1, 1 } do
 						piece(m, "Rotor", { 0.75, 0.08, 0.75 }, { 0.75 * sx, 0.74, 0.75 * sz }, JAUNE, { axe = "Y" })
 					end
 				end
+				paire(m, "Arme", { 0.18, 0.18, 0.7 }, { 0.32, 0.3, -0.8 }, ROUGE, { axe = "Z" })
 			end,
 		},
-		-- Androïde argenté, élancé, visière violette.
+		-- Soigneur : androïde argenté au buste rond, visière violette, fiole dans la main droite.
 		atelier_androides = {
+			pivot = { 0.55, 1.55, 0 },
+			tir = { 0.55, 0.72, -0.05 },
 			pieces = function(m)
-				piece(m, "Jambe", { 0.26, 0.8, 0.3 }, { -0.2, 0.4, 0 }, SOMBRE)
-				piece(m, "Jambe", { 0.26, 0.8, 0.3 }, { 0.2, 0.4, 0 }, SOMBRE)
-				piece(m, "Corps", { 0.8, 0.8, 0.55 }, { 0, 1.2, 0 }, rgb(205, 210, 220))
-				piece(m, "Tete", { 0.5, 0.55, 0.5 }, { 0, 1.9, 0 }, rgb(205, 210, 220))
-				piece(m, "Oeil", { 0.4, 0.12, 0.05 }, { 0, 1.95, -0.275 }, VIOLET, NEON)
-				piece(m, "Bras", { 0.2, 0.8, 0.25 }, { -0.52, 1.15, 0 }, VIOLET)
-				piece(m, "Bras", { 0.2, 0.8, 0.25 }, { 0.52, 1.15, 0 }, VIOLET)
+				local argent = rgb(205, 210, 220)
+				paire(m, "Jambe", { 0.24, 0.8, 0.28 }, { 0.18, 0.4, 0 }, SOMBRE)
+				piece(m, "Corps", { 0.95, 0.95, 0.95 }, { 0, 1.25, 0 }, argent, { boule = true })
+				piece(m, "Tete", { 0.48, 0.5, 0.48 }, { 0, 1.95, 0 }, argent)
+				piece(m, "Oeil", { 0.4, 0.12, 0.05 }, { 0, 2, -0.265 }, VIOLET, NEON)
+				croix(m, 1.3, -0.5, 0.32)
+				piece(m, "Bras", { 0.18, 0.75, 0.22 }, { -0.55, 1.2, 0 }, VIOLET)
+				piece(m, "BrasArme", { 0.18, 0.75, 0.22 }, { 0.55, 1.2, 0 }, VIOLET)
+				piece(m, "Arme", { 0.2, 0.3, 0.2 }, { 0.55, 0.72, -0.05 }, SOIN, {
+					axe = "Y",
+					materiau = MATERIAU.Glass,
+					transparence = 0.2,
+				})
 			end,
 		},
-		-- Mecha rouge brique, trapu, cockpit vitré et deux canons d'épaule.
+		-- Tank : mecha rouge brique, trapu, cockpit vitré, canon d'épaule, écu au bras gauche, poing droit.
 		atelier_mechas = {
+			pivot = { 0.85, 1.5, 0 },
+			tir = { 0.5, 1.72, -0.65 },
 			pieces = function(m)
-				piece(m, "Jambe", { 0.4, 0.7, 0.5 }, { -0.32, 0.35, 0 }, SOMBRE)
-				piece(m, "Jambe", { 0.4, 0.7, 0.5 }, { 0.32, 0.35, 0 }, SOMBRE)
-				piece(m, "Corps", { 1.2, 0.9, 0.9 }, { 0, 1.15, 0 }, rgb(200, 60, 40))
-				piece(m, "Tete", { 0.55, 0.4, 0.55 }, { 0, 1.8, 0.05 }, rgb(200, 60, 40))
+				local brique = rgb(200, 60, 40)
+				paire(m, "Jambe", { 0.42, 0.7, 0.5 }, { 0.33, 0.35, 0 }, SOMBRE)
+				piece(m, "Corps", { 1.4, 0.9, 0.95 }, { 0, 1.15, 0 }, brique)
+				piece(m, "Tete", { 0.55, 0.4, 0.55 }, { 0, 1.8, 0.05 }, brique)
 				piece(m, "Oeil", { 0.45, 0.16, 0.05 }, { 0, 1.82, -0.25 }, CYAN, NEON)
-				piece(m, "Canon", { 0.25, 0.25, 1 }, { -0.72, 1.35, -0.25 }, SOMBRE, { axe = "Z" })
-				piece(m, "Canon", { 0.25, 0.25, 1 }, { 0.72, 1.35, -0.25 }, SOMBRE, { axe = "Z" })
+				piece(m, "Canon", { 0.22, 0.22, 0.8 }, { 0.5, 1.72, -0.2 }, SOMBRE, { axe = "Z" })
+				piece(m, "Bras", { 0.25, 0.8, 0.4 }, { -0.82, 1.15, 0 }, SOMBRE)
+				piece(m, "Bouclier", { 0.14, 1.1, 0.95 }, { -1.03, 1.05, -0.05 }, ACIER, {
+					materiau = MATERIAU.DiamondPlate,
+				})
+				piece(m, "BrasArme", { 0.3, 0.8, 0.4 }, { 0.85, 1.15, 0 }, SOMBRE)
+				piece(m, "Arme", { 0.4, 0.35, 0.45 }, { 0.85, 0.6, -0.02 }, brique)
 			end,
 		},
-		-- Titan bleu nuit aux bras d'or, œil d'or.
+		-- Attaquant : titan bleu nuit, élancé, bras d'or, cimier d'or, grande épée.
 		atelier_titans = {
+			pivot = { 0.67, 1.6, 0 },
+			tir = { 0.67, 2.15, -0.22 },
 			pieces = function(m)
-				piece(m, "Jambe", { 0.45, 0.8, 0.55 }, { -0.35, 0.4, 0 }, SOMBRE)
-				piece(m, "Jambe", { 0.45, 0.8, 0.55 }, { 0.35, 0.4, 0 }, SOMBRE)
-				piece(m, "Corps", { 1.4, 1, 0.9 }, { 0, 1.3, 0 }, rgb(40, 70, 140))
-				piece(m, "Tete", { 0.6, 0.45, 0.6 }, { 0, 2.025, 0 }, rgb(40, 70, 140))
-				piece(m, "Oeil", { 0.45, 0.12, 0.05 }, { 0, 2.05, -0.3 }, OR, NEON)
-				piece(m, "Bras", { 0.35, 1, 0.45 }, { -0.9, 1.2, 0 }, OR)
-				piece(m, "Bras", { 0.35, 1, 0.45 }, { 0.9, 1.2, 0 }, OR)
+				local nuit = rgb(40, 70, 140)
+				paire(m, "Jambe", { 0.34, 0.8, 0.42 }, { 0.26, 0.4, 0 }, SOMBRE)
+				piece(m, "Corps", { 1.05, 0.95, 0.7 }, { 0, 1.275, 0 }, nuit)
+				piece(m, "Tete", { 0.5, 0.45, 0.5 }, { 0, 1.95, 0 }, nuit)
+				piece(m, "Oeil", { 0.4, 0.12, 0.05 }, { 0, 1.98, -0.255 }, OR, NEON)
+				piece(m, "Crete", { 0.1, 0.2, 0.5 }, { 0, 2.275, 0 }, OR)
+				piece(m, "Bras", { 0.28, 0.85, 0.36 }, { -0.67, 1.25, 0 }, OR)
+				piece(m, "BrasArme", { 0.28, 0.85, 0.36 }, { 0.67, 1.25, 0 }, OR)
+				piece(m, "Arme", { 0.1, 1.3, 0.26 }, { 0.67, 1.5, -0.22 }, LAME, { materiau = MATERIAU.Foil })
+				piece(m, "Arme", { 0.42, 0.1, 0.16 }, { 0.67, 0.82, -0.22 }, OR)
 			end,
 		},
-		-- Colosse noir de forge, couronne d'or, œil de braise : le plus grand.
+		-- Tank : colosse noir de forge, couronne d'or, œil de braise, enclume en plastron, marteau de forge.
 		forge_colosses = {
+			pivot = { 1, 1.65, 0 },
+			tir = { 1, 0.45, -0.3 },
 			pieces = function(m)
-				piece(m, "Jambe", { 0.5, 0.7, 0.6 }, { -0.4, 0.35, 0 }, rgb(60, 50, 50))
-				piece(m, "Jambe", { 0.5, 0.7, 0.6 }, { 0.4, 0.35, 0 }, rgb(60, 50, 50))
-				piece(m, "Corps", { 1.6, 1.1, 1 }, { 0, 1.25, 0 }, rgb(48, 44, 52))
-				piece(m, "Tete", { 0.7, 0.45, 0.6 }, { 0, 2.025, 0 }, rgb(48, 44, 52))
+				local fer, noir = rgb(60, 50, 50), rgb(48, 44, 52)
+				paire(m, "Jambe", { 0.5, 0.7, 0.6 }, { 0.42, 0.35, 0 }, fer)
+				piece(m, "Corps", { 1.6, 1.1, 1 }, { 0, 1.25, 0 }, noir)
+				piece(m, "Tete", { 0.7, 0.45, 0.6 }, { 0, 2.025, 0 }, noir)
 				piece(m, "Oeil", { 0.5, 0.12, 0.05 }, { 0, 2.05, -0.3 }, ORANGE, NEON)
 				piece(m, "Couronne", { 0.8, 0.12, 0.7 }, { 0, 2.31, 0 }, OR, { materiau = MATERIAU.Foil })
-				piece(m, "Bras", { 0.4, 1.1, 0.5 }, { -1, 1.15, 0 }, rgb(60, 50, 50))
-				piece(m, "Bras", { 0.4, 1.1, 0.5 }, { 1, 1.15, 0 }, rgb(60, 50, 50))
+				piece(
+					m,
+					"Bouclier",
+					{ 1.1, 0.55, 0.12 },
+					{ 0, 1.2, -0.56 },
+					rgb(85, 80, 85),
+					{ materiau = MATERIAU.Slate }
+				)
+				piece(m, "Bras", { 0.4, 1.1, 0.5 }, { -1, 1.15, 0 }, fer)
+				piece(m, "BrasArme", { 0.4, 1.1, 0.5 }, { 1, 1.15, 0 }, fer)
+				piece(m, "Arme", { 0.4, 0.4, 0.6 }, { 1, 0.4, -0.1 }, SOMBRE)
 			end,
 		},
-		-- Étage 2 (spec 2026-12-17-etage-2-ascenseur) : palette néon (magenta, émeraude, ivoire et or, cuivre, bleu abysse),
-		-- une silhouette chacun : mi-humain, araignée de guet, chevalier, géant à fournaise, serpent de mer.
-		-- Cyborg magenta, moitié droite du visage en chrome à l'œil rouge, bras et jambe droits mécaniques.
+		-- Soutien : automate de laiton à remontoir (clé dans le dos), œil vert d'horloge, antennes de télégraphe.
+		atelier_automates = {
+			pivot = { 0, 1.5, 0 },
+			tir = { 0.17, 2.3, 0 },
+			pieces = function(m)
+				local laiton = rgb(200, 160, 70)
+				paire(m, "Jambe", { 0.26, 0.75, 0.3 }, { 0.2, 0.375, 0 }, SOMBRE)
+				piece(m, "Corps", { 0.85, 0.85, 0.6 }, { 0, 1.175, 0 }, laiton)
+				piece(m, "Tete", { 0.5, 0.45, 0.45 }, { 0, 1.825, 0 }, laiton)
+				piece(m, "Oeil", { 0.32, 0.12, 0.05 }, { 0, 1.85, -0.25 }, VERT, NEON)
+				piece(m, "Cle", { 0.12, 0.12, 0.5 }, { 0, 1.25, 0.55 }, CUIVRE, { axe = "Z" })
+				antenne(m, -0.17, 2.18, 0, 0.36)
+				antenne(m, 0.17, 2.18, 0, 0.36)
+				paire(m, "Bras", { 0.2, 0.75, 0.25 }, { 0.55, 1.15, 0 }, CUIVRE)
+			end,
+		},
+		-- Soutien : exosquelette, pilote sombre dans un cadre orange de sécurité, antennes aux coins du cadre.
+		atelier_exosquelettes = {
+			pivot = { 0, 1.6, 0 },
+			tir = { 0.5, 2.3, 0.45 },
+			pieces = function(m)
+				paire(m, "Jambe", { 0.36, 0.85, 0.42 }, { 0.28, 0.425, 0 }, ORANGE)
+				piece(m, "Corps", { 0.95, 0.85, 0.6 }, { 0, 1.275, 0 }, NOIR)
+				piece(m, "Cadre", { 1.15, 0.35, 0.2 }, { 0, 1.6, 0.4 }, ORANGE) -- haut du dos : les marques du dos restent visibles
+				piece(m, "Tete", { 0.5, 0.48, 0.5 }, { 0, 1.94, 0 }, ORANGE)
+				piece(m, "Oeil", { 0.42, 0.15, 0.05 }, { 0, 1.96, -0.275 }, JAUNE, NEON)
+				antenne(m, -0.5, 2, 0.45, 0.6)
+				antenne(m, 0.5, 2, 0.45, 0.6)
+				paire(m, "Bras", { 0.28, 0.85, 0.34 }, { 0.64, 1.25, 0 }, ORANGE)
+			end,
+		},
+		-- Tank : golem de pierre, massif, rune verte au poitrail et à l'œil, dalle de pierre au bras gauche.
+		atelier_golems = {
+			pivot = { 0.95, 1.6, 0 },
+			tir = { 0.95, 0.5, -0.3 },
+			pieces = function(m)
+				local pierre, sombre, rune = rgb(120, 118, 112), rgb(95, 92, 88), rgb(110, 255, 140)
+				local roche = { materiau = MATERIAU.Slate }
+				paire(m, "Jambe", { 0.5, 0.7, 0.55 }, { 0.36, 0.35, 0 }, pierre, roche)
+				piece(m, "Corps", { 1.4, 1.05, 0.95 }, { 0, 1.225, 0 }, pierre, roche)
+				piece(m, "Tete", { 0.55, 0.45, 0.5 }, { 0, 1.975, 0 }, sombre, roche)
+				piece(m, "Oeil", { 0.38, 0.12, 0.05 }, { 0, 2, -0.255 }, rune, NEON)
+				piece(
+					m,
+					"Rune",
+					{ 0.3, 0.3, 0.05 },
+					{ 0, 1.3, -0.49 },
+					rune,
+					{ materiau = MATERIAU.Neon, angles = { 0, 0, 45 } }
+				)
+				piece(m, "Bras", { 0.45, 1.2, 0.55 }, { -0.95, 1.1, 0 }, sombre, roche)
+				piece(m, "BrasArme", { 0.45, 1.2, 0.55 }, { 0.95, 1.1, 0 }, sombre, roche)
+				piece(m, "Bouclier", { 0.5, 0.9, 0.15 }, { -0.95, 1.05, -0.36 }, pierre, roche)
+			end,
+		},
+		-- Attaquant : goliath d'acier bleu-gris à cornes d'or, hache de guerre.
+		forge_goliaths = {
+			pivot = { 0.72, 1.6, 0 },
+			tir = { 0.72, 1.85, -0.7 },
+			pieces = function(m)
+				local acier = rgb(80, 95, 115)
+				paire(m, "Jambe", { 0.4, 0.75, 0.5 }, { 0.3, 0.375, 0 }, SOMBRE)
+				piece(m, "Corps", { 1.1, 1, 0.8 }, { 0, 1.25, 0 }, acier)
+				piece(m, "Tete", { 0.55, 0.42, 0.55 }, { 0, 1.96, 0 }, acier)
+				piece(m, "Oeil", { 0.45, 0.12, 0.05 }, { 0, 1.98, -0.28 }, ROUGE, NEON)
+				piece(m, "Cornes", { 0.9, 0.14, 0.14 }, { 0, 2.24, 0 }, OR, { materiau = MATERIAU.Foil })
+				piece(m, "Bras", { 0.32, 1, 0.42 }, { -0.72, 1.2, 0 }, SOMBRE)
+				piece(m, "BrasArme", { 0.32, 1, 0.42 }, { 0.72, 1.2, 0 }, SOMBRE)
+				piece(m, "Arme", { 0.1, 1.4, 0.1 }, { 0.72, 1.35, -0.22 }, rgb(110, 80, 60), { axe = "Y" })
+				piece(m, "Arme", { 0.08, 0.55, 0.5 }, { 0.72, 1.85, -0.47 }, LAME, { materiau = MATERIAU.Foil })
+			end,
+		},
+		-- Étage 2 (palette néon : magenta, émeraude, ivoire et or, cuivre, bleu abysse...).
+		-- Soigneur : cyborg magenta au buste rond, moitié droite du visage en chrome à l'œil rouge, bras droit mécanique.
 		atelier_cyborgs = {
+			pivot = { 0.6, 1.55, 0 },
+			tir = { 0.6, 0.75, 0 },
 			pieces = function(m)
 				local chrome = rgb(205, 212, 222)
-				piece(m, "Jambe", { 0.32, 0.8, 0.38 }, { -0.24, 0.4, 0 }, SOMBRE)
-				piece(m, "Jambe", { 0.32, 0.8, 0.38 }, { 0.24, 0.4, 0 }, chrome)
-				piece(m, "Corps", { 0.95, 0.85, 0.6 }, { 0, 1.225, 0 }, rgb(215, 70, 150))
-				piece(m, "Tete", { 0.6, 0.55, 0.55 }, { 0, 1.95, 0 }, rgb(240, 150, 190))
-				piece(m, "Plaque", { 0.32, 0.6, 0.6 }, { 0.16, 1.95, 0 }, chrome, { materiau = MATERIAU.Foil })
-				piece(m, "Oeil", { 0.14, 0.14, 0.06 }, { 0.16, 2, -0.32 }, ROUGE, NEON)
-				piece(m, "Bras", { 0.22, 0.8, 0.26 }, { -0.6, 1.2, 0 }, rgb(215, 70, 150))
-				piece(m, "Bras", { 0.28, 0.85, 0.32 }, { 0.63, 1.17, 0 }, chrome, { materiau = MATERIAU.Foil })
+				piece(m, "Jambe", { 0.3, 0.75, 0.36 }, { -0.22, 0.375, 0 }, SOMBRE)
+				piece(m, "Jambe", { 0.3, 0.75, 0.36 }, { 0.22, 0.375, 0 }, chrome)
+				piece(m, "Corps", { 1, 1, 1 }, { 0, 1.2, 0 }, rgb(215, 70, 150), { boule = true })
+				piece(m, "Tete", { 0.55, 0.5, 0.5 }, { 0, 1.93, 0 }, rgb(240, 150, 190))
+				piece(m, "Plaque", { 0.29, 0.54, 0.54 }, { 0.15, 1.93, 0 }, chrome, { materiau = MATERIAU.Foil })
+				piece(m, "Oeil", { 0.14, 0.14, 0.06 }, { 0.15, 1.97, -0.28 }, ROUGE, NEON)
+				croix(m, 1.25, -0.52, 0.34)
+				piece(m, "Bras", { 0.22, 0.8, 0.26 }, { -0.6, 1.15, 0 }, rgb(215, 70, 150))
+				piece(m, "BrasArme", { 0.26, 0.8, 0.3 }, { 0.6, 1.15, 0 }, chrome, { materiau = MATERIAU.Foil })
 			end,
 		},
-		-- Sentinelle émeraude : araignée de guet sur quatre pattes inclinées, tête ronde à grosse lentille, antenne.
+		-- Soutien : sentinelle émeraude, araignée de guet sur quatre pattes inclinées, grosse lentille, deux antennes.
 		atelier_sentinelles = {
+			pivot = { 0, 1.25, 0 },
+			tir = { 0.2, 2.35, 0.05 },
 			pieces = function(m)
 				local inclinaison, demi = math.rad(25), { 0.08, 0.55 } -- pattes de 0,16 x 1,1, pied posé à y = 0
 				local y = demi[2] * math.cos(inclinaison) + demi[1] * math.sin(inclinaison)
@@ -373,120 +539,71 @@ return function(R, _Disposition, Reglages)
 				end
 				piece(m, "Corps", { 0.9, 0.45, 0.9 }, { 0, 1.25, 0 }, rgb(40, 180, 130))
 				piece(m, "Tete", { 0.85, 0.85, 0.85 }, { 0, 1.8, 0 }, rgb(30, 140, 105), { boule = true })
-				piece(
-					m,
-					"Oeil",
-					{ 0.5, 0.5, 0.14 },
-					{ 0, 1.82, -0.38 },
-					rgb(150, 255, 120),
-					{ axe = "Z", materiau = MATERIAU.Neon }
-				)
-				piece(m, "Antenne", { 0.05, 0.35, 0.05 }, { 0.2, 2.2, 0.05 }, SOMBRE, { axe = "Y" })
+				piece(m, "Oeil", { 0.5, 0.5, 0.14 }, { 0, 1.82, -0.38 }, rgb(150, 255, 120), {
+					axe = "Z",
+					materiau = MATERIAU.Neon,
+				})
+				antenne(m, -0.2, 2.2, 0.05, 0.35)
+				antenne(m, 0.2, 2.2, 0.05, 0.35)
 			end,
 		},
-		-- Gardien ivoire : chevalier au bouclier d'or (gauche) et à la lance (droite), fente de visière ambre, cimier.
+		-- Tank : gardien ivoire, chevalier à l'écu d'or (bras gauche) et à la lance dressée (bras droit), cimier.
 		atelier_gardiens = {
+			pivot = { 0.7, 1.55, 0 },
+			tir = { 0.7, 2.15, 0 },
 			pieces = function(m)
 				local ivoire = rgb(235, 225, 200)
-				piece(m, "Jambe", { 0.34, 0.8, 0.4 }, { -0.25, 0.4, 0 }, SOMBRE)
-				piece(m, "Jambe", { 0.34, 0.8, 0.4 }, { 0.25, 0.4, 0 }, SOMBRE)
-				piece(m, "Corps", { 1, 0.9, 0.65 }, { 0, 1.25, 0 }, ivoire)
+				paire(m, "Jambe", { 0.36, 0.8, 0.42 }, { 0.26, 0.4, 0 }, SOMBRE)
+				piece(m, "Corps", { 1.15, 0.9, 0.7 }, { 0, 1.25, 0 }, ivoire)
 				piece(m, "Tete", { 0.55, 0.55, 0.55 }, { 0, 1.975, 0 }, ivoire)
 				piece(m, "Oeil", { 0.45, 0.1, 0.06 }, { 0, 2, -0.29 }, rgb(255, 170, 40), NEON)
-				piece(m, "Cimier", { 0.12, 0.2, 0.6 }, { 0, 2.3, 0 }, OR)
-				piece(m, "Bouclier", { 0.12, 0.95, 0.75 }, { -0.66, 1.2, -0.05 }, OR, { materiau = MATERIAU.Foil })
-				piece(m, "Lance", { 0.08, 2.2, 0.08 }, { 0.62, 1.1, -0.1 }, ACIER, { axe = "Y" })
+				piece(m, "Cimier", { 0.12, 0.14, 0.6 }, { 0, 2.32, 0 }, OR)
+				piece(m, "Bras", { 0.26, 0.8, 0.32 }, { -0.7, 1.2, 0 }, ivoire)
+				piece(m, "Bouclier", { 0.14, 1.15, 0.9 }, { -0.9, 1.15, -0.1 }, OR, { materiau = MATERIAU.Foil })
+				piece(m, "BrasArme", { 0.26, 0.8, 0.32 }, { 0.7, 1.2, 0 }, ivoire)
+				piece(m, "Arme", { 0.08, 2.2, 0.08 }, { 0.7, 1.1, -0.18 }, ACIER, { axe = "Y" })
 			end,
 		},
-		-- Géant de cuivre, trapu, fournaise lumineuse au ventre, tête ronde : remplit les 2,4 studs.
+		-- Tank : géant de cuivre, trapu, fournaise lumineuse au ventre, tête ronde, deux cheminées de fonderie au dos.
 		fonderie_geants = {
+			pivot = { 0.97, 1.7, 0 },
+			tir = { 0, 1.15, -0.6 },
 			pieces = function(m)
 				local cuivre, fer = rgb(190, 105, 60), rgb(70, 55, 45)
-				piece(m, "Jambe", { 0.55, 0.65, 0.6 }, { -0.42, 0.325, 0 }, fer)
-				piece(m, "Jambe", { 0.55, 0.65, 0.6 }, { 0.42, 0.325, 0 }, fer)
+				paire(m, "Jambe", { 0.55, 0.65, 0.6 }, { 0.42, 0.325, 0 }, fer)
 				piece(m, "Corps", { 1.5, 1.15, 1 }, { 0, 1.225, 0 }, cuivre)
 				piece(m, "Fournaise", { 0.8, 0.5, 0.06 }, { 0, 1.15, -0.52 }, ORANGE, NEON)
 				piece(m, "Tete", { 0.6, 0.6, 0.6 }, { 0, 2, 0 }, rgb(150, 80, 45), { boule = true })
 				piece(m, "Oeil", { 0.36, 0.1, 0.06 }, { 0, 2.03, -0.29 }, JAUNE, NEON)
+				paire(m, "Cheminee", { 0.22, 0.5, 0.22 }, { 0.45, 2, 0.3 }, fer, { axe = "Y" })
 				piece(m, "Bras", { 0.42, 1.2, 0.5 }, { -0.97, 1.15, 0 }, fer)
-				piece(m, "Bras", { 0.42, 1.2, 0.5 }, { 0.97, 1.15, 0 }, fer)
+				piece(m, "BrasArme", { 0.42, 1.2, 0.5 }, { 0.97, 1.15, 0 }, fer)
 			end,
 		},
-		-- Léviathan bleu abysse : serpent de mer dressé sur sa queue, gueule en avant, bandeau d'yeux cyan, nageoires.
+		-- Attaquant : léviathan bleu abysse, serpent de mer dressé sur sa queue, mâchoire à crocs, nageoires.
 		forge_leviathans = {
+			pivot = { 0, 1.45, -0.25 },
+			tir = { 0, 1.55, -1.05 },
 			pieces = function(m)
 				local abysse, nageoire = rgb(24, 70, 120), rgb(40, 170, 180)
 				piece(m, "Queue", { 0.55, 0.6, 0.8 }, { 0, 0.3, 0.8 }, abysse)
 				piece(m, "Corps", { 1, 0.8, 1 }, { 0, 0.95, 0 }, abysse)
 				piece(m, "Tete", { 0.8, 0.55, 0.85 }, { 0, 1.75, -0.5 }, abysse)
-				piece(m, "Machoire", { 0.7, 0.18, 0.7 }, { 0, 1.38, -0.58 }, rgb(16, 44, 80))
 				piece(m, "Oeil", { 0.75, 0.12, 0.06 }, { 0, 1.85, -0.94 }, CYAN, NEON)
 				piece(m, "Nageoire", { 0.1, 0.6, 0.7 }, { 0, 1.6, 0.25 }, nageoire, { angles = { 30, 0, 0 } })
 				for _, cote in { -1, 1 } do
-					local options = { angles = { 0, 0, -20 * cote } }
-					piece(m, "Aileron", { 0.6, 0.08, 0.4 }, { 0.75 * cote, 0.9, 0 }, nageoire, options)
+					piece(m, "Aileron", { 0.6, 0.08, 0.4 }, { 0.75 * cote, 0.9, 0 }, nageoire, {
+						angles = { 0, 0, -20 * cote },
+					})
 				end
+				piece(m, "Arme", { 0.7, 0.18, 0.7 }, { 0, 1.38, -0.58 }, rgb(16, 44, 80))
+				paire(m, "Arme", { 0.12, 0.3, 0.12 }, { 0.22, 1.55, -0.86 }, BLANC)
 			end,
 		},
-		-- Étage 1, usines ajoutées (spec 2026-12-17-armes-etages) : automate de laiton, exosquelette, golem, goliath.
-		-- Automate de laiton à remontoir : clé dans le dos, œil vert d'horloge.
-		atelier_automates = {
-			pieces = function(m)
-				local laiton = rgb(200, 160, 70)
-				piece(m, "Jambe", { 0.28, 0.75, 0.32 }, { -0.22, 0.375, 0 }, SOMBRE)
-				piece(m, "Jambe", { 0.28, 0.75, 0.32 }, { 0.22, 0.375, 0 }, SOMBRE)
-				piece(m, "Corps", { 0.85, 0.85, 0.6 }, { 0, 1.175, 0 }, laiton)
-				piece(m, "Tete", { 0.55, 0.5, 0.5 }, { 0, 1.85, 0 }, laiton)
-				piece(m, "Oeil", { 0.35, 0.12, 0.05 }, { 0, 1.88, -0.275 }, VERT, NEON)
-				piece(m, "Cle", { 0.12, 0.12, 0.5 }, { 0, 1.25, 0.55 }, CUIVRE, { axe = "Z" })
-				piece(m, "Bras", { 0.2, 0.75, 0.25 }, { -0.55, 1.15, 0 }, CUIVRE)
-				piece(m, "Bras", { 0.2, 0.75, 0.25 }, { 0.55, 1.15, 0 }, CUIVRE)
-			end,
-		},
-		-- Exosquelette : pilote sombre dans un cadre orange de sécurité, jambes et bras renforcés, visière jaune.
-		atelier_exosquelettes = {
-			pieces = function(m)
-				piece(m, "Jambe", { 0.38, 0.85, 0.42 }, { -0.3, 0.425, 0 }, ORANGE)
-				piece(m, "Jambe", { 0.38, 0.85, 0.42 }, { 0.3, 0.425, 0 }, ORANGE)
-				piece(m, "Corps", { 1, 0.9, 0.6 }, { 0, 1.3, 0 }, NOIR)
-				piece(m, "Cadre", { 1.2, 0.4, 0.2 }, { 0, 1.75, 0.4 }, ORANGE) -- haut du dos : les marques du dos restent visibles
-				piece(m, "Tete", { 0.55, 0.5, 0.55 }, { 0, 2, 0 }, ORANGE)
-				piece(m, "Oeil", { 0.45, 0.16, 0.05 }, { 0, 2.02, -0.3 }, JAUNE, NEON)
-				piece(m, "Bras", { 0.3, 0.9, 0.36 }, { -0.68, 1.25, 0 }, ORANGE)
-				piece(m, "Bras", { 0.3, 0.9, 0.36 }, { 0.68, 1.25, 0 }, ORANGE)
-			end,
-		},
-		-- Golem de pierre et de fer, massif, œil vert de rune.
-		atelier_golems = {
-			pieces = function(m)
-				local pierre, rune = rgb(120, 118, 112), rgb(110, 255, 140)
-				local roche = { materiau = MATERIAU.Slate }
-				piece(m, "Jambe", { 0.5, 0.7, 0.55 }, { -0.36, 0.35, 0 }, pierre, roche)
-				piece(m, "Jambe", { 0.5, 0.7, 0.55 }, { 0.36, 0.35, 0 }, pierre, roche)
-				piece(m, "Corps", { 1.4, 1.05, 0.95 }, { 0, 1.225, 0 }, pierre, roche)
-				piece(m, "Tete", { 0.6, 0.45, 0.55 }, { 0, 1.975, 0 }, rgb(95, 92, 88), roche)
-				piece(m, "Oeil", { 0.4, 0.12, 0.05 }, { 0, 2, -0.3 }, rune, NEON)
-				piece(m, "Bras", { 0.45, 1.2, 0.55 }, { -0.95, 1.1, 0 }, rgb(95, 92, 88), roche)
-				piece(m, "Bras", { 0.45, 1.2, 0.55 }, { 0.95, 1.1, 0 }, rgb(95, 92, 88), roche)
-			end,
-		},
-		-- Goliath d'acier bleu-gris à cornes d'or, le plus grand de l'étage 1.
-		forge_goliaths = {
-			pieces = function(m)
-				local acier = rgb(80, 95, 115)
-				piece(m, "Jambe", { 0.5, 0.75, 0.6 }, { -0.42, 0.375, 0 }, SOMBRE)
-				piece(m, "Jambe", { 0.5, 0.75, 0.6 }, { 0.42, 0.375, 0 }, SOMBRE)
-				piece(m, "Corps", { 1.6, 1.05, 1 }, { 0, 1.275, 0 }, acier)
-				piece(m, "Tete", { 0.65, 0.45, 0.6 }, { 0, 2.025, 0 }, acier)
-				piece(m, "Oeil", { 0.5, 0.12, 0.05 }, { 0, 2.05, -0.3 }, ROUGE, NEON)
-				piece(m, "Cornes", { 1, 0.15, 0.15 }, { 0, 2.3, 0 }, OR, { materiau = MATERIAU.Foil })
-				piece(m, "Bras", { 0.4, 1.15, 0.5 }, { -1, 1.2, 0 }, SOMBRE)
-				piece(m, "Bras", { 0.4, 1.15, 0.5 }, { 1, 1.2, 0 }, SOMBRE)
-			end,
-		},
-		-- Étage 2, usines ajoutées : mastodonte, béhémoth, hydre, dragon.
-		-- Mastodonte : éléphant de fonte sur quatre pattes, trompe en avant, œil ambre.
+		-- Soutien : mastodonte, éléphant de fonte sur quatre pattes, trompe en avant, deux antennes de relais au dos.
 		atelier_mastodontes = {
+			pivot = { 0, 1.4, -0.9 },
+			tir = { 0.35, 2.25, 0.4 },
 			pieces = function(m)
 				local fonte = rgb(90, 80, 100)
 				for _, p in { { -0.4, -0.4 }, { 0.4, -0.4 }, { -0.4, 0.4 }, { 0.4, 0.4 } } do
@@ -497,51 +614,72 @@ return function(R, _Disposition, Reglages)
 				piece(m, "Tete", { 0.75, 0.7, 0.55 }, { 0, 1.6, -0.7 }, fonte)
 				piece(m, "Oeil", { 0.5, 0.1, 0.05 }, { 0, 1.75, -1 }, rgb(255, 170, 40), NEON)
 				piece(m, "Trompe", { 0.22, 0.9, 0.22 }, { 0, 0.95, -0.9 }, SOMBRE)
+				antenne(m, -0.35, 1.85, 0.4, 0.8)
+				antenne(m, 0.35, 1.85, 0.4, 0.8)
 			end,
 		},
-		-- Béhémoth vert sombre, massif et voûté, corne frontale d'ivoire.
+		-- Attaquant : béhémoth vert sombre, voûté, corne frontale d'ivoire, griffes au bras droit.
 		atelier_behemoths = {
+			pivot = { 0.87, 1.55, 0 },
+			tir = { 0.87, 0.55, -0.95 },
 			pieces = function(m)
 				local vert = rgb(40, 90, 60)
-				piece(m, "Jambe", { 0.55, 0.7, 0.6 }, { -0.42, 0.35, 0 }, SOMBRE)
-				piece(m, "Jambe", { 0.55, 0.7, 0.6 }, { 0.42, 0.35, 0 }, SOMBRE)
-				piece(m, "Corps", { 1.5, 1.1, 1.1 }, { 0, 1.25, 0 }, vert)
+				paire(m, "Jambe", { 0.5, 0.7, 0.6 }, { 0.38, 0.35, 0 }, SOMBRE)
+				piece(m, "Corps", { 1.3, 1.1, 1.1 }, { 0, 1.25, 0 }, vert)
 				piece(m, "Tete", { 0.7, 0.5, 0.6 }, { 0, 1.85, -0.35 }, vert)
 				piece(m, "Oeil", { 0.5, 0.1, 0.05 }, { 0, 1.88, -0.675 }, rgb(200, 255, 80), NEON)
 				piece(m, "Corne", { 0.14, 0.45, 0.14 }, { 0, 2.15, -0.4 }, rgb(235, 225, 200), { axe = "Y" })
-				piece(m, "Bras", { 0.45, 1.1, 0.55 }, { -0.97, 1.05, 0 }, SOMBRE)
-				piece(m, "Bras", { 0.45, 1.1, 0.55 }, { 0.97, 1.05, 0 }, SOMBRE)
+				piece(m, "Bras", { 0.4, 1.1, 0.5 }, { -0.87, 1.05, 0 }, SOMBRE)
+				piece(m, "BrasArme", { 0.4, 1.1, 0.5 }, { 0.87, 1.05, 0 }, SOMBRE)
+				for _, dx in { -0.13, 0.13 } do
+					piece(m, "Arme", { 0.1, 0.1, 0.75 }, { 0.87 + dx, 0.55, -0.55 }, rgb(235, 225, 200))
+				end
 			end,
 		},
-		-- Hydre turquoise à trois têtes sur un même corps.
+		-- Soigneur : hydre turquoise à trois têtes sur un corps rond, croix verte au poitrail.
 		atelier_hydres = {
+			pivot = { 0, 1.3, -0.3 },
+			tir = { 0, 1.62, -0.7 },
 			pieces = function(m)
 				local ecaille, ventre = rgb(30, 150, 150), rgb(20, 100, 110)
 				piece(m, "Socle", { 1.1, 0.5, 1.2 }, { 0, 0.25, 0.1 }, ventre)
-				piece(m, "Corps", { 1, 0.8, 1 }, { 0, 0.9, 0 }, ecaille)
+				piece(m, "Corps", { 1, 1, 1 }, { 0, 0.9, 0 }, ecaille, { boule = true })
 				piece(m, "Tete", { 0.55, 0.5, 0.65 }, { 0, 1.55, -0.3 }, ecaille)
 				piece(m, "Oeil", { 0.45, 0.1, 0.05 }, { 0, 1.62, -0.65 }, JAUNE, NEON)
+				croix(m, 0.85, -0.52, 0.3)
 				-- Les deux têtes de côté, au bout de leur cou penché vers l'extérieur.
 				for _, cote in { -1, 1 } do
-					local options = { angles = { 0, 0, -25 * cote } }
-					piece(m, "Cou", { 0.3, 1, 0.3 }, { 0.55 * cote, 1.55, -0.1 }, ecaille, options)
+					piece(
+						m,
+						"Cou",
+						{ 0.3, 1, 0.3 },
+						{ 0.55 * cote, 1.55, -0.1 },
+						ecaille,
+						{ angles = { 0, 0, -25 * cote } }
+					)
 					piece(m, "Crane", { 0.4, 0.4, 0.5 }, { 0.75 * cote, 2.05, -0.2 }, ecaille)
 				end
 			end,
 		},
-		-- Dragon pourpre aux ailes de cuivre, tête en avant, œil de braise.
+		-- Attaquant : dragon pourpre aux ailes de cuivre, gueule de braise en avant, queue à pointe.
 		forge_dragons = {
+			pivot = { 0, 1.7, -0.3 },
+			tir = { 0, 1.65, -1.05 },
 			pieces = function(m)
 				local pourpre = rgb(110, 30, 60)
-				piece(m, "Jambe", { 0.45, 0.7, 0.55 }, { -0.35, 0.35, 0.1 }, SOMBRE)
-				piece(m, "Jambe", { 0.45, 0.7, 0.55 }, { 0.35, 0.35, 0.1 }, SOMBRE)
+				paire(m, "Jambe", { 0.45, 0.7, 0.55 }, { 0.35, 0.35, 0.1 }, SOMBRE)
 				piece(m, "Corps", { 1.1, 0.9, 1.2 }, { 0, 1.15, 0 }, pourpre)
-				piece(m, "Tete", { 0.6, 0.5, 0.75 }, { 0, 1.85, -0.55 }, pourpre)
-				piece(m, "Oeil", { 0.5, 0.1, 0.05 }, { 0, 1.92, -0.95 }, ORANGE, NEON)
+				piece(m, "Tete", { 0.6, 0.5, 0.75 }, { 0, 1.9, -0.5 }, pourpre)
+				piece(m, "Oeil", { 0.5, 0.1, 0.05 }, { 0, 1.97, -0.9 }, ORANGE, NEON)
+				piece(m, "Arme", { 0.5, 0.16, 0.6 }, { 0, 1.6, -0.62 }, ORANGE, NEON)
 				for _, cote in { -1, 1 } do
-					local options = { angles = { 0, 0, 30 * cote }, materiau = MATERIAU.Foil }
-					piece(m, "Aile", { 0.9, 0.08, 0.8 }, { 0.75 * cote, 1.75, 0.3 }, CUIVRE, options)
+					piece(m, "Aile", { 0.9, 0.08, 0.8 }, { 0.75 * cote, 1.75, 0.3 }, CUIVRE, {
+						angles = { 0, 0, 30 * cote },
+						materiau = MATERIAU.Foil,
+					})
 				end
+				piece(m, "Queue", { 0.3, 0.3, 0.6 }, { 0, 0.85, 0.85 }, pourpre)
+				piece(m, "Crete", { 0.08, 0.3, 0.5 }, { 0, 1.72, 0.2 }, CUIVRE)
 			end,
 		},
 	}
@@ -773,7 +911,7 @@ return function(R, _Disposition, Reglages)
 		-- Sur le côté droit de la tête (au-dessus, elle dépasserait les 2,4 studs des plus grands).
 		ia_embarquee = function(d, _, t)
 			local x, z = t.x + t.l / 2 + 0.03, t.z
-			piece(d, "Antenne", { 0.05, 0.3, 0.05 }, { x, t.y + 0.05, z }, SOMBRE, { axe = "Y" })
+			piece(d, "AntenneIA", { 0.05, 0.3, 0.05 }, { x, t.y + 0.05, z }, SOMBRE, { axe = "Y" })
 			piece(d, "Led", { 0.12, 0.12, 0.12 }, { x, t.y + 0.24, z }, rgb(80, 255, 120), {
 				boule = true,
 				materiau = MATERIAU.Neon,
@@ -841,6 +979,12 @@ return function(R, _Disposition, Reglages)
 		robot.pieces(modele)
 		local corps, tete = modele:FindFirstChild("Corps"), modele:FindFirstChild("Tete")
 		modele.PrimaryPart = corps
+		-- Attaches du contrat des animations, dans le repère de Corps (sans rotation : un simple décalage).
+		for _, repere in { { "PivotArme", robot.pivot }, { "PointTir", robot.tir } } do -- ordre fixe : octets stables
+			local point = repere[2]
+			local attache = nouveau("Attachment", repere[1], corps)
+			attache.CFrame = R.CFrame.new(point[1], point[2] - corps.CFrame.Position.Y, point[3])
+		end
 		local marques = nouveau("Folder", "Marques", modele)
 		-- Les marques des portes de son étage : un robot ne quitte pas le tapis de son étage.
 		for _, amelioration in Reglages.catalogue(Reglages.ETAGE_DE[achat.id]) do

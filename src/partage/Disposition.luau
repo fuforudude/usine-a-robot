@@ -104,8 +104,8 @@
 --
 -- ARÈNES (spec 2026-12-15-combats) : Workspace.Monde.Arenes (Folder), Arene1 … Arene6 : Model, une par parcelle, posée
 --   à ARENES[n] (hors de la carte), décor seulement (sol, murs, tribune). Le serveur n'y lit rien : il y place le
---   personnage (ARENE.tribune) ; le client y pose les robots aux emplacements ARENE.joueurs et ARENE.ennemis (combat
---   tour par tour, voir Remotes : EvenementCombat, CombattantVu.emplacement). Robots ennemis : ReplicatedStorage.RobotsCorrompus.<type>, même repère que
+--   personnage (ARENE.tribune) et calcule le combat sur les emplacements ARENE.joueurs et ARENE.ennemis ; le client y
+--   pose les robots (voir Remotes : EvenementCombat ; emplacements J1..J3 et E1..E3, échelle et caméra : ARENE). Robots ennemis : ReplicatedStorage.RobotsCorrompus.<type>, même repère que
 --   ReplicatedStorage.Robots ; un boss est le même modèle mis à l'échelle 2 par le client.
 --   Bâtiment arène sur la place centrale (World, sans script) : une part taguée « EntreeArene » avec un ProximityPrompt ;
 --   son déclenchement, côté client, ouvre l'écran des combats (le serveur ne vérifie pas la distance : un combat lancé
@@ -763,11 +763,18 @@ end
 -- Une par parcelle, au-dessus du vide derrière la rangée nord, loin de tout. Repère d'une arène : origine au centre du
 -- dessus de son sol, sans rotation (axes du monde). Les robots du joueur regardent +Z, les ennemis -Z.
 
+-- Combat tour par tour 3 contre 3 (spec 2026-12-18-v3-combat-tour-par-tour) : joueurs[k] est l'emplacement du combattant
+-- « J<k> », ennemis[k] celui de « E<k> » (MoteurCombat.CombattantVu.emplacement) : J1 au centre, J2 à gauche, J3 à
+-- droite vus de la caméra ; de même E1 (le boss, s'il y en a un) au centre, E2 et E3 en face de J2 et J3. Chaque
+-- emplacement a son disque au sol (construction Arenes, « Emplacement » bleu ou rouge). Un robot y est posé à l'échelle
+-- `echelle` (Model:ScaleTo), un boss à 2 x echelle ; caméra : vue par défaut de tout le ring, derrière l'équipe du joueur.
 export type Arene = {
 	taille: Point, -- sol de l'arène, centré sur l'origine ; World peut l'entourer de murs au-delà
 	tribune: Emplacement, -- le joueur y regarde le combat ; y de position : hauteur du HumanoidRootPart
-	joueurs: { Point }, -- emplacements des robots du joueur, dans l'ordre de l'équipe (y = 0 : sous les pieds)
-	ennemis: { Point }, -- emplacements des ennemis, dans l'ordre du niveau ; le premier (central) reçoit le boss
+	joueurs: { Point }, -- J1..J3 : emplacements des robots du joueur, dans l'ordre de l'équipe (y = 0 : sous les pieds)
+	ennemis: { Point }, -- E1..E3 : emplacements des ennemis, dans l'ordre de l'étape ; le premier (central) reçoit le boss
+	echelle: number, -- facteur d'échelle d'un robot en combat (modèle de 2,4 studs) ; boss : le double
+	camera: { position: Point, cible: Point }, -- point de vue par défaut (repère de l'arène), regard vers cible
 }
 
 local ARENES: { Point } = {}
@@ -779,8 +786,10 @@ Disposition.ARENES = ARENES -- origine de l'arène de chaque parcelle, dans le m
 Disposition.ARENE = {
 	taille = point(60, 0, 70),
 	tribune = { position = point(0, 9, -30), taille = point(40, 6, 8), lacet = 180 },
-	joueurs = { point(-8, 0, -12), point(0, 0, -12), point(8, 0, -12) },
-	ennemis = { point(0, 0, 12), point(-8, 0, 12), point(8, 0, 12), point(-16, 0, 12), point(16, 0, 12) },
+	joueurs = { point(0, 0, -10), point(10, 0, -10), point(-10, 0, -10) }, -- +X : à gauche vu de la caméra (elle regarde +Z)
+	ennemis = { point(0, 0, 10), point(10, 0, 10), point(-10, 0, 10) },
+	echelle = 2,
+	camera = { position = point(0, 20, -24), cible = point(0, 1, 3) }, -- devant l'auvent de la tribune, J1..J3 en bas de l'image
 } :: Arene
 
 return Disposition

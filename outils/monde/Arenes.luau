@@ -4,7 +4,8 @@
 --
 -- Repère d'une arène : origine au centre du dessus de son sol, axes du monde ; le joueur et ses robots côté -Z, les
 -- ennemis côté +Z. Style cartoon industriel de la passe de détail, couleur de la parcelle en accent :
--- - sol de tôle et marquage du ring (cercle, lignes bleue et rouge des deux camps), cordes et poteaux du ring ;
+-- - sol de tôle et marquage du ring (cercle, disques bleus et rouges des emplacements J1..J3 et E1..E3), cordes et
+--   poteaux du ring ;
 -- - murs d'enceinte (personne ne tombe dans le vide), portes des deux camps, fanions ;
 -- - tribune sous auvent, rambarde basse (le combat se voit par-dessus) ;
 -- - écran bleu contre rouge au-dessus des ennemis, quatre mâts de projecteurs ;
@@ -99,9 +100,14 @@ return function(R, Disposition)
 		end
 		couche("Cercle", 1, { 36, 36 }, { 0, 0 }, BLANC, { axe = "Y" })
 		couche("Cercle", 2, { 34, 34 }, { 0, 0 }, rgb(70, 78, 92), { axe = "Y" })
-		local zJoueurs, zEnnemis = ARENE.joueurs[1].z, ARENE.ennemis[1].z
-		couche("Camp", 3, { 28, 3 }, { 0, zJoueurs }, BLEU)
-		couche("Camp", 3, { 40, 3 }, { 0, zEnnemis }, ROUGE)
+		-- Un disque par emplacement (J1..J3 bleus, E1..E3 rouges), à la taille du robot en combat ; celui du boss (E1) double.
+		local zJoueurs = ARENE.joueurs[1].z
+		for camp, liste in { { BLEU, ARENE.joueurs }, { ROUGE, ARENE.ennemis } } do
+			for k, e in liste[2] do
+				local d = 2.4 * ARENE.echelle * (if camp == 2 and k == 1 then 2 else 1) + 1.2
+				couche("Emplacement", 3, { d, d }, { e.x, e.z }, liste[1], { axe = "Y" })
+			end
+		end
 
 		-- Ring : quatre poteaux à coussin, deux cordes par côté, au-delà des emplacements des robots.
 		local ring = poseur("Ring")
