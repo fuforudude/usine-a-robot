@@ -6,12 +6,18 @@ local Reglages = require(ReplicatedStorage.Partage.Reglages)
 
 export type Achats = { [string]: boolean } -- identifiant d'achat -> true
 
--- Progression des combats (spec 2026-12-15-combats). Les types débloqués se déduisent des achats.
+-- Progression des combats tour par tour (spec 2026-12-18-v3-combat-tour-par-tour). Un robot est débloqué par l'achat de
+-- son usine ; absent de `robots` : niveau 1, 0 XP, capacités au rang 0.
+export type Rangs = { base: number, speciale: number, passive: number } -- rang d'amélioration de chaque capacité, 0 à 5
+export type ProgressionRobot = {
+	niveau: number, -- 1 à Reglages.COMBAT.niveauMax
+	xp: number, -- XP gagnée depuis ce niveau (0 au niveau max) ; seuil : ProgressionCombat.xpPourNiveau(niveau)
+	rangs: Rangs,
+}
 export type Combat = {
-	niveauMax: number, -- plus haut niveau gagné, 0 = aucun
-	trophees: number,
+	etapeMax: number, -- plus haute étape gagnée, 0 = aucune ; la suivante est jouable si son chapitre est ouvert
 	pieces: number, -- pièces de combat
-	ameliorations: { [string]: number }, -- type de robot -> niveau d'amélioration (absent = 0)
+	robots: { [string]: ProgressionRobot }, -- identifiant d'usine -> progression
 }
 
 -- Le profil sauvegardé, version Reglages.DONNEES.version.
@@ -194,7 +200,7 @@ function Regles.profilNeuf(): Profil
 		collecteur = 0,
 		achats = achats,
 		etages = 0,
-		combat = { niveauMax = 0, trophees = 0, pieces = 0, ameliorations = {} },
+		combat = { etapeMax = 0, pieces = 0, robots = {} },
 		dernierDepart = 0,
 	}
 end

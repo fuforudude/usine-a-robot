@@ -25,30 +25,39 @@
 --     (joueur touché, obstacle ou bout de sa portée) ; explosion à montrer si son arme a projectile.explosion. Dégâts
 --     déjà donnés.
 -- - Message(texte: string, genre: GenreMessage), au joueur seul : texte français prêt à afficher, quelques secondes.
--- - Combat(deroule: ReglesCombat.Deroule), au joueur seul, juste après un lancement accepté. Le combat est déjà
---     entièrement calculé et ses gains déjà crédités (l'EtatJoueur qui suit les contient) : le client le joue. Au même
---     instant, le serveur pose le personnage sur la tribune de l'arène de sa parcelle (Disposition.ARENES[parcelle] +
---     ARENE.tribune), puis l'en ramène sur sa parcelle Reglages.COMBAT.retour s après deroule.duree, seulement si son
---     personnage est encore à moins de 40 studs de la tribune.
---     Ordre garanti : Combat arrive avant tout EtatJoueur contenant ses gains (même tick serveur, aucune vente entre).
---     Gains annoncés à la fin (décision de jeu) : dès ce message, tous les EtatJoueur contiennent déjà deroule.gains
---     (argent, combat.trophees, combat.pieces, combat.niveauMax). Pendant la lecture (de la réception à
---     réception + deroule.duree), le client montre ces valeurs moins deroule.gains (et niveauMax d'avant si premiere) ;
---     les ventes continuent à faire monter l'argent normalement. La colonne « Trophées » du tableau des scores (leaderstats)
---     reste à sa valeur d'avant le combat jusqu'à deroule.duree, côté serveur.
---     Jouer : à t = 0, poser chaque combattant (modèle ReplicatedStorage.Robots[type], version corrompue pour un
---     ennemi, deux fois plus grand pour un boss) à son emplacement (ARENE.joueurs ou .ennemis [emplacement], dans le
---     repère de l'arène) avec une barre de vie pleine (vie) ; à chaque coup (t croissant), animer de -> vers et mettre
---     la vie de la cible à coup.vie (0 : détruit) ; à t = duree, écran de fin (victoire, gains, premiere).
+-- - EvenementCombat(evenement: MoteurCombat.Evenement), au joueur seul (spec 2026-12-18-v3-combat-tour-par-tour). Un
+--     combat tour par tour, dans l'ordre : « debut », puis pour chaque tour un « tour » (et une « action » sauf s'il
+--     passe), jusqu'à « fin ». Types détaillés dans partage/MoteurCombat (Evenement, CombattantVu, Resultat, Gains). Le
+--     serveur attend `duree` (secondes, déjà divisées par la vitesse) entre une action et le tour suivant : le client y
+--     cale ses animations (Reglages.COMBAT.dureeAction, ~1 s). Au tour d'un robot du joueur (tour.choix), le serveur
+--     attend ChoisirCapacite sans limite de temps. À « fin », les gains sont déjà crédités : l'EtatJoueur qui suit les
+--     contient. Pas de téléportation à la fin : le joueur reste sur la tribune ; « Combat suivant » = LancerEtape,
+--     « Retour à l'usine » = QuitterCombat.
+--     Au lancement (LancerEtape accepté), le serveur pose le personnage sur la tribune de l'arène de sa parcelle
+--     (Disposition.ARENES[parcelle] + ARENE.tribune) s'il n'y est pas déjà, puis envoie « debut ».
 --
 -- CLIENT VERS SERVEUR. Toute demande d'un joueur pas encore chargé, malformée ou trop rapprochée (moins de
 -- Reglages.COMBAT.delaiDemande s depuis la précédente du même genre) est ignorée sans réponse.
--- - LancerCombat(equipe: { string }, niveau: number). equipe : exactement Reglages.COMBAT.equipe types de robots,
---     tous débloqués (machine achetée), un même type pouvant revenir ; niveau : entier de 1 à ReglesCombat.niveauJouable. Refusé aussi
---     pendant un combat (jusqu'au retour sur la parcelle) et sans parcelle. Succès : Combat puis EtatJoueur. Refus
---     d'une demande bien formée : un Message « erreur ».
--- - AmeliorerRobot(type: string). type : un type de robot débloqué ; coût ReglesCombat.coutAmelioration(niveau
---     actuel) en pièces de combat. Succès : EtatJoueur ; pièces insuffisantes ou robot verrouillé : un Message.
+-- Combats tour par tour (spec 2026-12-18-v3-combat-tour-par-tour) : chaque remote a son propre délai
+--     (Reglages.COMBAT.delaiDemande) ; une demande invalide est ignorée sans réponse, sauf mention d'un Message.
+-- - LancerEtape(equipe: { string }, etape: number) : lance une étape (aussi « Combat suivant » à l'écran de fin).
+--     equipe : exactement Reglages.COMBAT.equipe identifiants d'usine, tous différents et débloqués (usine achetée) ;
+--     etape : entier de 1 à ProgressionCombat.etapeJouable (étape gagnée + 1) dont le chapitre est ouvert. Refusé
+--     pendant un combat en cours et sans parcelle. Succès : EvenementCombat « debut ». Refus d'une demande bien formée
+--     (robot verrouillé, étape ou chapitre fermés, combat en cours) : un Message « erreur ».
+-- - ChoisirCapacite(capacite: "base" | "speciale", cible: string?) : le choix du joueur pour le robot dont c'est le
+--     tour (tour.choix). cible : id d'un combattant (« E2 », « J1 ») si la capacité vise « ennemi » ou « allie »,
+--     ignorée sinon. Ignoré : pas de combat, pas le tour d'un robot du joueur (ou déjà choisi), capacité inconnue,
+--     spéciale en recharge, cible absente, détruite, du mauvais camp, ou pas celle qui provoque (MoteurCombat.refusChoix).
+--     Succès : EvenementCombat « action », puis la suite du combat.
+-- - VitesseCombat(rapide: boolean) : vitesse x2 (true) ou normale. Retenue pour les combats suivants de la session.
+--     Succès : EvenementCombat « vitesse » si un combat est en cours.
+-- - QuitterCombat() : « Retour à l'usine ». Un combat en cours est abandonné (défaite, aucun gain, « fin » avec
+--     abandon) ; le personnage est ramené sur sa parcelle s'il est encore près de l'arène. Sans argument.
+-- - AmeliorerCapacite(robot: string, capacite: "base" | "speciale" | "passive") : +1 rang (au plus
+--     Reglages.COMBAT.amelioration.rangMax) pour ProgressionCombat.coutAmelioration(rang actuel) pièces de combat.
+--     robot débloqué. Possible pendant un combat (prend effet au suivant). Succès : EtatJoueur ; robot verrouillé,
+--     rang max ou pièces insuffisantes : un Message « erreur ».
 -- - Attaquer(visee: Vector3, numero: number?) (spec 2026-12-16-armes-course-portail) : un coup de l'arme tenue en main
 --     (Tool équipé, attribut Arme = id d'achat d'effet « arme »), vers ce point visé du monde. numero : compteur des
 --     coups du client, renvoyé dans Coup et Impact pour relier l'affichage (ReglesArmes.numero : entier sinon 0). Le
@@ -77,7 +86,7 @@
 -- les boutons. De même pour vider le collecteur : le serveur écoute Touched sur la plaque (tag PlaqueCollecteur).
 --
 -- TABLEAU DES SCORES : Player.leaderstats (Folder, posé par Gameplay au chargement) : IntValue « Étages » et
--- « Trophées », tenues à jour à chaque EtatJoueur.
+-- « Étape » (combat.etapeMax), tenues à jour à chaque EtatJoueur.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Regles = require(ReplicatedStorage.Partage.Regles)
@@ -88,9 +97,12 @@ export type EtatJoueur = {
 	-- vidage envoie aussitôt un état où collecteur vaut 0 et où l'argent a gagné exactement le montant vidé.
 	revenu: number, -- revenu théorique par seconde, tous étages additionnés
 	etages: number, -- étages achetés ; bouton de l'étage suivant visible si Regles.boutonVisible(id, achats, etages)
-	achats: { [string]: boolean }, -- types de robots débloqués : ReglesCombat.debloque(type, achats)
+	achats: { [string]: boolean }, -- robots débloqués : ProgressionCombat.debloque(robot, achats)
 	testeur: boolean, -- le joueur a droit au bouton d'argent de test (ArgentTest() ci-dessus) ; sinon ne pas l'afficher
-	combat: Regles.Combat, -- niveauMax, trophees, pieces, ameliorations ({ [type]: niveau }, absent = 0)
+	-- etapeMax (plus haute étape gagnée), pieces (pièces de combat), robots ({ [robot]: { niveau, xp, rangs = { base,
+	-- speciale, passive } } }, absent = niveau 1, 0 XP, rangs 0). Seuils et coûts : ProgressionCombat (xpPourNiveau,
+	-- coutAmelioration, etapeJouable, chapitreOuvert, statistiques).
+	combat: Regles.Combat,
 }
 
 export type GenreMessage = "info" | "succes" | "erreur"
@@ -99,9 +111,12 @@ export type Nom =
 	"EtatJoueur"
 	| "NaissancePiece"
 	| "Message"
-	| "Combat"
-	| "LancerCombat"
-	| "AmeliorerRobot"
+	| "EvenementCombat"
+	| "LancerEtape"
+	| "ChoisirCapacite"
+	| "VitesseCombat"
+	| "QuitterCombat"
+	| "AmeliorerCapacite"
 	| "Attaquer"
 	| "Coup"
 	| "Impact"
@@ -112,9 +127,12 @@ local NOMS: { Nom } = {
 	"EtatJoueur",
 	"NaissancePiece",
 	"Message",
-	"Combat",
-	"LancerCombat",
-	"AmeliorerRobot",
+	"EvenementCombat",
+	"LancerEtape",
+	"ChoisirCapacite",
+	"VitesseCombat",
+	"QuitterCombat",
+	"AmeliorerCapacite",
 	"Attaquer",
 	"Coup",
 	"Impact",
