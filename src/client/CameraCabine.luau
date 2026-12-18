@@ -5,7 +5,7 @@
 -- traverse jamais la cage. À l'arrivée (ou si le personnage sort ou meurt), caméra normale : Custom, sujet = Humanoid.
 -- Le calcul chaque image ne tourne que pendant un trajet (BindToRenderStep lié à la demande).
 -- La caméra n'est rendue que si c'est encore la nôtre (Scriptable, là où on l'a posée) : un combat qui la prend en route
--- (LectureCombat appelle `liberer` avant) ne la retrouve jamais changée sous lui, et on ne reprend pas une caméra Scriptable.
+-- (l'écran de combat appelle `liberer` avant) ne la retrouve jamais changée sous lui, et on ne reprend pas une caméra Scriptable.
 -- Avec le streaming, la cabine peut arriver sans PrimaryPart : le plancher se cherche à chaque image, la caméra réessaie.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")

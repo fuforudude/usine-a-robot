@@ -647,11 +647,11 @@ local ROBOTS: { [string]: RobotCombat } = {
 	presse_boulons = {
 		role = "attaquant",
 		base = base("Coup de presse", "Frappe un ennemi.", "ennemi", "coup", { degats(1) }),
-		speciale = speciale("Pilonnage", "Frappe très fort un ennemi.", "ennemi", "special", 3, { degats(2.2) }),
+		speciale = speciale("Pilonnage", "Frappe très fort un ennemi.", "ennemi", "special", 3, { degats(1.7) }),
 		passive = contre(
 			"Acharnement",
 			"Plus de dégâts contre un ennemi à moins de la moitié de sa vie.",
-			0.25,
+			0.15,
 			0.5
 		),
 	},
@@ -659,7 +659,7 @@ local ROBOTS: { [string]: RobotCombat } = {
 		role = "tank",
 		base = base("Engrenage lourd", "Frappe un ennemi et se protège d'un bouclier.", "ennemi", "coup", {
 			degats(0.8),
-			bouclier(0.8, "soi"),
+			bouclier(0.5, "soi"),
 		}),
 		speciale = speciale(
 			"Rempart d'acier",
@@ -669,7 +669,7 @@ local ROBOTS: { [string]: RobotCombat } = {
 			4,
 			{
 				statut("provocation", 1, 2, "soi"),
-				bouclier(3, "soi"),
+				bouclier(2.2, "soi"),
 			}
 		),
 		passive = passive("Blindage", "Reçoit moins de dégâts.", "reduction", 0.15, "bouclier"),
@@ -678,26 +678,26 @@ local ROBOTS: { [string]: RobotCombat } = {
 		role = "soigneur",
 		base = base("Décharge", "Frappe un ennemi et soigne l'allié le plus blessé.", "ennemi", "tir", {
 			degats(0.7),
-			soin(0.7, "plusBlesse"),
+			soin(0.6, "plusBlesse"),
 		}),
 		speciale = speciale("Rebranchement", "Soigne beaucoup un allié.", "allie", "soin", 3, { soin(2.6) }),
 		passive = passive(
 			"Courant continu",
 			"Soigne l'allié le plus blessé au début de son tour.",
 			"soin_continu",
-			0.4,
+			0.35,
 			"soin"
 		),
 	},
 	atelier_moteurs = {
 		role = "attaquant",
 		base = base("Piston", "Frappe un ennemi.", "ennemi", "coup", { degats(1) }),
-		speciale = speciale("Surrégime", "Frappe tous les ennemis.", "ennemis", "special", 3, { degats(1) }),
+		speciale = speciale("Surrégime", "Frappe tous les ennemis.", "ennemis", "special", 3, { degats(0.85) }),
 		passive = passive("Turbo", "Toute l'équipe agit plus tôt.", "vitesse_equipe", 15),
 	},
 	atelier_batteries = {
 		role = "soutien",
-		base = base("Arc électrique", "Frappe un ennemi.", "ennemi", "tir", { degats(0.9) }),
+		base = base("Arc électrique", "Frappe un ennemi.", "ennemi", "tir", { degats(1) }),
 		speciale = speciale(
 			"Surcharge",
 			"Un allié inflige beaucoup plus de dégâts pendant 2 tours.",
@@ -705,14 +705,14 @@ local ROBOTS: { [string]: RobotCombat } = {
 			"special",
 			3,
 			{
-				statut("renforce", 0.5, 2),
+				statut("renforce", 1, 2),
 			}
 		),
 		passive = passive(
 			"Réserve d'énergie",
 			"Toute l'équipe inflige un peu plus de dégâts.",
 			"aura_attaque",
-			0.1
+			0.15
 		),
 	},
 	atelier_capteurs = {
@@ -723,16 +723,16 @@ local ROBOTS: { [string]: RobotCombat } = {
 			"Étourdit un ennemi : il passe son prochain tour.",
 			"ennemi",
 			"special",
-			4,
+			3,
 			{
-				degats(0.5),
+				degats(1),
 				statut("etourdi", 1, 1),
 			}
 		),
 		passive = contre(
 			"Œil de lynx",
 			"Toute l'équipe frappe plus fort les ennemis étourdis.",
-			0.3,
+			0.5,
 			nil,
 			"etourdi",
 			true
@@ -752,7 +752,7 @@ local ROBOTS: { [string]: RobotCombat } = {
 				statut("protege", 0.5, 2, "soi"),
 			}
 		),
-		passive = passive("Riposte", "Renvoie une partie des dégâts reçus.", "epines", 0.3, "coup"),
+		passive = passive("Riposte", "Renvoie une partie des dégâts reçus.", "epines", 0.2, "coup"),
 	},
 	atelier_chassis = {
 		role = "tank",
@@ -760,14 +760,14 @@ local ROBOTS: { [string]: RobotCombat } = {
 			degats(0.8),
 			bouclier(0.6, "soi"),
 		}),
-		speciale = speciale("Carapace collective", "Un bouclier pour chaque allié.", "allies", "bouclier", 4, {
-			bouclier(1.5),
+		speciale = speciale("Carapace collective", "Un bouclier pour chaque allié.", "allies", "bouclier", 3, {
+			bouclier(3),
 		}),
 		passive = passive(
 			"Structure renforcée",
 			"Commence le combat avec un bouclier.",
 			"bouclier_initial",
-			0.25,
+			0.35,
 			"bouclier"
 		),
 	},
@@ -775,9 +775,9 @@ local ROBOTS: { [string]: RobotCombat } = {
 		role = "soigneur",
 		base = base("Onde mentale", "Frappe un ennemi et soigne l'allié le plus blessé.", "ennemi", "tir", {
 			degats(0.7),
-			soin(0.7, "plusBlesse"),
+			soin(0.9, "plusBlesse"),
 		}),
-		speciale = speciale("Réparation générale", "Soigne tous les alliés.", "allies", "soin", 4, { soin(1.3) }),
+		speciale = speciale("Réparation générale", "Soigne tous les alliés.", "allies", "soin", 4, { soin(2) }),
 		passive = passive("Diagnostic", "Ses soins sont plus forts.", "bonus_soins", 0.2, "soin"),
 	},
 	chaine_robots = {
@@ -785,9 +785,9 @@ local ROBOTS: { [string]: RobotCombat } = {
 		base = base("Rivetage", "Frappe un ennemi.", "ennemi", "coup", { degats(1) }),
 		speciale = speciale("Chalumeau", "Brûle tous les ennemis pendant 3 tours.", "ennemis", "special", 4, {
 			degats(0.4),
-			statut("brulure", 0.5, 3),
+			statut("brulure", 0.35, 3),
 		}),
-		passive = contre("Métal en fusion", "Plus de dégâts contre les ennemis brûlés.", 0.3, nil, "brulure"),
+		passive = contre("Métal en fusion", "Plus de dégâts contre les ennemis brûlés.", 0.15, nil, "brulure"),
 	},
 
 	-- Étage 1 ------------------------------------------------------------------------------------------------------
@@ -806,11 +806,11 @@ local ROBOTS: { [string]: RobotCombat } = {
 			"tir",
 			{
 				degats(0.7),
-				statut("regeneration", 0.5, 2, "plusBlesse"),
+				statut("regeneration", 0.8, 2, "plusBlesse"),
 			}
 		),
 		speciale = speciale("Purification", "Soigne tous les alliés et retire leurs malus.", "allies", "soin", 4, {
-			soin(1.1),
+			soin(1.4),
 			{ genre = "purifier" },
 		}),
 		passive = passive(
@@ -829,13 +829,13 @@ local ROBOTS: { [string]: RobotCombat } = {
 		}),
 		speciale = speciale("Forteresse", "Provoque les ennemis et gagne un gros bouclier.", "soi", "bouclier", 4, {
 			statut("provocation", 1, 2, "soi"),
-			bouclier(2.5, "soi"),
+			bouclier(1.8, "soi"),
 		}),
-		passive = passive("Intimidation", "Les ennemis infligent moins de dégâts.", "intimidation", 0.1),
+		passive = passive("Intimidation", "Les ennemis infligent moins de dégâts.", "intimidation", 0.07),
 	},
 	atelier_titans = {
 		role = "attaquant",
-		base = base("Marteau titan", "Frappe un ennemi.", "ennemi", "coup", { degats(1.05) }),
+		base = base("Marteau titan", "Frappe un ennemi.", "ennemi", "coup", { degats(1) }),
 		speciale = speciale(
 			"Détonation",
 			"Frappe un ennemi et fait exploser d'un coup toute sa brûlure.",
@@ -866,13 +866,13 @@ local ROBOTS: { [string]: RobotCombat } = {
 				statut("protege", 0.4, 2, "soi"),
 			}
 		),
-		passive = passive("Corps brûlant", "Renvoie une partie des dégâts reçus.", "epines", 0.3, "coup"),
+		passive = passive("Corps brûlant", "Renvoie une partie des dégâts reçus.", "epines", 0.2, "coup"),
 	},
 	atelier_automates = {
 		role = "soutien",
 		base = base("Clé de réglage", "Frappe un ennemi et le rend vulnérable 2 tours.", "ennemi", "coup", {
 			degats(0.8),
-			statut("vulnerable", 0.2, 2),
+			statut("vulnerable", 0.3, 2),
 		}),
 		speciale = speciale(
 			"Calibrage",
@@ -881,14 +881,14 @@ local ROBOTS: { [string]: RobotCombat } = {
 			"special",
 			4,
 			{
-				statut("renforce", 0.3, 2),
+				statut("renforce", 0.4, 2),
 			}
 		),
 		passive = passive("Synchronisation", "Toute l'équipe agit plus tôt.", "vitesse_equipe", 15),
 	},
 	atelier_exosquelettes = {
 		role = "soutien",
-		base = base("Servo-frappe", "Frappe un ennemi.", "ennemi", "coup", { degats(0.9) }),
+		base = base("Servo-frappe", "Frappe un ennemi.", "ennemi", "coup", { degats(1) }),
 		speciale = speciale(
 			"Armure assistée",
 			"Un allié gagne un bouclier et frappe plus fort 2 tours.",
@@ -896,8 +896,8 @@ local ROBOTS: { [string]: RobotCombat } = {
 			"bouclier",
 			3,
 			{
-				bouclier(2),
-				statut("renforce", 0.3, 2),
+				bouclier(1.8),
+				statut("renforce", 0.35, 2),
 			}
 		),
 		passive = passive("Renfort", "Ses boucliers sont plus solides.", "bonus_boucliers", 0.25, "bouclier"),
@@ -905,24 +905,24 @@ local ROBOTS: { [string]: RobotCombat } = {
 	atelier_golems = {
 		role = "tank",
 		base = base("Poing de pierre", "Frappe un ennemi et se protège d'un bouclier.", "ennemi", "coup", {
-			degats(0.8),
-			bouclier(0.6, "soi"),
+			degats(0.9),
+			bouclier(0.9, "soi"),
 		}),
 		speciale = speciale("Séisme", "Frappe tous les ennemis et les affaiblit 2 tours.", "ennemis", "special", 4, {
-			degats(0.5),
+			degats(0.9),
 			statut("affaibli", 0.3, 2),
 		}),
 		passive = passive(
 			"Régénération minérale",
 			"Regagne de la vie au début de son tour.",
 			"regeneration",
-			0.06,
+			0.1,
 			"soin"
 		),
 	},
 	forge_goliaths = {
 		role = "attaquant",
-		base = base("Lame de forge", "Frappe un ennemi.", "ennemi", "coup", { degats(1) }),
+		base = base("Lame de forge", "Frappe un ennemi.", "ennemi", "coup", { degats(0.95) }),
 		speciale = speciale(
 			"Exécution",
 			"Frappe très fort, encore plus un ennemi à moins de la moitié de sa vie.",
@@ -930,14 +930,14 @@ local ROBOTS: { [string]: RobotCombat } = {
 			"special",
 			3,
 			{
-				degats(1.8, nil, { valeur = 0.6, sousVie = 0.5 }),
+				degats(1.5, nil, { valeur = 0.4, sousVie = 0.5 }),
 			}
 		),
 		passive = passive(
 			"Soif de métal",
 			"Regagne une partie des dégâts qu'il inflige.",
 			"vampirisme",
-			0.25,
+			0.1,
 			"soin"
 		),
 	},
@@ -954,17 +954,17 @@ local ROBOTS: { [string]: RobotCombat } = {
 			"Relève un allié détruit, et soigne l'allié le plus blessé.",
 			"allies",
 			"soin",
-			5,
+			4,
 			{
 				{ genre = "relever", puissance = 0.4, sur = "detruit" },
-				soin(1.5, "plusBlesse"),
+				soin(2, "plusBlesse"),
 			}
 		),
 		passive = passive("Biomécanique", "Ses soins sont plus forts.", "bonus_soins", 0.2, "soin"),
 	},
 	atelier_sentinelles = {
 		role = "soutien",
-		base = base("Tir de garde", "Frappe un ennemi.", "ennemi", "tir", { degats(0.9) }),
+		base = base("Tir de garde", "Frappe un ennemi.", "ennemi", "tir", { degats(1) }),
 		speciale = speciale(
 			"Verrouillage",
 			"Étourdit un ennemi et le rend vulnérable 2 tours.",
@@ -982,7 +982,7 @@ local ROBOTS: { [string]: RobotCombat } = {
 		role = "tank",
 		base = base("Bouclier frappeur", "Frappe un ennemi et protège l'allié le plus blessé.", "ennemi", "coup", {
 			degats(0.75),
-			bouclier(0.8, "plusBlesse"),
+			bouclier(0.5, "plusBlesse"),
 		}),
 		speciale = speciale(
 			"Garde absolue",
@@ -992,14 +992,14 @@ local ROBOTS: { [string]: RobotCombat } = {
 			4,
 			{
 				statut("provocation", 1, 2, "soi"),
-				statut("protege", 0.5, 2, "soi"),
+				statut("protege", 0.4, 2, "soi"),
 			}
 		),
 		passive = passive(
 			"Dernier rempart",
 			"Une fois par combat, survit à un coup fatal.",
 			"dernier_rempart",
-			0.2,
+			0.1,
 			"bouclier"
 		),
 	},
@@ -1014,14 +1014,14 @@ local ROBOTS: { [string]: RobotCombat } = {
 			"Un bouclier pour chaque allié.",
 			"allies",
 			"bouclier",
-			4,
-			{ bouclier(1.4) }
+			3,
+			{ bouclier(2.6) }
 		),
-		passive = passive("Peau de fonte", "Reçoit moins de dégâts.", "reduction", 0.15, "bouclier"),
+		passive = passive("Peau de fonte", "Reçoit moins de dégâts.", "reduction", 0.2, "bouclier"),
 	},
 	forge_leviathans = {
 		role = "attaquant",
-		base = base("Morsure", "Frappe un ennemi.", "ennemi", "coup", { degats(1) }),
+		base = base("Morsure", "Frappe un ennemi.", "ennemi", "coup", { degats(1.05) }),
 		speciale = speciale(
 			"Raz-de-marée",
 			"Frappe tous les ennemis et les affaiblit 2 tours.",
@@ -1029,15 +1029,15 @@ local ROBOTS: { [string]: RobotCombat } = {
 			"special",
 			4,
 			{
-				degats(0.9),
+				degats(0.85),
 				statut("affaibli", 0.2, 2),
 			}
 		),
-		passive = passive("Fureur des profondeurs", "Plus de dégâts sous la moitié de sa vie.", "rage", 0.35),
+		passive = passive("Fureur des profondeurs", "Plus de dégâts sous la moitié de sa vie.", "rage", 0.25),
 	},
 	atelier_mastodontes = {
 		role = "soutien",
-		base = base("Charge", "Frappe un ennemi.", "ennemi", "coup", { degats(0.95) }),
+		base = base("Charge", "Frappe un ennemi.", "ennemi", "coup", { degats(1.1) }),
 		speciale = speciale(
 			"Barrissement",
 			"Tous les ennemis infligent beaucoup moins de dégâts 2 tours.",
@@ -1045,14 +1045,14 @@ local ROBOTS: { [string]: RobotCombat } = {
 			"special",
 			4,
 			{
-				statut("affaibli", 0.35, 2),
+				statut("affaibli", 0.5, 2),
 			}
 		),
 		passive = passive("Troupeau", "Toute l'équipe inflige un peu plus de dégâts.", "aura_attaque", 0.1),
 	},
 	atelier_behemoths = {
 		role = "attaquant",
-		base = base("Corne", "Frappe un ennemi.", "ennemi", "coup", { degats(1.05) }),
+		base = base("Corne", "Frappe un ennemi.", "ennemi", "coup", { degats(1.15) }),
 		speciale = speciale(
 			"Ravage",
 			"Frappe tous les ennemis, plus fort les vulnérables.",
@@ -1060,7 +1060,7 @@ local ROBOTS: { [string]: RobotCombat } = {
 			"special",
 			3,
 			{
-				degats(0.8, nil, { valeur = 0.5, statut = "vulnerable" }),
+				degats(1, nil, { valeur = 0.5, statut = "vulnerable" }),
 			}
 		),
 		passive = contre("Écrasant", "Plus de dégâts contre les ennemis étourdis.", 0.5, nil, "etourdi"),
@@ -1074,8 +1074,8 @@ local ROBOTS: { [string]: RobotCombat } = {
 			"tir",
 			{
 				degats(0.5),
-				statut("brulure", 0.25, 2),
-				soin(0.6, "plusBlesse"),
+				statut("brulure", 0.35, 2),
+				soin(0.9, "plusBlesse"),
 			}
 		),
 		speciale = speciale(
@@ -1085,7 +1085,7 @@ local ROBOTS: { [string]: RobotCombat } = {
 			"soin",
 			4,
 			{
-				soin(0.9),
+				soin(1.2),
 				statut("regeneration", 0.3, 2),
 			}
 		),
@@ -1094,7 +1094,7 @@ local ROBOTS: { [string]: RobotCombat } = {
 	forge_dragons = {
 		role = "attaquant",
 		base = base("Souffle", "Brûle tous les ennemis 2 tours.", "ennemis", "tir", {
-			degats(0.35),
+			degats(0.55),
 			statut("brulure", 0.15, 2),
 		}),
 		speciale = speciale(
@@ -1105,7 +1105,7 @@ local ROBOTS: { [string]: RobotCombat } = {
 			4,
 			{
 				degats(0.7),
-				{ genre = "detonation", puissance = 1.5 },
+				{ genre = "detonation", puissance = 2 },
 			}
 		),
 		passive = contre("Cœur de forge", "Plus de dégâts contre les ennemis brûlés.", 0.3, nil, "brulure"),
@@ -1125,8 +1125,8 @@ end
 -- (ProgressionCombat.refusLancement). Le boss se met en premier (emplacement central).
 local ETAPES: { Etape } = {
 	-- Chapitre 1 : le rez-de-chaussée
-	{ chapitre = 1, ennemis = { e("presse_boulons", 1), e("presse_engrenages", 1), e("presse_boulons", 1) } },
-	{ chapitre = 1, ennemis = { e("presse_engrenages", 1), e("atelier_cables", 1), e("atelier_moteurs", 1) } },
+	{ chapitre = 1, ennemis = { e("presse_boulons", 1), e("presse_engrenages", 1) } }, -- deux ennemis pour commencer
+	{ chapitre = 1, ennemis = { e("atelier_cables", 1), e("atelier_moteurs", 1) } },
 	{ chapitre = 1, ennemis = { e("atelier_moteurs", 2), e("atelier_batteries", 1), e("presse_engrenages", 2) } },
 	{ chapitre = 1, ennemis = { e("atelier_bras", 2), e("atelier_capteurs", 2), e("atelier_moteurs", 2) } },
 	{ chapitre = 1, ennemis = { e("atelier_chassis", 2), e("atelier_cables", 2), e("presse_boulons", 3) } },
@@ -1156,7 +1156,7 @@ local ETAPES: { Etape } = {
 	{ chapitre = 3, ennemis = { e("atelier_gardiens", 9), e("atelier_mastodontes", 9), e("forge_leviathans", 9) } },
 	{ chapitre = 3, ennemis = { e("fonderie_geants", 9), e("atelier_hydres", 10), e("atelier_behemoths", 10) } },
 	{ chapitre = 3, ennemis = { e("atelier_gardiens", 10), e("atelier_cyborgs", 10), e("forge_dragons", 10) } },
-	{ chapitre = 3, ennemis = { b("forge_dragons", 10), e("atelier_gardiens", 10), e("atelier_hydres", 10) } },
+	{ chapitre = 3, ennemis = { b("forge_dragons", 10), e("fonderie_geants", 9), e("atelier_hydres", 9) } },
 }
 
 Reglages.COMBAT = {
@@ -1172,13 +1172,17 @@ Reglages.COMBAT = {
 	-- Statistiques au niveau 1, par rôle ; vie et attaque x(1 + parNiveau x (niveau - 1)). Vitesse : ordre des tours dans
 	-- une manche (la plus grande d'abord ; à égalité, le joueur, puis l'emplacement).
 	roles = {
-		tank = { vie = 150, attaque = 10, vitesse = 80 },
-		attaquant = { vie = 100, attaque = 15, vitesse = 110 },
-		soigneur = { vie = 110, attaque = 11, vitesse = 95 },
-		soutien = { vie = 115, attaque = 12, vitesse = 100 },
+		tank = { vie = 150, attaque = 14, vitesse = 80 },
+		attaquant = { vie = 100, attaque = 19, vitesse = 110 },
+		soigneur = { vie = 110, attaque = 15, vitesse = 95 },
+		soutien = { vie = 120, attaque = 17, vitesse = 100 },
 	} :: { [Role]: StatsRole },
 	parNiveau = 0.15,
-	boss = { vie = 3, attaque = 1.3 }, -- multiplicateurs d'un boss
+	facteurDegats = 1.3, -- multiplie tous les dégâts des capacités (pas les soins ni les boucliers) : raccourcit les combats
+	-- Surchauffe : à partir de la manche `debut`, tous les dégâts gagnent +parManche par manche (empêche les combats
+	-- sans fin entre équipes qui se soignent et se protègent).
+	surchauffe = { debut = 10, parManche = 0.15 },
+	boss = { vie = 2.2, attaque = 1.2 }, -- multiplicateurs d'un boss
 	-- Améliorations des capacités, payées en pièces de combat : rang 0 à rangMax par capacité ; chaque rang ajoute
 	-- `bonus` à la puissance de ses effets (dégâts, soins, boucliers, valeurs des statuts ; valeur de la passive).
 	amelioration = {
@@ -1188,11 +1192,11 @@ Reglages.COMBAT = {
 		croissance = 1.6, -- coût du rang suivant multiplié par ceci (arrondi vers le bas)
 	},
 	-- XP pour passer du niveau n au suivant : floor(xpBase x xpCroissance ^ (n - 1)).
-	xpBase = 60,
-	xpCroissance = 1.4,
+	xpBase = 80,
+	xpCroissance = 1.5,
 	-- Gains d'une victoire à l'étape e (chaque robot engagé reçoit toute l'XP ; le boss : x recompenses.boss) :
 	recompenses = {
-		xp = { base = 30, parEtape = 6 }, -- XP = base + parEtape x e, première victoire comme rejouée
+		xp = { base = 30, parEtape = 8 }, -- XP = base + parEtape x e, première victoire comme rejouée
 		pieces = { base = 10, parEtape = 3 }, -- pièces de combat, première victoire ; rejouée : x partRejouer
 		partRejouer = 0.25, -- arrondie vers le bas, 1 au moins
 		boss = 2, -- l'étape d'un boss : XP et pièces x2

@@ -20,15 +20,14 @@ type Session = {
 	aEnvoyer: boolean, -- une vente n'est pas encore connue du client
 	dernierEnvoi: number,
 	etages: IntValue, -- leaderstats
-	trophees: IntValue,
-	tropheesFiges: number?, -- pendant la lecture d'un combat : valeur montrée au tableau des scores (gains pas annoncés)
+	etape: IntValue, -- leaderstats : plus haute étape de combat gagnée
 	derniereCollecte: number?, -- os.clock() du dernier contact retenu avec la plaque du collecteur
 	dernierArgentTest: number?, -- os.clock() du dernier appui retenu sur le bouton d'argent de test
 	reprise: number, -- pas de production avant cet instant (après une erreur)
 }
 
 local PAS = 0.1 -- s entre deux passages de la boucle de production
-local NOM_ETAGES, NOM_TROPHEES = "Étages", "Trophées" -- colonnes du tableau des scores
+local NOM_ETAGES, NOM_ETAPE = "Étages", "Étape" -- colonnes du tableau des scores
 
 local DELAI_REPRISE = 30 -- s sans production pour un joueur dont la production vient de planter (et entre deux avertissements)
 
@@ -50,7 +49,7 @@ function Usine.envoyerEtat(joueur: Player)
 	session.aEnvoyer = false
 	session.dernierEnvoi = os.clock()
 	session.etages.Value = profil.etages
-	session.trophees.Value = session.tropheesFiges or profil.combat.trophees
+	session.etape.Value = profil.combat.etapeMax
 	local etat: Remotes.EtatJoueur = {
 		argent = profil.argent,
 		collecteur = profil.collecteur,
@@ -63,17 +62,6 @@ function Usine.envoyerEtat(joueur: Player)
 	Remotes.obtenir("EtatJoueur"):FireClient(joueur, etat)
 end
 local envoyerEtat = Usine.envoyerEtat
-
---- Fige la colonne des trophées du tableau des scores à cette valeur (nil : la libère, elle montre le profil). Les gains
---- d'un combat sont crédités au lancement mais annoncés à la fin. Sans effet si le joueur n'est pas chargé.
-function Usine.figerTrophees(joueur: Player, valeur: number?)
-	local session, profil = sessions[joueur], Donnees.obtenir(joueur)
-	if not session or not profil then
-		return
-	end
-	session.tropheesFiges = valeur
-	session.trophees.Value = valeur or profil.combat.trophees
-end
 
 -- Relit le profil et le propriétaire : sans effet si le joueur est parti entre-temps.
 local function afficher(joueur: Player)
@@ -101,8 +89,7 @@ function Usine.ouvrir(joueur: Player)
 		aEnvoyer = false,
 		dernierEnvoi = 0,
 		etages = valeurEntiere(scores, NOM_ETAGES),
-		trophees = valeurEntiere(scores, NOM_TROPHEES),
-		tropheesFiges = nil,
+		etape = valeurEntiere(scores, NOM_ETAPE),
 		derniereCollecte = nil,
 		dernierArgentTest = nil,
 		reprise = 0,

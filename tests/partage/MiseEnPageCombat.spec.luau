@@ -161,7 +161,6 @@ return function()
 	describe("petits gains (niveau 1 : « 8 »)", function()
 		local Textes = require(game:GetService("StarterPlayer").StarterPlayerScripts.Client.Interface.Textes)
 		local Nombres = require(ReplicatedStorage.Partage.Nombres)
-		local EquipeCombat = require(ReplicatedStorage.Partage.EquipeCombat)
 		local PETITS = { 0, 4, 8, 10, 15, 100 } -- argent d'une 1re victoire : revenu x secondes du niveau, tout petit au début
 		local GRAND = 999999
 
@@ -187,42 +186,16 @@ return function()
 			expect(Nombres.abreger(0)).to.equal("0")
 			expect("+" .. Nombres.abreger(math.floor(10))).to.equal("+10")
 		end)
-
-		it("la ligne de gains de l'aperçu tient sur une ligne de 10 px au moins, sur tous les écrans", function()
-			local combat = { niveauMax = 0, trophees = 0, pieces = 0, ameliorations = {} }
-			local apercu = EquipeCombat.apercu(1, combat, 1) -- revenu de 1 par seconde : 8 d'argent au niveau 1
-			expect(apercu.premiere).to.equal(true)
-			expect(apercu.gains.argent).to.equal(8)
-			local ligne = string.format(
-				Textes.gainsPremiere,
-				Nombres.abreger(apercu.gains.argent),
-				apercu.gains.trophees,
-				apercu.gains.pieces
-			)
-			expect(string.find(ligne, "+8,", 1, true) ~= nil).to.equal(true)
-			local rejoue = EquipeCombat.apercu(1, { niveauMax = 1, trophees = 10, pieces = 0, ameliorations = {} }, 1)
-			local ligneRejouee = string.format(Textes.gainsRejouer, rejoue.gains.pieces)
-			for _, e in ECRANS do
-				local c = MiseEnPageCombat.choix(e[1], e[2])
-				-- Le détail porte deux lignes (ennemis, gains) de 10 px au moins.
-				expect(c.hauteurDetail >= 2 * MiseEnPageCombat.TEXTE_MIN * 1.2).to.equal(true)
-				for _, texte in { ligne, ligneRejouee } do
-					local taille = MiseEnPage.tailleTexte(texte, c.droite.l, c.hauteurDetail / 2, 14)
-					expect(taille >= MiseEnPageCombat.TEXTE_MIN).to.equal(true)
-				end
-			end
-		end)
 	end)
 
 	describe("noms des robots sur les cartes", function()
 		it("tiennent en entier, sur au plus deux lignes de 10 px au moins, sur tous les écrans", function()
 			local Reglages = require(ReplicatedStorage.Partage.Reglages)
-			local EquipeCombat = require(ReplicatedStorage.Partage.EquipeCombat)
 			local taille = MiseEnPageCombat.TEXTE_MIN
 			for _, e in ECRANS do
 				local c = MiseEnPageCombat.choix(e[1], e[2]).carte
 				expect(c.hauteurNom >= 2 * taille + 2).to.equal(true) -- deux lignes de 10 px
-				for _, type in EquipeCombat.ordre() do
+				for type in Reglages.COMBAT.robots do
 					local nom = Reglages.PAR_ID[type].nom
 					expect(MiseEnPageCombat.lignes(nom, c.largeurNom, taille) <= 2).to.equal(true)
 				end

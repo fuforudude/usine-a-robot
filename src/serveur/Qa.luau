@@ -148,19 +148,19 @@ local function lire(joueur: any): string
 			table.insert(achats, achat.id)
 		end
 	end
-	local ameliorations = {}
-	for type, niveau in profil.combat.ameliorations do
-		table.insert(ameliorations, `{type}={niveau}`)
+	local robots = {}
+	for robot, p in profil.combat.robots do
+		table.insert(robots, `{robot}=niv{p.niveau}+{p.xp}xp[{p.rangs.base}/{p.rangs.speciale}/{p.rangs.passive}]`)
 	end
-	table.sort(ameliorations)
+	table.sort(robots)
 	local stockage = if joueur:GetAttribute("QaMock") then "SIMULE (Mock)" else "REEL"
 	local combat = profil.combat
 	local lignes = {
 		`joueur {joueur.Name} (UserId {joueur.UserId}), parcelle {Parcelles.numero(joueur) or "aucune"}, stockage {stockage}`,
 		`version {profil.version} | argent {profil.argent} | collecteur {profil.collecteur} | etages {profil.etages}/{#Reglages.ETAGES}`,
 		`achats ({#achats}/{#Reglages.CATALOGUE}) : {table.concat(achats, ", ")}`,
-		`combat : niveauMax {combat.niveauMax}/{#Reglages.COMBAT.niveaux}, trophees {combat.trophees}, pieces {combat.pieces}, ameliorations {table.concat(
-			ameliorations,
+		`combat : etapeMax {combat.etapeMax}/{#Reglages.COMBAT.etapes}, pieces {combat.pieces}, robots {table.concat(
+			robots,
 			", "
 		)}`,
 	}
@@ -208,20 +208,41 @@ local function regler(joueur: any, champs: any)
 		end)
 	end
 	for cle, valeur in champs.combat or {} do
-		if cle == "ameliorations" then
-			for type, niveau in valeur do
-				if not Reglages.COMBAT.robots[type] then
-					echouer(`type de robot inconnu : {tostring(type)}`)
+		if cle == "robots" then -- { [robot] = { niveau = 1 à 10, xp = n?, rangs = { base, speciale, passive }? } }
+			local COMBAT = Reglages.COMBAT
+			local lus = {}
+			for robot, p in valeur do
+				if not COMBAT.robots[robot] then
+					echouer(`robot inconnu : {tostring(robot)}`)
 				end
-				nombre(niveau, `ameliorations.{type}`, true)
+				local niveau = nombre(p.niveau or 1, `robots.{robot}.niveau`, true)
+				if niveau < 1 or niveau > COMBAT.niveauMax then
+					echouer(`robots.{robot}.niveau : de 1 à {COMBAT.niveauMax}`)
+				end
+				local rangs = { base = 0, speciale = 0, passive = 0 }
+				for quoi, rang in p.rangs or {} do
+					if
+						rangs[quoi] == nil
+						or nombre(rang, `robots.{robot}.rangs.{quoi}`, true) > COMBAT.amelioration.rangMax
+					then
+						echouer(
+							`robots.{robot}.rangs.{tostring(quoi)} : base, speciale ou passive, de 0 à {COMBAT.amelioration.rangMax}`
+						)
+					end
+					rangs[quoi] = rang
+				end
+				lus[robot] = { niveau = niveau, xp = nombre(p.xp or 0, `robots.{robot}.xp`), rangs = rangs }
 			end
 			regle(function(profil)
-				for type, niveau in valeur do
-					profil.combat.ameliorations[type] = niveau
+				for robot, p in lus do
+					profil.combat.robots[robot] = p
 				end
 			end)
-		elseif cle == "niveauMax" or cle == "trophees" or cle == "pieces" then
-			nombre(valeur, `combat.{cle}`, cle == "niveauMax")
+		elseif cle == "etapeMax" or cle == "pieces" then
+			nombre(valeur, `combat.{cle}`, cle == "etapeMax")
+			if cle == "etapeMax" and valeur > #Reglages.COMBAT.etapes then
+				echouer(`combat.etapeMax : au plus {#Reglages.COMBAT.etapes}`)
+			end
 			regle(function(profil)
 				profil.combat[cle] = valeur
 			end)
@@ -272,7 +293,7 @@ local function lireEtat(nom: any): (number, number?)
 	elseif nom == "rez_complet" then
 		return 0
 	elseif nom == "tout_debloque" then
-		return #Reglages.ETAGES, #Reglages.COMBAT.niveaux
+		return #Reglages.ETAGES, #Reglages.COMBAT.etapes
 	end
 	local numero = tonumber(string.match(tostring(nom), "^etage(%d+)_complet$"))
 	if numero and numero >= 1 and numero <= #Reglages.ETAGES then
@@ -282,7 +303,7 @@ local function lireEtat(nom: any): (number, number?)
 end
 
 local function etat(joueur: any, nom: any, argent: any)
-	local etages, niveauMax = lireEtat(nom)
+	local etages, etapeMax = lireEtat(nom)
 	local profil = recharger(joueur)
 	if etages >= 0 then
 		for _, id in idsJusqua(etages) do
@@ -291,8 +312,8 @@ local function etat(joueur: any, nom: any, argent: any)
 			end
 		end
 		profil = profilDe(joueur)
-		if niveauMax then
-			profil.combat.niveauMax = niveauMax
+		if etapeMax then
+			profil.combat.etapeMax = etapeMax
 		end
 	end
 	profil.argent = nombre(argent or 0, "argent")
@@ -321,7 +342,10 @@ local function sauvegardeDe(version: number, nomEtat: any, argent: number): any
 		return sauvegarde
 	end
 	sauvegarde.etages = etages
-	sauvegarde.combat = { niveauMax = 0, trophees = 0, pieces = 0, ameliorations = {} }
+	-- Combats : forme V2 (temps réel) jusqu'à la version 3, tour par tour ensuite.
+	sauvegarde.combat = if version >= 4
+		then { etapeMax = 0, pieces = 0, robots = {} }
+		else { niveauMax = 0, trophees = 0, pieces = 0, ameliorations = {} }
 	if version >= 3 then
 		sauvegarde.collecteur = 0
 	end

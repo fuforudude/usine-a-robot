@@ -22,6 +22,12 @@ local MIGRATIONS: Migrations = {
 		donnees.collecteur = 0
 		return donnees
 	end,
+	-- 3 -> 4 : combats tour par tour (spec 2026-12-18-v3-combat-tour-par-tour). La progression de combat V2 (niveaux,
+	-- trophées, pièces, améliorations) repart à zéro (jeu pas encore public) ; l'usine n'est pas touchée.
+	[3] = function(donnees)
+		donnees.combat = { etapeMax = 0, pieces = 0, robots = {} }
+		return donnees
+	end,
 }
 
 local Profils = {}
@@ -34,24 +40,43 @@ local function entierValable(valeur: any): boolean
 	return nombreValable(valeur) and valeur % 1 == 0
 end
 
--- Progression des combats propre, ou nil si un champ essentiel est abîmé. Une amélioration illisible est oubliée seule.
+-- Progression des combats propre, ou nil si un champ essentiel est abîmé. Un robot illisible est oublié seul (il
+-- repart du niveau 1), un rang illisible vaut 0 ; niveaux et rangs sont bornés.
 local function lireCombat(brut: any): Regles.Combat?
 	if
 		typeof(brut) ~= "table"
-		or not entierValable(brut.niveauMax)
-		or not nombreValable(brut.trophees)
+		or not entierValable(brut.etapeMax)
 		or not nombreValable(brut.pieces)
-		or typeof(brut.ameliorations) ~= "table"
+		or typeof(brut.robots) ~= "table"
 	then
 		return nil
 	end
-	local ameliorations: { [string]: number } = {}
-	for type, niveau in brut.ameliorations do
-		if typeof(type) == "string" and entierValable(niveau) then
-			ameliorations[type] = niveau
+	local COMBAT = Reglages.COMBAT
+	local function rang(valeur: any): number
+		return if entierValable(valeur) then math.min(valeur, COMBAT.amelioration.rangMax) else 0
+	end
+	local robots: { [string]: Regles.ProgressionRobot } = {}
+	for robot, p in brut.robots do
+		if
+			typeof(robot) == "string"
+			and typeof(p) == "table"
+			and entierValable(p.niveau)
+			and p.niveau >= 1
+			and nombreValable(p.xp)
+		then
+			local rangs = if typeof(p.rangs) == "table" then p.rangs else {}
+			robots[robot] = {
+				niveau = math.min(p.niveau, COMBAT.niveauMax),
+				xp = p.xp,
+				rangs = { base = rang(rangs.base), speciale = rang(rangs.speciale), passive = rang(rangs.passive) },
+			}
 		end
 	end
-	return { niveauMax = brut.niveauMax, trophees = brut.trophees, pieces = brut.pieces, ameliorations = ameliorations }
+	return {
+		etapeMax = math.min(brut.etapeMax, #COMBAT.etapes),
+		pieces = brut.pieces,
+		robots = robots,
+	}
 end
 
 local function copier(valeur: any): any
