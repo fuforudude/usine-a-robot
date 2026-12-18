@@ -1,6 +1,6 @@
 -- Les robots (spec 2026-12-13-robots-v2, V3 2026-12-18-v3-combat-tour-par-tour, contrat World) : ReplicatedStorage.Robots,
 -- un Model par générateur (identifiant de Reglages.CATALOGUE : les 10 du bas, puis ceux de chaque étage). Le même modèle
--- roule sur les tapis (AnimationPieces), illustre les cartes (CarteRobot) et combat dans l'arène, mis à l'échelle
+-- roule sur les tapis (AnimationPieces), illustre les cartes de l'interface (ApercuRobot) et combat dans l'arène, mis à l'échelle
 -- Disposition.ARENE.echelle (x2 de plus pour un boss). RobotsCorrompus.luau en tire la version ennemie.
 --
 -- Repère de chaque robot : debout, avant vers -Z (LookVector), haut vers +Y, centré sur l'origine en X et Z, dessous des

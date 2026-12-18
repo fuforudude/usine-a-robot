@@ -24,6 +24,7 @@ export type Options = {
 	duree: number?, -- secondes (défaut 1)
 	ecart: number?, -- studs entre le robot et sa cible au contact (coup) ; défaut : 2,4 x échelle
 	parent: Instance?, -- où poser les effets passagers (défaut : workspace)
+	arreter: (() -> boolean)?, -- vrai : l'animation s'arrête là, sans rien remettre en place (robot abattu, détruit)
 }
 
 local SOIN = Color3.fromRGB(90, 255, 140)
@@ -191,11 +192,16 @@ function AnimationsRobots.jouer(modele: Model, animation: string, options: Optio
 		end
 	end
 
+	local arreter = o.arreter
 	local debut = os.clock()
 	while true do
 		local t = (os.clock() - debut) / duree
 		if t >= 1 then
 			break
+		end
+		if arreter and arreter() then
+			enCours[modele] = nil
+			return
 		end
 		poser(t)
 		if animation == "tir" and not tirParti and t >= PosesRobots.DEPART_TIR then
@@ -211,6 +217,10 @@ function AnimationsRobots.jouer(modele: Model, animation: string, options: Optio
 			impact(animation, modele, lieu, sol, s, parent, duree)
 		end
 		RunService.Heartbeat:Wait()
+	end
+	if arreter and arreter() then -- abattu dans la dernière image : on le laisse où il est
+		enCours[modele] = nil
+		return
 	end
 	if not impactMontre then -- image trop longue : l'effet se montre quand même
 		impact(animation, modele, lieu, sol, s, parent, duree)

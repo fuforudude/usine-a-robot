@@ -133,6 +133,24 @@ return function()
 			expect(etat.E1.statuts.brulure).to.equal(nil)
 		end)
 
+		it("un décompte met à jour les tours restants d'un statut", function()
+			local etat = VueCombat.copier({ combattant("E1", "ennemi", 100, { brulure = 3 }) })
+			VueCombat.appliquer(etat, {
+				{
+					cible = "E1",
+					genre = "decompte",
+					valeur = 0,
+					vie = 100,
+					bouclier = 0,
+					statut = "brulure",
+					tours = 2,
+					par = "E1",
+					origine = "statut",
+				},
+			})
+			expect(etat.E1.statuts.brulure).to.equal(2)
+		end)
+
 		it("propose les ennemis vivants, seulement ceux qui provoquent s'il y en a", function()
 			local etat = VueCombat.copier({
 				combattant("J1", "joueur", 50),

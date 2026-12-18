@@ -12,6 +12,7 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Disposition = require(ReplicatedStorage.Partage.Disposition)
+local FileLecture = require(ReplicatedStorage.Partage.FileLecture)
 local MoteurCombat = require(ReplicatedStorage.Partage.MoteurCombat)
 local Remotes = require(ReplicatedStorage.Partage.Remotes)
 local LectureTour = require(script.Parent.Parent.LectureTour)
@@ -38,8 +39,16 @@ local suivis: { [Instance]: { RBXScriptConnection } } = {}
 local fil: thread? = nil
 local remotes: { [string]: RemoteEvent } = {}
 
-local file: { Evenement } = {}
-local lecteur: thread? = nil
+local jouer: (ev: Evenement) -> () -- défini plus bas : la file en a besoin avant
+local lecture = FileLecture.nouvelle(
+	function(ev: Evenement)
+		jouer(ev)
+	end,
+	nil,
+	function(erreur: unknown, ev: Evenement)
+		warn(`[CombatTour] événement {ev.genre} : {erreur}`)
+	end
+)
 local enCombat = false -- l'arène est montrée (du « debut » au retour à l'usine)
 local equipe: { string } = {} -- robots du joueur dans le combat en cours (J1, J2, J3)
 local etapeCourante = 0
@@ -74,7 +83,7 @@ end
 local function retourUsine()
 	enCombat = false
 	choixEnvoye += 1
-	table.clear(file)
+	lecture.vider()
 	MenuRadial.fermer()
 	FinTour.cacher()
 	LectureTour.nettoyer()
@@ -115,7 +124,7 @@ local function ouvrirMenu(acteur: string, recharge: number)
 	end)
 end
 
-local function jouer(ev: Evenement)
+function jouer(ev: Evenement)
 	if ev.genre == "debut" then
 		ChoixEquipe.cacher()
 		AmeliorationRobots.cacher()
@@ -175,17 +184,6 @@ local function jouer(ev: Evenement)
 	end
 end
 
---- Joue la file dans l'ordre : chaque événement attend la fin du précédent (animations), sans jamais bloquer l'écran.
-local function vider()
-	while #file > 0 do
-		local ev = table.remove(file, 1) :: Evenement
-		xpcall(jouer, function(erreur: unknown)
-			warn(`[CombatTour] événement {ev.genre} : {erreur}`)
-		end, ev)
-	end
-	lecteur = nil
-end
-
 local function recevoir(brut: unknown)
 	if typeof(brut) ~= "table" or typeof((brut :: { [string]: unknown }).genre) ~= "string" then
 		return
@@ -195,10 +193,7 @@ local function recevoir(brut: unknown)
 		jouer(ev) -- tout de suite : ce n'est pas une étape du combat
 		return
 	end
-	table.insert(file, ev)
-	if not lecteur then
-		lecteur = task.spawn(vider)
-	end
+	lecture.recevoir(ev) -- joué dans l'ordre : chaque événement attend la fin du précédent (animations)
 end
 
 -- Barre du combat ----------------------------------------------------------------------------------------------------
@@ -347,7 +342,7 @@ function CombatTour.detruire()
 	for instance in suivis do
 		oublierEntree(instance)
 	end
-	table.clear(file)
+	lecture.vider()
 	enCombat = false
 	LectureTour.nettoyer()
 	if barre then

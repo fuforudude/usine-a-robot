@@ -708,6 +708,9 @@ function LectureTour.action(ev: {
 				duree = duree,
 				ecart = contact,
 				parent = dossier :: Instance?,
+				arreter = function()
+					return acteur.abattu or acteur.modele.Parent == nil -- tué pendant son geste (épines) : on ne le relève pas
+				end,
 			})
 			if ev.animation == "tir" then -- AnimationsRobots tire sur la première cible : les autres reçoivent le leur
 				for _, cible in cibles do

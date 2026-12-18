@@ -218,6 +218,23 @@ return function()
 			expect(unite(etat, "J1").statuts.brulure).never.to.be.ok()
 		end)
 
+		it("un statut qui perd un tour le dit : « decompte » avec les tours restants", function()
+			local etat = combat({ "presse_boulons" }, { "presse_engrenages" })
+			etat.parId.J1.statuts.brulure, etat.parId.J1.valeurs.brulure = 3, 7
+			MoteurCombat.debuterTour(etat)
+			local res = MoteurCombat.jouer(etat, "base", "E1")
+			local decompte
+			for _, r in res do
+				if r.genre == "decompte" and r.statut == "brulure" then
+					decompte = r
+				end
+			end
+			expect(decompte ~= nil).to.equal(true)
+			expect(decompte.cible).to.equal("J1")
+			expect(decompte.tours).to.equal(2)
+			expect(unite(etat, "J1").statuts.brulure).to.equal(2)
+		end)
+
 		it("un robot étourdi passe son tour", function()
 			local etat = combat({ "presse_boulons" }, { "presse_engrenages" })
 			etat.parId.J1.statuts.etourdi, etat.parId.J1.valeurs.etourdi = 1, 1

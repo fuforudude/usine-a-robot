@@ -998,6 +998,19 @@ return function()
 		)
 
 		essai(
+			"« Retour à l'usine » n'est jamais refusé pour cause de délai : on peut quitter aussitôt",
+			function(b)
+				local joueur = combattant(b)
+				b.envoyer(joueur, "QuitterCombat") -- sans combat : ne fait rien
+				b.envoyer(joueur, "LancerEtape", EQUIPE, 1)
+				b.envoyer(joueur, "QuitterCombat") -- tout de suite après : doit abandonner le combat
+				local fin = dernierEvenement(b, joueur)
+				expect(fin.genre).to.equal("fin")
+				expect(fin.abandon).to.equal(true)
+			end
+		)
+
+		essai(
 			"améliorer : pièces débitées, rang + 1 ; trop pauvre, rang max ou verrouillé : un message",
 			function(b)
 				local joueur = combattant(b)
