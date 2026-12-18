@@ -46,13 +46,8 @@ local chapitre = 1
 local etape = 1
 local enAttente = false
 
-local function combatDe(etat: Etat.EtatJoueur)
-	return etat.combat or { etapeMax = 0, pieces = 0, robots = {} }
-end
-
 local function niveauDe(etat: Etat.EtatJoueur, robot: string): number
-	local progression = combatDe(etat).robots[robot]
-	return if progression then progression.niveau else 1
+	return ProgressionCombat.progression(etat.combat, robot).niveau
 end
 
 local function texteEnnemis(numero: number): string
@@ -76,7 +71,7 @@ local function rafraichir()
 	if not (etat and fenetre and fenetre.ouvert) then
 		return
 	end
-	local combat = combatDe(etat)
+	local combat = etat.combat
 	-- Robots : visibles une fois débloqués ; la place dans l'équipe en pastille.
 	for robot, carte in cartes do
 		local rang = table.find(equipe, robot)
@@ -170,7 +165,7 @@ local function lancer()
 	local ouvert = ProgressionCombat.chapitreOuvert(chapitre, etat.achats)
 	if
 		not VueCombat.equipeComplete(equipe, etat.achats)
-		or VueCombat.etatEtape(etape, combatDe(etat).etapeMax, ouvert) == "fermee"
+		or VueCombat.etatEtape(etape, etat.combat.etapeMax, ouvert) == "fermee"
 	then
 		return
 	end
@@ -190,7 +185,7 @@ local function choisirChapitre(numero: number)
 	end
 	chapitre = numero
 	etape =
-		VueCombat.etapeParDefaut(numero, combatDe(etat).etapeMax, ProgressionCombat.chapitreOuvert(numero, etat.achats))
+		VueCombat.etapeParDefaut(numero, etat.combat.etapeMax, ProgressionCombat.chapitreOuvert(numero, etat.achats))
 	rafraichir()
 end
 
@@ -527,7 +522,7 @@ function ChoixEquipe.afficher()
 	if not (f and etat) or f.ouvert then
 		return
 	end
-	local combat = combatDe(etat)
+	local combat = etat.combat
 	equipe = VueCombat.equipeDepart(equipe, etat.achats)
 	local suivante = math.min(combat.etapeMax + 1, #Reglages.COMBAT.etapes)
 	chapitre = Reglages.COMBAT.etapes[suivante].chapitre

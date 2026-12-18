@@ -46,8 +46,7 @@ local choisi: string? = nil
 local enAttente = false
 
 local function progressionDe(etat: Etat.EtatJoueur, robot: string)
-	local p = etat.combat and etat.combat.robots[robot]
-	return p or { niveau = 1, xp = 0, rangs = { base = 0, speciale = 0, passive = 0 } }
+	return ProgressionCombat.progression(etat.combat, robot)
 end
 
 local function rafraichir()
@@ -59,7 +58,7 @@ local function rafraichir()
 	if not (choisi and etat.achats[choisi]) then
 		choisi = debloques[#debloques]
 	end
-	local total = if etat.combat then etat.combat.pieces else 0
+	local total = etat.combat.pieces
 	if pieces then
 		pieces.Text = string.format(Textes.tourPieces, total)
 	end
@@ -86,11 +85,9 @@ local function rafraichir()
 		ApercuRobot.pastilleRole(image, robot).Size = UDim2.fromScale(0.9, 0.2)
 	end
 	if remplissageXp and texteXp then
-		local maximum = p.niveau >= Reglages.COMBAT.niveauMax
-		local seuil = ProgressionCombat.xpPourNiveau(p.niveau)
-		local part = if maximum then 1 else VueCombat.fraction(p.xp, seuil)
-		remplissageXp.Size = UDim2.fromScale(part, 1)
-		texteXp.Text = if maximum then Textes.tourXpMax else string.format(Textes.tourXpBarre, p.xp, seuil)
+		local seuil = ProgressionCombat.xpPourNiveau(p.niveau) -- nil au niveau max
+		remplissageXp.Size = UDim2.fromScale(if seuil then VueCombat.fraction(p.xp, seuil) else 1, 1)
+		texteXp.Text = if seuil then string.format(Textes.tourXpBarre, p.xp, seuil) else Textes.tourXpMax
 	end
 	if stats then
 		local s = ProgressionCombat.statistiques(robot, p.niveau)
