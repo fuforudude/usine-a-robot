@@ -127,10 +127,9 @@ return function()
 			expect(profil.achats.presse_engrenages).to.equal(true)
 			expect(profil.dernierDepart).to.equal(5000)
 			expect(profil.etages).to.equal(0)
-			expect(profil.combat.niveauMax).to.equal(0)
-			expect(profil.combat.trophees).to.equal(0)
+			expect(profil.combat.etapeMax).to.equal(0)
 			expect(profil.combat.pieces).to.equal(0)
-			expect(next(profil.combat.ameliorations)).never.to.be.ok()
+			expect(next(profil.combat.robots)).never.to.be.ok()
 			expect(profil.renaissances).to.equal(2) -- laissé, jamais lu
 			expect(brut.version).to.equal(1) -- la sauvegarde lue est intacte
 			expect(brut.etages).never.to.be.ok()
@@ -142,41 +141,18 @@ return function()
 			expect(Profils.lire(brut).etages).to.equal(0)
 		end)
 
-		it("retrouve étages, achats d'étage et progression des combats", function()
+		it("retrouve étages et achats d'étage", function()
 			local profil = Profils.lire(sauvegarde2())
 			expect(profil.etages).to.equal(1)
 			expect(profil.achats.atelier_drones).to.equal(true)
-			expect(profil.combat.niveauMax).to.equal(3)
-			expect(profil.combat.trophees).to.equal(45)
-			expect(profil.combat.pieces).to.equal(12)
-			expect(profil.combat.ameliorations.presse_boulons).to.equal(2)
 			expect(profil.renaissances).never.to.be.ok()
 		end)
 
-		it("refuse une version 2 dont étages ou combats sont abîmés", function()
+		it("refuse une version 2 dont les étages sont abîmés", function()
 			for _, valeur in { "abc", -1, 0.5, 0 / 0, math.huge } do
 				expect(refus(sauvegarde2("etages", valeur))).to.equal("illisible")
 			end
 			expect(refus(sauvegarde2("etages", nil))).to.equal("illisible")
-			expect(refus(sauvegarde2("combat", nil))).to.equal("illisible")
-			expect(refus(sauvegarde2("combat", "abc"))).to.equal("illisible")
-			for _, champ in { "niveauMax", "trophees", "pieces", "ameliorations" } do
-				local brut = sauvegarde2()
-				brut.combat[champ] = nil
-				expect(refus(brut)).to.equal("illisible")
-				brut.combat[champ] = -3
-				expect(refus(brut)).to.equal("illisible")
-			end
-		end)
-
-		it("oublie seule une amélioration illisible", function()
-			local brut = sauvegarde2()
-			brut.combat.ameliorations = { presse_boulons = 2, presse_engrenages = "x", atelier_cables = -1, [4] = 1 }
-			local ameliorations = Profils.lire(brut).combat.ameliorations
-			expect(ameliorations.presse_boulons).to.equal(2)
-			expect(ameliorations.presse_engrenages).never.to.be.ok()
-			expect(ameliorations.atelier_cables).never.to.be.ok()
-			expect(ameliorations[4]).never.to.be.ok()
 		end)
 
 		it("garde un étage au-delà de ceux du jeu (il peut y revenir)", function()
@@ -184,11 +160,92 @@ return function()
 		end)
 	end)
 
+	-- Spec 2026-12-18-v3-combat-tour-par-tour, critère 9 : la progression de combat V2 repart à zéro, l'usine est intacte.
+	describe("Version 4 : combats tour par tour", function()
+		local function ancienne()
+			return {
+				version = 3,
+				argent = 1234.5,
+				collecteur = 77,
+				achats = { presse_boulons = true, presse_engrenages = true, atelier_drones = true, cuve = true },
+				etages = 1,
+				combat = { niveauMax = 7, trophees = 210, pieces = 95, ameliorations = { presse_boulons = 3 } },
+				dernierDepart = 42,
+			}
+		end
+
+		it("migre une ancienne sauvegarde : combats V2 remis à zéro, usine intacte", function()
+			local brut = ancienne()
+			local profil = assert(Profils.lire(brut))
+			expect(profil.version).to.equal(4)
+			expect(profil.combat.etapeMax).to.equal(0)
+			expect(profil.combat.pieces).to.equal(0)
+			expect(next(profil.combat.robots)).never.to.be.ok()
+			expect((profil.combat :: any).trophees).never.to.be.ok()
+			expect(profil.argent).to.equal(1234.5)
+			expect(profil.collecteur).to.equal(77)
+			expect(profil.etages).to.equal(1)
+			expect(profil.achats.atelier_drones).to.equal(true)
+			expect(profil.achats.cuve).to.equal(true)
+			expect(profil.dernierDepart).to.equal(42)
+			expect(brut.combat.niveauMax).to.equal(7) -- la sauvegarde lue est intacte
+		end)
+
+		it("migre aussi une ancienne sauvegarde dont le combat V2 est abîmé (il est remplacé)", function()
+			local brut = ancienne()
+			brut.combat = "abc"
+			expect(assert(Profils.lire(brut)).combat.etapeMax).to.equal(0)
+		end)
+
+		it("relit une progression V4 sauvegardée, telle quelle", function()
+			local profil = assert(Profils.lire(ancienne()))
+			profil.combat.etapeMax, profil.combat.pieces = 12, 30
+			profil.combat.robots.presse_boulons =
+				{ niveau = 4, xp = 17, rangs = { base = 2, speciale = 1, passive = 0 } }
+			local relu = assert(Profils.lire(copie(profil)))
+			expect(relu.combat.etapeMax).to.equal(12)
+			expect(relu.combat.pieces).to.equal(30)
+			local p = relu.combat.robots.presse_boulons
+			expect(p.niveau).to.equal(4)
+			expect(p.xp).to.equal(17)
+			expect(p.rangs.base).to.equal(2)
+			expect(p.rangs.speciale).to.equal(1)
+		end)
+
+		it("refuse une progression V4 dont un champ essentiel est abîmé", function()
+			for _, champ in { "etapeMax", "pieces", "robots" } do
+				for _, valeur in { "x", -1, 0 / 0 } do
+					local brut = copie(assert(Profils.lire(ancienne())))
+					brut.combat[champ] = valeur
+					expect(refus(brut)).to.equal("illisible")
+				end
+			end
+		end)
+
+		it("oublie seul un robot illisible ; un rang illisible vaut 0 ; niveaux et rangs bornés", function()
+			local brut = copie(assert(Profils.lire(ancienne())))
+			brut.combat.robots = {
+				presse_boulons = { niveau = 99, xp = 3, rangs = { base = "x", speciale = 40, passive = 1 } },
+				presse_engrenages = { niveau = 0, xp = 0, rangs = {} },
+				atelier_cables = "abc",
+				[4] = { niveau = 1, xp = 0, rangs = {} },
+			}
+			local robots = assert(Profils.lire(brut)).combat.robots
+			expect(robots.presse_boulons.niveau).to.equal(Reglages.COMBAT.niveauMax)
+			expect(robots.presse_boulons.rangs.base).to.equal(0)
+			expect(robots.presse_boulons.rangs.speciale).to.equal(Reglages.COMBAT.amelioration.rangMax)
+			expect(robots.presse_boulons.rangs.passive).to.equal(1)
+			expect(robots.presse_engrenages).never.to.be.ok()
+			expect(robots.atelier_cables).never.to.be.ok()
+			expect(robots[4]).never.to.be.ok()
+		end)
+	end)
+
 	describe("Version 3 : collecteur", function()
 		it("migre les versions 1 et 2 avec un collecteur vide, sans toucher à l'argent", function()
 			for _, brut in { sauvegarde(), sauvegarde2() } do
 				local profil = Profils.lire(brut)
-				expect(profil.version).to.equal(3)
+				expect(profil.version).to.equal(Reglages.DONNEES.version)
 				expect(profil.collecteur).to.equal(0)
 				expect(profil.argent).to.equal(brut.argent)
 				expect(brut.collecteur).never.to.be.ok() -- la sauvegarde lue est intacte
@@ -338,7 +395,6 @@ return function()
 			for _, id in anciens do
 				brut.achats[id] = true
 			end
-			expect(Reglages.DONNEES.version).to.equal(3)
 			local profil = assert(Profils.lire(brut))
 			for _, id in anciens do
 				expect(profil.achats[id]).to.equal(true)
@@ -373,7 +429,6 @@ return function()
 		end
 
 		it("garde la version du profil : une sauvegarde d'avant l'étage 2 se lit telle quelle", function()
-			expect(Reglages.DONNEES.version).to.equal(3)
 			local avant = {
 				version = 3,
 				argent = 1e8,
@@ -445,7 +500,7 @@ return function()
 				mur_gauche_etage_2 = true,
 			}
 			local profil = assert(Profils.lire(ancienne(copie(achats), 2)))
-			expect(profil.version).to.equal(3)
+			expect(profil.version).to.equal(Reglages.DONNEES.version)
 			for id in achats do
 				expect(profil.achats[id]).to.equal(true)
 			end

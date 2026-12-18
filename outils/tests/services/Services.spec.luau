@@ -5,6 +5,7 @@ return function()
 	local Reglages = require("src/partage/Reglages.luau")
 	local Regles = require("src/partage/Regles.luau")
 	local Disposition = require("src/partage/Disposition.luau")
+	local ProgressionCombat = require("src/partage/ProgressionCombat.luau")
 
 	-- Un test sur un banc neuf, qui échoue aussi à la moindre erreur non rattrapée du serveur.
 	local function essai(nom, corps, options)
@@ -622,7 +623,7 @@ return function()
 			b.partir(joueur)
 			b.avancer(1)
 			expect(b.base.Joueur_1.Data.etages).to.equal(1)
-			expect(b.base.Joueur_1.Data.version).to.equal(3)
+			expect(b.base.Joueur_1.Data.version).to.equal(Reglages.DONNEES.version)
 			local retour = arrive(b)
 			expect(profil(b, retour).etages).to.equal(1)
 			expect(b.etages[1][1].Parent).to.be.ok()
@@ -655,11 +656,11 @@ return function()
 			expect(b.trappes[1][2].Parent).never.to.be.ok()
 		end)
 
-		essai("le tableau des scores montre étages et trophées", function(b)
+		essai("le tableau des scores montre étages et étape de combat", function(b)
 			local joueur, racine = pretPourEtage(b)
 			local scores = joueur.leaderstats
 			expect(scores["Étages"].Value).to.equal(0)
-			expect(scores["Trophées"].Value).to.equal(0)
+			expect(scores["Étape"].Value).to.equal(0)
 			b.toucher(racine, b.boutons[1].etage_1)
 			b.avancer(0)
 			expect(scores["Étages"].Value).to.equal(1)
@@ -678,123 +679,233 @@ return function()
 	end)
 
 	describe("Combats", function()
+		local COMBAT = Reglages.COMBAT
 		-- Joueur chargé (presse à boulons, à engrenages et atelier de câbles débloqués), avec son personnage.
-		local function combattant(b)
+		local function combattant(b, niveau)
 			local joueur = arrive(b)
 			local racine = b.apparaitre(joueur, Vector3.new(0, 3, 0))
-			local achats = profil(b, joueur).achats
-			achats.presse_engrenages, achats.atelier_cables = true, true
+			local p = profil(b, joueur)
+			p.achats.presse_engrenages, p.achats.atelier_cables = true, true
+			if niveau then
+				for _, r in { "presse_boulons", "presse_engrenages", "atelier_cables" } do
+					p.combat.robots[r] = { niveau = niveau, xp = 0, rangs = { base = 0, speciale = 0, passive = 0 } }
+				end
+			end
 			return joueur, racine
 		end
 		local EQUIPE = { "presse_boulons", "presse_engrenages", "atelier_cables" }
+		local TRIBUNE = Vector3.new(-250, 209, 370)
+		local PARCELLE = Vector3.new(-108, 3.5, 40)
 
-		essai(
-			"une victoire : déroulé envoyé, gains crédités, niveau suivant débloqué, tribune puis retour",
-			function(b)
-				local joueur, racine = combattant(b)
-				local argent = profil(b, joueur).argent
-				b.envoyer(joueur, "LancerCombat", EQUIPE, 1)
-				local envoi = dernier(b, "Combat", joueur)
-				expect(envoi).to.be.ok()
-				local deroule = envoi[3]
-				expect(deroule.victoire).to.equal(true)
-				expect(deroule.premiere).to.equal(true)
-				expect(#deroule.combattants).to.equal(3 + #Reglages.COMBAT.niveaux[1].ennemis)
-				local combat = profil(b, joueur).combat
-				expect(combat.niveauMax).to.equal(1)
-				expect(combat.trophees).to.equal(Reglages.COMBAT.niveaux[1].trophees)
-				expect(combat.pieces).to.equal(Reglages.COMBAT.niveaux[1].pieces)
-				expect(profil(b, joueur).argent > argent).to.equal(true) -- au compte : les ventes, elles, vont au collecteur
-				expect(dernier(b, "EtatJoueur", joueur)[3].combat.niveauMax).to.equal(1)
-				-- Gains annoncés à la fin : le tableau des scores n'avance qu'après deroule.duree, ventes comprises.
-				expect(joueur.leaderstats["Trophées"].Value).to.equal(0)
-				b.avancer(deroule.duree - 0.2)
-				expect(joueur.leaderstats["Trophées"].Value).to.equal(0)
-				expect((racine.Position - Vector3.new(-250, 209, 370)).Magnitude < 0.01).to.equal(true)
-				b.avancer(0.3)
-				expect(joueur.leaderstats["Trophées"].Value).to.equal(combat.trophees)
-				b.avancer(Reglages.COMBAT.retour)
-				expect((racine.Position - Vector3.new(-108, 3.5, 40)).Magnitude < 0.01).to.equal(true)
+		local function evenements(b, joueur)
+			local liste = {}
+			for _, envoi in b.recus("EvenementCombat", joueur) do
+				table.insert(liste, envoi[3])
 			end
-		)
+			return liste
+		end
 
-		essai("envoie Combat avant tout EtatJoueur qui contient ses gains", function(b)
-			local joueur = combattant(b)
-			local debut = #b.envois
-			b.envoyer(joueur, "LancerCombat", EQUIPE, 1)
-			local premier = nil
-			for i = debut + 1, #b.envois do
-				local envoi = b.envois[i]
-				if envoi[2] == joueur and (envoi[1] == "Combat" or envoi[1] == "EtatJoueur") then
-					premier = premier or envoi[1]
-					if envoi[1] == "EtatJoueur" and envoi[3].combat.trophees > 0 then
-						expect(premier).to.equal("Combat")
+		local function dernierEvenement(b, joueur)
+			local liste = evenements(b, joueur)
+			return liste[#liste]
+		end
+
+		-- Ennemis vivants d'après les événements reçus (ce que voit le client).
+		local function ennemisVivants(b, joueur)
+			local vie = {}
+			for _, ev in evenements(b, joueur) do
+				if ev.genre == "debut" then
+					for _, c in ev.combattants do
+						vie[c.id] = c.vie
+					end
+				elseif ev.resultats then
+					for _, r in ev.resultats do
+						vie[r.cible] = r.vie
 					end
 				end
 			end
-			expect(premier).to.equal("Combat")
-		end)
+			local liste = {}
+			for _, id in { "E1", "E2", "E3" } do
+				if (vie[id] or 0) > 0 then
+					table.insert(liste, id)
+				end
+			end
+			return liste
+		end
 
-		essai("ne ramène pas un joueur qui a déjà quitté la tribune", function(b)
-			local joueur, racine = combattant(b)
-			b.envoyer(joueur, "LancerCombat", EQUIPE, 1)
-			local deroule = dernier(b, "Combat", joueur)[3]
-			racine.Position = Vector3.new(-250, 209, 370) + Vector3.new(0, 0, 45) -- descendu de la tribune
-			b.avancer(deroule.duree + Reglages.COMBAT.retour + 0.1)
-			expect((racine.Position - Vector3.new(-250, 209, 415)).Magnitude < 0.01).to.equal(true)
-		end)
+		-- Joue « base » à chaque tour du joueur (sur un ennemi vivant, un autre à chaque essai refusé) jusqu'à la fin.
+		local function jouerJusquAuBout(b, joueur)
+			local essai = 0
+			for _ = 1, 3000 do
+				local ev = dernierEvenement(b, joueur)
+				if ev.genre == "fin" then
+					return ev
+				end
+				if ev.genre == "tour" and ev.choix then
+					local vivants = ennemisVivants(b, joueur)
+					essai += 1
+					b.envoyer(joueur, "ChoisirCapacite", "base", vivants[essai % #vivants + 1])
+				end
+				b.avancer(COMBAT.delaiDemande)
+			end
+			error("le combat ne finit pas")
+		end
 
-		essai("rejouer un niveau gagné ne donne que des pièces, réduites", function(b)
+		essai(
+			"une victoire : tribune, tour par tour, gains crédités après « fin », on reste dans l'arène",
+			function(b)
+				local joueur, racine = combattant(b, 10)
+				local argent = profil(b, joueur).argent
+				b.envoyer(joueur, "LancerEtape", EQUIPE, 1)
+				local debut = dernierEvenement(b, joueur)
+				expect(debut.genre).to.equal("debut")
+				expect(debut.etape).to.equal(1)
+				expect(#debut.combattants).to.equal(3 + #COMBAT.etapes[1].ennemis)
+				expect((racine.Position - TRIBUNE).Magnitude < 0.01).to.equal(true)
+				local fin = jouerJusquAuBout(b, joueur)
+				expect(fin.victoire).to.equal(true)
+				expect(fin.abandon).to.equal(false)
+				expect(fin.gains.premiere).to.equal(true)
+				expect(fin.etapeSuivante).to.equal(2)
+				local p = profil(b, joueur)
+				expect(p.combat.etapeMax).to.equal(1)
+				expect(p.combat.pieces).to.equal(fin.gains.pieces)
+				expect(p.argent >= argent + fin.gains.argent).to.equal(true)
+				expect(dernier(b, "EtatJoueur", joueur)[3].combat.etapeMax).to.equal(1)
+				expect(joueur.leaderstats["Étape"].Value).to.equal(1)
+				-- pas de téléportation forcée
+				b.avancer(10)
+				expect((racine.Position - TRIBUNE).Magnitude < 0.01).to.equal(true)
+				-- « Combat suivant » : l'étape 2, sans repasser par la parcelle
+				b.envoyer(joueur, "LancerEtape", EQUIPE, 2)
+				expect(dernierEvenement(b, joueur).genre).to.equal("debut")
+				expect(dernierEvenement(b, joueur).etape).to.equal(2)
+			end
+		)
+
+		essai("le serveur joue les ennemis et attend le choix du joueur", function(b)
 			local joueur = combattant(b)
-			profil(b, joueur).combat.niveauMax = 1
-			local argent = profil(b, joueur).argent
-			b.envoyer(joueur, "LancerCombat", EQUIPE, 1)
-			local deroule = dernier(b, "Combat", joueur)[3]
-			expect(deroule.premiere).to.equal(false)
-			expect(profil(b, joueur).combat.pieces).to.equal(math.floor(10 * Reglages.COMBAT.partRejouer))
-			expect(profil(b, joueur).combat.trophees).to.equal(0)
-			expect(profil(b, joueur).argent < argent + 1).to.equal(true) -- seules les ventes, à la seconde près
+			b.envoyer(joueur, "LancerEtape", EQUIPE, 1)
+			-- Les robots du joueur jouent leur base ; les ennemis jouent seuls entre-temps.
+			local choix = 0
+			for _ = 1, 100 do
+				local ev = dernierEvenement(b, joueur)
+				if ev.genre == "tour" and ev.choix then
+					choix += 1
+					if choix > 3 then
+						break
+					end
+					b.envoyer(joueur, "ChoisirCapacite", "base", ennemisVivants(b, joueur)[1])
+				end
+				b.avancer(COMBAT.delaiDemande)
+			end
+			local ev = dernierEvenement(b, joueur)
+			expect(ev.genre).to.equal("tour")
+			expect(ev.choix).to.equal(true)
+			local nombre = #evenements(b, joueur)
+			b.avancer(60) -- aucune limite de temps : il attend
+			expect(#evenements(b, joueur)).to.equal(nombre)
+			local actions = 0
+			for _, e in evenements(b, joueur) do
+				if e.genre == "action" and string.sub(e.acteur, 1, 1) == "E" then
+					actions += 1
+				end
+			end
+			expect(actions > 0).to.equal(true)
+		end)
+
+		essai("ignore les choix invalides : pas son tour, mauvais type, cible détruite ou du mauvais camp", function(b)
+			local joueur = combattant(b)
+			b.envoyer(joueur, "ChoisirCapacite", "base", "E1") -- pas de combat
+			b.envoyer(joueur, "LancerEtape", EQUIPE, 1)
+			b.envoyer(joueur, "ChoisirCapacite", "base", "E1") -- pas encore son tour (présentation)
+			expect(dernierEvenement(b, joueur).genre).to.equal("debut")
+			for _ = 1, 40 do
+				local ev = dernierEvenement(b, joueur)
+				if ev.genre == "tour" and ev.choix then
+					break
+				end
+				b.avancer(0.1)
+			end
+			local nombre = #evenements(b, joueur)
+			for _, demande in
+				{
+					{ "passive", "E1" },
+					{ 12, "E1" },
+					{ "base", "J1" },
+					{ "base", "E9" },
+					{ "base", {} },
+					{ "base", nil },
+					{ {}, {} },
+				}
+			do
+				b.avancer(COMBAT.delaiDemande)
+				b.envoyer(joueur, "ChoisirCapacite", demande[1], demande[2])
+			end
+			expect(#evenements(b, joueur)).to.equal(nombre)
+			b.avancer(COMBAT.delaiDemande)
+			b.envoyer(joueur, "ChoisirCapacite", "base", ennemisVivants(b, joueur)[1])
+			expect(dernierEvenement(b, joueur).genre).to.equal("action")
+			expect(#b.recus("Message", joueur)).to.equal(0)
+		end)
+
+		essai("une spéciale en recharge est refusée", function(b)
+			local joueur = combattant(b)
+			profil(b, joueur).combat.robots.presse_boulons =
+				{ niveau = 1, xp = 0, rangs = { base = 0, speciale = 0, passive = 0 } }
+			b.envoyer(joueur, "LancerEtape", EQUIPE, 1)
+			local function tourDe(id)
+				for _ = 1, 400 do
+					local ev = dernierEvenement(b, joueur)
+					if ev.genre == "tour" and ev.choix and ev.acteur == id then
+						return true
+					elseif ev.genre == "tour" and ev.choix then
+						b.envoyer(joueur, "ChoisirCapacite", "base", ennemisVivants(b, joueur)[1])
+					elseif ev.genre == "fin" then
+						return false
+					end
+					b.avancer(COMBAT.delaiDemande)
+				end
+				return false
+			end
+			expect(tourDe("J1")).to.equal(true)
+			b.envoyer(joueur, "ChoisirCapacite", "speciale", ennemisVivants(b, joueur)[1])
+			expect(dernierEvenement(b, joueur).capacite).to.equal("speciale")
+			b.avancer(COMBAT.delaiDemande)
+			if tourDe("J1") then
+				local nombre = #evenements(b, joueur)
+				b.envoyer(joueur, "ChoisirCapacite", "speciale", ennemisVivants(b, joueur)[1])
+				expect(#evenements(b, joueur)).to.equal(nombre)
+			end
 		end)
 
 		essai("un seul combat à la fois, et pas plus d'une demande par délai", function(b)
-			local joueur = combattant(b)
-			b.envoyer(joueur, "LancerCombat", EQUIPE, 1)
-			b.envoyer(joueur, "LancerCombat", EQUIPE, 1) -- trop tôt : ignorée
-			expect(#b.recus("Combat", joueur)).to.equal(1)
+			local joueur = combattant(b, 10)
+			b.envoyer(joueur, "LancerEtape", EQUIPE, 1)
+			b.envoyer(joueur, "LancerEtape", EQUIPE, 1) -- trop tôt : ignorée
 			expect(#b.recus("Message", joueur)).to.equal(0)
-			b.avancer(Reglages.COMBAT.delaiDemande)
-			b.envoyer(joueur, "LancerCombat", EQUIPE, 1)
-			expect(#b.recus("Combat", joueur)).to.equal(1)
+			b.avancer(COMBAT.delaiDemande)
+			b.envoyer(joueur, "LancerEtape", EQUIPE, 1)
 			expect(dernier(b, "Message", joueur)[3]).to.equal("Un combat est déjà en cours.")
-			b.avancer(Reglages.COMBAT.dureeMax + Reglages.COMBAT.retour)
-			b.envoyer(joueur, "LancerCombat", EQUIPE, 1)
-			expect(#b.recus("Combat", joueur)).to.equal(2)
+			local debuts = 0
+			for _, ev in evenements(b, joueur) do
+				if ev.genre == "debut" then
+					debuts += 1
+				end
+			end
+			expect(debuts).to.equal(1)
 		end)
 
-		essai("refuse un robot jamais acheté et un niveau verrouillé, même d'un client tricheur", function(b)
+		essai("refuse un robot jamais acheté, une étape verrouillée, un chapitre fermé : un message", function(b)
 			local joueur = combattant(b)
-			b.envoyer(joueur, "LancerCombat", { "presse_boulons", "presse_engrenages", "chaine_robots" }, 1)
-			b.avancer(Reglages.COMBAT.delaiDemande)
-			b.envoyer(joueur, "LancerCombat", EQUIPE, 2)
-			expect(#b.recus("Combat", joueur)).to.equal(0)
-			expect(#b.recus("Message", joueur)).to.equal(2)
-			expect(profil(b, joueur).combat.niveauMax).to.equal(0)
-		end)
-
-		essai("accepte une équipe de trois fois la seule machine d'un nouveau joueur", function(b)
-			local joueur = arrive(b)
-			b.apparaitre(joueur, Vector3.new(0, 3, 0))
-			b.envoyer(joueur, "LancerCombat", { "presse_boulons", "presse_boulons", "presse_boulons" }, 1)
-			expect(#b.recus("Combat", joueur)).to.equal(1)
-			expect(profil(b, joueur).combat.niveauMax).to.equal(1)
-		end)
-
-		essai("refuse trois fois un robot jamais acheté (triche)", function(b)
-			local joueur = combattant(b)
-			b.envoyer(joueur, "LancerCombat", { "forge_colosses", "forge_colosses", "forge_colosses" }, 1)
-			expect(#b.recus("Combat", joueur)).to.equal(0)
-			expect(#b.recus("Message", joueur)).to.equal(1)
-			expect(profil(b, joueur).combat.niveauMax).to.equal(0)
+			b.envoyer(joueur, "LancerEtape", { "presse_boulons", "presse_engrenages", "chaine_robots" }, 1)
+			b.avancer(COMBAT.delaiDemande)
+			b.envoyer(joueur, "LancerEtape", EQUIPE, 2)
+			b.avancer(COMBAT.delaiDemande)
+			profil(b, joueur).combat.etapeMax = 10
+			b.envoyer(joueur, "LancerEtape", EQUIPE, 11)
+			expect(#evenements(b, joueur)).to.equal(0)
+			expect(#b.recus("Message", joueur)).to.equal(3)
 		end)
 
 		essai("ignore sans erreur les demandes absurdes", function(b)
@@ -814,75 +925,128 @@ return function()
 					{ EQUIPE, 1.5 },
 					{ EQUIPE, 99 },
 					{ { "presse_boulons", "presse_engrenages" }, 1 },
-					{ { "presse_boulons", "presse_engrenages", "atelier_cables", "x" }, 1 },
+					{ { "presse_boulons", "presse_boulons", "atelier_cables" }, 1 },
 					{ { a = "presse_boulons", b = "presse_engrenages", c = "atelier_cables" }, 1 },
 					{ { 1, 2, 3 }, 1 },
 					{ enorme, 1 },
 				}
 			do
-				b.envoyer(joueur, "LancerCombat", table.unpack(demande))
-				b.avancer(Reglages.COMBAT.delaiDemande)
+				b.envoyer(joueur, "LancerEtape", table.unpack(demande))
+				b.avancer(COMBAT.delaiDemande)
 			end
-			for _, type in { 12, nil, "inconnu", {}, "" } do
-				b.envoyer(joueur, "AmeliorerRobot", type)
-				b.avancer(Reglages.COMBAT.delaiDemande)
+			for _, demande in
+				{ { 12, "base" }, { nil, nil }, { "inconnu", "base" }, { "presse_boulons", "x" }, { {}, {} } }
+			do
+				b.envoyer(joueur, "AmeliorerCapacite", demande[1], demande[2])
+				b.avancer(COMBAT.delaiDemande)
 			end
-			expect(#b.recus("Combat", joueur)).to.equal(0)
+			for _, valeur in { "oui", 2, {}, nil } do
+				b.envoyer(joueur, "VitesseCombat", valeur)
+				b.envoyer(joueur, "ChoisirCapacite", valeur, valeur)
+				b.avancer(COMBAT.delaiDemande)
+			end
+			expect(#evenements(b, joueur)).to.equal(0)
 			expect(#b.recus("Message", joueur)).to.equal(0)
 			expect(profil(b, joueur).combat.pieces).to.equal(0)
 		end)
 
 		essai("ignore les demandes d'un joueur pas encore chargé", function(b)
 			local joueur = b.rejoindre(1)
-			b.envoyer(joueur, "LancerCombat", EQUIPE, 1)
-			b.envoyer(joueur, "AmeliorerRobot", "presse_boulons")
-			expect(#b.recus("Combat", joueur)).to.equal(0)
+			b.envoyer(joueur, "LancerEtape", EQUIPE, 1)
+			b.envoyer(joueur, "AmeliorerCapacite", "presse_boulons", "base")
+			b.envoyer(joueur, "QuitterCombat")
+			expect(#evenements(b, joueur)).to.equal(0)
 			expect(#b.recus("Message", joueur)).to.equal(0)
 		end)
 
-		essai("améliorer : pièces débitées, niveau + 1 ; trop pauvre ou verrouillé : un message", function(b)
+		essai("vitesse x2 : les animations attendues sont deux fois plus courtes", function(b)
 			local joueur = combattant(b)
-			local combat = profil(b, joueur).combat
-			combat.pieces = 25
-			b.envoyer(joueur, "AmeliorerRobot", "presse_boulons")
-			expect(combat.ameliorations.presse_boulons).to.equal(1)
-			expect(combat.pieces).to.equal(15)
-			expect(dernier(b, "EtatJoueur", joueur)[3].combat.ameliorations.presse_boulons).to.equal(1)
-			b.envoyer(joueur, "AmeliorerRobot", "presse_boulons") -- trop tôt : ignorée
-			expect(combat.ameliorations.presse_boulons).to.equal(1)
-			b.avancer(Reglages.COMBAT.delaiDemande)
-			b.envoyer(joueur, "AmeliorerRobot", "presse_boulons")
-			expect(combat.ameliorations.presse_boulons).to.equal(2)
-			expect(combat.pieces).to.equal(0)
-			b.avancer(Reglages.COMBAT.delaiDemande)
-			b.envoyer(joueur, "AmeliorerRobot", "presse_boulons")
-			b.avancer(Reglages.COMBAT.delaiDemande)
-			b.envoyer(joueur, "AmeliorerRobot", "chaine_robots")
-			expect(combat.ameliorations.presse_boulons).to.equal(2)
-			expect(#b.recus("Message", joueur)).to.equal(2)
+			b.envoyer(joueur, "VitesseCombat", true)
+			b.envoyer(joueur, "LancerEtape", EQUIPE, 1)
+			expect(dernierEvenement(b, joueur).vitesse).to.equal(2)
+			b.avancer(COMBAT.dureeDebut)
+			for _, ev in evenements(b, joueur) do
+				if ev.genre == "action" then
+					expect(ev.duree).to.equal(COMBAT.dureeAction / 2)
+				end
+			end
+			b.avancer(COMBAT.delaiDemande)
+			b.envoyer(joueur, "VitesseCombat", false)
+			expect(dernierEvenement(b, joueur).genre).to.equal("vitesse")
+			expect(dernierEvenement(b, joueur).vitesse).to.equal(1)
 		end)
 
-		essai("niveaux gagnés, améliorations, trophées et pièces sont sauvegardés", function(b)
-			local joueur = combattant(b)
-			b.envoyer(joueur, "LancerCombat", EQUIPE, 1)
-			b.avancer(Reglages.COMBAT.delaiDemande)
-			b.envoyer(joueur, "AmeliorerRobot", "presse_boulons")
+		essai(
+			"« Retour à l'usine » : le combat est abandonné sans gain, le joueur revient sur sa parcelle",
+			function(b)
+				local joueur, racine = combattant(b)
+				b.envoyer(joueur, "LancerEtape", EQUIPE, 1)
+				b.avancer(3)
+				b.envoyer(joueur, "QuitterCombat")
+				local fin = dernierEvenement(b, joueur)
+				expect(fin.genre).to.equal("fin")
+				expect(fin.abandon).to.equal(true)
+				expect(fin.victoire).to.equal(false)
+				expect(profil(b, joueur).combat.etapeMax).to.equal(0)
+				expect(profil(b, joueur).combat.pieces).to.equal(0)
+				b.avancer(1)
+				expect((racine.Position - PARCELLE).Magnitude < 0.01).to.equal(true)
+				local nombre = #evenements(b, joueur)
+				b.avancer(30) -- plus rien n'arrive de ce combat
+				expect(#evenements(b, joueur)).to.equal(nombre)
+			end
+		)
+
+		essai(
+			"améliorer : pièces débitées, rang + 1 ; trop pauvre, rang max ou verrouillé : un message",
+			function(b)
+				local joueur = combattant(b)
+				local combat = profil(b, joueur).combat
+				local cout = ProgressionCombat.coutAmelioration(0)
+				combat.pieces = cout
+				b.envoyer(joueur, "AmeliorerCapacite", "presse_boulons", "speciale")
+				expect(combat.robots.presse_boulons.rangs.speciale).to.equal(1)
+				expect(combat.pieces).to.equal(0)
+				expect(dernier(b, "EtatJoueur", joueur)[3].combat.robots.presse_boulons.rangs.speciale).to.equal(1)
+				b.envoyer(joueur, "AmeliorerCapacite", "presse_boulons", "speciale") -- trop tôt : ignorée
+				expect(#b.recus("Message", joueur)).to.equal(0)
+				b.avancer(COMBAT.delaiDemande)
+				b.envoyer(joueur, "AmeliorerCapacite", "presse_boulons", "speciale") -- trop pauvre
+				b.avancer(COMBAT.delaiDemande)
+				b.envoyer(joueur, "AmeliorerCapacite", "chaine_robots", "base") -- verrouillé
+				b.avancer(COMBAT.delaiDemande)
+				combat.pieces = 1e9
+				combat.robots.presse_boulons.rangs.base = COMBAT.amelioration.rangMax
+				b.envoyer(joueur, "AmeliorerCapacite", "presse_boulons", "base") -- rang max
+				expect(#b.recus("Message", joueur)).to.equal(3)
+				expect(combat.pieces).to.equal(1e9)
+			end
+		)
+
+		essai("étape gagnée, XP, pièces et rangs sont sauvegardés", function(b)
+			local joueur = combattant(b, 10)
+			b.envoyer(joueur, "LancerEtape", EQUIPE, 1)
+			jouerJusquAuBout(b, joueur)
+			b.avancer(COMBAT.delaiDemande)
+			profil(b, joueur).combat.pieces += ProgressionCombat.coutAmelioration(0)
+			b.envoyer(joueur, "AmeliorerCapacite", "presse_boulons", "base")
 			local avant = profil(b, joueur).combat
 			b.partir(joueur)
 			b.avancer(1)
 			local apres = profil(b, arrive(b)).combat
-			expect(apres.niveauMax).to.equal(1)
-			expect(apres.trophees).to.equal(avant.trophees)
+			expect(apres.etapeMax).to.equal(1)
 			expect(apres.pieces).to.equal(avant.pieces)
-			expect(apres.ameliorations.presse_boulons).to.equal(1)
+			expect(apres.robots.presse_boulons.niveau).to.equal(10)
+			expect(apres.robots.presse_boulons.rangs.base).to.equal(1)
 		end)
 
-		essai("parti pendant le combat : gains gardés, aucune erreur au retour prévu", function(b)
-			local joueur = combattant(b)
-			b.envoyer(joueur, "LancerCombat", EQUIPE, 1)
+		essai("parti pendant le combat : rien n'est crédité, aucune erreur ensuite", function(b)
+			local joueur = combattant(b, 10)
+			b.envoyer(joueur, "LancerEtape", EQUIPE, 1)
+			b.avancer(3)
 			b.partir(joueur)
-			b.avancer(Reglages.COMBAT.dureeMax + Reglages.COMBAT.retour + 1)
-			expect(b.base.Joueur_1.Data.combat.niveauMax).to.equal(1)
+			b.avancer(120)
+			expect(b.base.Joueur_1.Data.combat.etapeMax).to.equal(0)
 		end)
 	end)
 

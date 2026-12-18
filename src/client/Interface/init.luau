@@ -3,7 +3,6 @@
 -- Un écran qui plante n'entraîne pas les autres : chaque étape est protégée et l'erreur est écrite dans la console.
 local ArgentTest = require(script.ArgentTest)
 local Chargement = require(script.Chargement)
-local Combats = require(script.Combats)
 local EcranCollecteur = require(script.EcranCollecteur)
 local Etages = require(script.Etages)
 local Etat = require(script.Etat)
@@ -26,7 +25,6 @@ end
 local function montrerJeu()
 	Chargement.cacher()
 	proteger("Hud", Hud.afficher)
-	proteger("Combats", Combats.afficher)
 	proteger("ArgentTest", ArgentTest.afficher)
 end
 
@@ -41,7 +39,6 @@ function Interface.demarrer()
 	proteger("Hud", Hud.monter)
 	proteger("EtiquettesMonde", EtiquettesMonde.monter)
 	proteger("EcranCollecteur", EcranCollecteur.monter)
-	proteger("Combats", Combats.monter)
 	proteger("Etages", Etages.monter)
 	proteger("ArgentTest", ArgentTest.monter)
 
@@ -72,7 +69,6 @@ function Interface.detruire()
 	end
 	proteger("ArgentTest", ArgentTest.detruire)
 	proteger("Etages", Etages.detruire)
-	proteger("Combats", Combats.detruire)
 	proteger("EcranCollecteur", EcranCollecteur.detruire)
 	EtiquettesMonde.detruire()
 	Hud.detruire()

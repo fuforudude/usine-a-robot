@@ -906,12 +906,12 @@ return function()
 		end)
 
 		it(
-			"a la place de chaque robot et de la tribune dans l'arène, assez d'emplacements pour chaque niveau",
+			"a la place de chaque robot et de la tribune dans l'arène, assez d'emplacements pour chaque étape",
 			function()
 				local arene = Disposition.ARENE
 				expect(#arene.joueurs).to.equal(Reglages.COMBAT.equipe)
-				for _, niveau in Reglages.COMBAT.niveaux do
-					expect(#niveau.ennemis <= #arene.ennemis).to.equal(true)
+				for _, etape in Reglages.COMBAT.etapes do
+					expect(#etape.ennemis <= #arene.ennemis).to.equal(true)
 				end
 				for _, liste in { arene.joueurs, arene.ennemis } do
 					for _, p in liste do

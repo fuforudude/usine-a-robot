@@ -7,7 +7,6 @@ return function()
 	local Reglages = require(ReplicatedStorage.Partage.Reglages)
 	local Regles = require(ReplicatedStorage.Partage.Regles)
 	local Chaine = require(ServerScriptService.Serveur.Chaine)
-	local ReglesCombat = require(ReplicatedStorage.Partage.ReglesCombat)
 
 	local PAS = 0.1 -- s simulées par itération
 	local VITESSE_MARCHE = 16 -- studs/s : la marche par défaut de Roblox
@@ -399,90 +398,6 @@ return function()
 				)
 			)
 			expect(premiere2 > derniere1).to.equal(true)
-		end)
-	end)
-
-	-- Les combats (spec 2026-12-16-collecteur-rythme, décisions après l'équilibrage) : la première victoire d'un niveau
-	-- rapporte environ un achat, celui que le joueur s'apprête à faire quand le niveau devient accessible.
-	describe("Gains des combats", function()
-		-- Rang, dans l'ordre du catalogue, du plus fort robot nécessaire à chaque niveau (voir « Équilibrage des
-		-- combats » dans ReglesCombat.spec) ; les ranges croissent avec le niveau, donc gagner le niveau est possible
-		-- dès l'achat de cette machine, si les niveaux d'avant ont été gagnés au fil des achats.
-		local RANG_PAR_NIVEAU = { 1, 2, 5, 7, 8, 9, 10, 11, 13, 15 }
-		local TOLERANCE = 1.5 -- le gain vaut entre 1/1,5 et 1,5 fois l'achat de référence
-
-		local TYPES = {}
-		for _, achat in Reglages.CATALOGUE do
-			if achat.effet.genre == "generateur" then
-				table.insert(TYPES, achat.id)
-			end
-		end
-
-		-- Pour chaque niveau : instant d'accès, revenu à cet instant, achat de référence (le suivant) et son prix.
-		local function references()
-			local _, _, _, _, attentes = simuler(ordrePrevu, #Reglages.ETAGES)
-			local rang = {}
-			for i, achat in attentes do
-				rang[achat.id] = i
-			end
-			local lignes = {}
-			for niveau, necessaire in RANG_PAR_NIVEAU do
-				local type = TYPES[necessaire]
-				local i = rang[type] -- nil : machine offerte, accessible dès le départ
-				local suivant = attentes[(i or 0) + 1]
-				local revenu = if i then attentes[i].revenu else Regles.revenuParSeconde(Regles.achatsDeDepart())
-				lignes[niveau] = {
-					instant = if i then attentes[i].instant else 0,
-					revenu = revenu,
-					reference = suivant.id,
-					prix = Regles.prix(suivant.id) :: number,
-					gain = ReglesCombat.gains(niveau, true, revenu).argent,
-				}
-			end
-			return lignes
-		end
-
-		it(
-			`une première victoire vaut environ un achat (entre 1/{TOLERANCE} et {TOLERANCE} fois le suivant)`,
-			function()
-				local hors = {}
-				for niveau, ligne in references() do
-					print(
-						string.format(
-							"[Équilibrage] niveau %d accessible à %.1f min, revenu %.0f /s : gain %.0f, achat de référence %s %.0f (x%.2f)",
-							niveau,
-							ligne.instant / 60,
-							ligne.revenu,
-							ligne.gain,
-							ligne.reference,
-							ligne.prix,
-							ligne.gain / ligne.prix
-						)
-					)
-					if ligne.gain < ligne.prix / TOLERANCE or ligne.gain > ligne.prix * TOLERANCE then
-						table.insert(hors, niveau)
-					end
-				end
-				expect(table.concat(hors, ",")).to.equal("") -- niveaux hors de la fourchette
-			end
-		)
-
-		it("les niveaux deviennent accessibles dans l'ordre, les trois derniers avec l'étage 1", function()
-			local precedent = 0
-			local lignes = references()
-			for _, ligne in lignes do
-				expect(ligne.instant >= precedent).to.equal(true)
-				precedent = ligne.instant
-			end
-			local duree, _, _, achatsEtages = simuler(ordrePrevu, #Reglages.ETAGES)
-			expect(precedent <= duree).to.equal(true)
-			expect(lignes[7].instant < achatsEtages[1] and lignes[8].instant >= achatsEtages[1]).to.equal(true)
-		end)
-
-		it("rejouer un niveau ne rapporte aucun argent", function()
-			for niveau = 1, #Reglages.COMBAT.niveaux do
-				expect(ReglesCombat.gains(niveau, false, 1e9).argent).to.equal(0)
-			end
 		end)
 	end)
 end

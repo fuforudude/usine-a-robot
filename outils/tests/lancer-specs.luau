@@ -1,7 +1,8 @@
 -- Lance dans Lune, sans Roblox, les specs de tests/partage et tests/serveur (règles pures) et celles de
 -- outils/tests/services (services du serveur, sur BancServeur ; demande « wally install »). Un mini TestEZ (describe /
 -- it / expect) et un faux `game` fournissent ce que les specs attendent.
--- Usage (depuis la racine) : lune run outils/tests/lancer-specs.luau
+-- Usage (depuis la racine) : lune run outils/tests/lancer-specs.luau [motif] ; motif : ne lance que les specs dont le
+-- chemin le contient (ex. EquilibrageCombat).
 -- Code de sortie : 0 si tout passe, 1 au moindre échec ou si aucun test n'a tourné.
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
@@ -107,7 +108,8 @@ end
 local fichiers = {}
 for _, dossierSpecs in { "tests/partage", "tests/serveur", "outils/tests/services" } do
 	for _, fichier in fs.readDir(dossierSpecs) do
-		if string.match(fichier, "%.spec%.luau$") then
+		local motif = process.args[1]
+		if string.match(fichier, "%.spec%.luau$") and (motif == nil or string.find(fichier, motif, 1, true)) then
 			table.insert(fichiers, dossierSpecs .. "/" .. fichier)
 		end
 	end
