@@ -1,5 +1,6 @@
 -- Équilibrage des combats tour par tour (spec 2026-12-18-v3-combat-tour-par-tour) : à niveau égal, aucun robot ni aucun
--- rôle ne domine ; un combat dure environ 2 min ; les 30 étapes se gagnent dans l'ordre sans mur. Simulations
+-- rôle ne domine ; un combat dure environ 2 min ; les 30 étapes se gagnent dans l'ordre sans mur, en environ 50 combats
+-- avec la même équipe (A) et nettement plus si l'on change d'équipe à chaque chapitre (B). Simulations
 -- déterministes (IA des deux côtés). Les chiffres sont imprimés : lune run outils/tests/lancer-specs.luau EquilibrageCombat
 return function()
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -159,21 +160,66 @@ return function()
 		end)
 	end)
 
-	-- Un joueur garde la même équipe (tank, attaquant, soigneur du rez-de-chaussée), dépense ses pièces dès qu'il peut
-	-- (la capacité la moins chère d'abord) et rejoue l'étape d'avant quand il perd.
+	-- Un joueur dépense ses pièces dès qu'il peut (la capacité la moins chère d'abord). Deux façons de jouer :
+	--  A. il garde la même équipe (tank, attaquant, soigneur du rez-de-chaussée) pendant les 30 étapes et rejoue l'étape
+	--     d'avant quand il perd (le cas le plus favorable : ses robots gardent leur avance de niveau) ;
+	--  B. il change d'équipe à chaque chapitre : un tank, un attaquant et un soigneur de l'étage, niveau 1, et quand il
+	--     perd il rejoue la plus haute étape non boss à sa portée (ennemis pas plus forts que son robot le plus faible)
+	--     jusqu'à gagner un niveau (un rang une fois au niveau max), puis retente (au plus RETENTES_MAX rejouées d'affilée).
 	describe("Les 30 étapes", function()
-		local EQUIPE = { "presse_engrenages", "presse_boulons", "atelier_cables" }
+		local EQUIPE_REZ = { "presse_engrenages", "presse_boulons", "atelier_cables" }
+		local RETENTES_MAX = 12
+		local ECHECS_AVANT_CHANGEMENT = 8
 
-		local function parcourir()
+		-- Un tank, un attaquant, un soigneur de l'étage de ce chapitre ; `variante` (1, 2, 3…) change le robot pris dans
+		-- chaque rôle, pour que le résultat ne dépende pas d'un trio tombé juste ou pas de chance.
+		local function equipeDuChapitre(chapitre, variante)
+			if chapitre == 1 then
+				return EQUIPE_REZ
+			end
+			local parRole = { tank = {}, attaquant = {}, soigneur = {} }
+			for _, achat in Reglages.catalogue(chapitre - 1) do
+				if achat.effet.genre == "generateur" then
+					local liste = parRole[COMBAT.robots[achat.id].role]
+					if liste then
+						table.insert(liste, achat.id)
+					end
+				end
+			end
+			local function prendre(liste: { string }, decalage: number)
+				return liste[(variante + decalage - 1) % #liste + 1]
+			end
+			return { prendre(parRole.tank, 0), prendre(parRole.attaquant, 1), prendre(parRole.soigneur, 2) }
+		end
+
+		local function plusFort(etape)
+			local niveau = 0
+			for _, e in COMBAT.etapes[etape].ennemis do
+				niveau = math.max(niveau, e.niveau)
+			end
+			return niveau
+		end
+
+		local function aUnBoss(etape)
+			for _, e in COMBAT.etapes[etape].ennemis do
+				if e.boss then
+					return true
+				end
+			end
+			return false
+		end
+
+		local function parcourir(changerEquipe, variante)
 			local profil = Regles.profilNeuf()
 			for _, achat in Reglages.CATALOGUE do
 				profil.achats[achat.id] = true
 			end
+			local equipe, chapitre = EQUIPE_REZ, 1
 			-- Améliorations : la moins chère d'abord, tant que les pièces suffisent.
 			local function acheter()
 				while true do
 					local meilleur, cout = nil, math.huge
-					for _, robot in EQUIPE do
+					for _, robot in equipe do
 						for _, quoi in { "base", "speciale", "passive" } do
 							local rang = ProgressionCombat.progression(profil.combat, robot).rangs[quoi]
 							local c = ProgressionCombat.coutAmelioration(rang)
@@ -188,8 +234,43 @@ return function()
 					ProgressionCombat.ameliorer(profil, meilleur[1], meilleur[2])
 				end
 			end
+			-- Niveaux de l'équipe, leur somme (plus les rangs une fois l'équipe au niveau max : plus rien d'autre à gagner)
+			-- et le plus bas.
+			local function niveaux()
+				local liste, somme, rangs, plusBas = {}, 0, 0, COMBAT.niveauMax
+				for _, robot in equipe do
+					local p = ProgressionCombat.progression(profil.combat, robot)
+					table.insert(liste, p.niveau)
+					somme += p.niveau
+					rangs += p.rangs.base + p.rangs.speciale + p.rangs.passive
+					plusBas = math.min(plusBas, p.niveau)
+				end
+				return liste, if plusBas >= COMBAT.niveauMax then somme + rangs else somme, plusBas
+			end
+			local function rangsTotal()
+				local n = 0
+				for _, robot in equipe do
+					local r = ProgressionCombat.progression(profil.combat, robot).rangs
+					n += r.base + r.speciale + r.passive
+				end
+				return n
+			end
+			local function jouer(etape)
+				local j, e = ProgressionCombat.entrees(equipe, etape, profil.combat)
+				if MoteurCombat.simuler(MoteurCombat.creer(j, e)) == "victoire" then
+					ProgressionCombat.recompenser(profil, equipe, etape)
+					acheter()
+					return true
+				end
+				return false
+			end
 			local lignes, total = {}, 0
 			for etape = 1, #COMBAT.etapes do
+				if changerEquipe and COMBAT.etapes[etape].chapitre ~= chapitre then
+					chapitre = COMBAT.etapes[etape].chapitre
+					equipe = equipeDuChapitre(chapitre, variante)
+					acheter() -- les pièces gardées vont aux nouveaux robots
+				end
 				local essais, rejoues = 0, 0
 				while true do
 					essais += 1
@@ -197,45 +278,70 @@ return function()
 					if essais > 40 then -- mur : noté, la suite n'a plus de sens
 						break
 					end
-					local j, e = ProgressionCombat.entrees(EQUIPE, etape, profil.combat)
-					local issue = MoteurCombat.simuler(MoteurCombat.creer(j, e))
-					if issue == "victoire" then
-						ProgressionCombat.recompenser(profil, EQUIPE, etape)
-						acheter()
+					if jouer(etape) then
 						break
 					end
-					if etape > 1 then -- rejoue l'étape précédente pour progresser
-						local j2, e2 = ProgressionCombat.entrees(EQUIPE, etape - 1, profil.combat)
-						total += 1
-						rejoues += 1
-						if MoteurCombat.simuler(MoteurCombat.creer(j2, e2)) == "victoire" then
-							ProgressionCombat.recompenser(profil, EQUIPE, etape - 1)
-							acheter()
+					if etape > 1 then
+						if not changerEquipe then
+							total += 1 -- rejoue l'étape précédente pour progresser
+							rejoues += 1
+							jouer(etape - 1)
+						else
+							-- (la simulation est déterministe : une étape perdue le serait à chaque fois, on descend d'une)
+							local _, avant, plusBas = niveaux()
+							local cible = 1
+							for k = etape - 1, 1, -1 do
+								if plusFort(k) <= plusBas and not aUnBoss(k) then
+									cible = k
+									break
+								end
+							end
+							local fois = 0
+							while fois < RETENTES_MAX do
+								fois += 1
+								total += 1
+								rejoues += 1
+								if not jouer(cible) then
+									repeat
+										cible -= 1
+									until cible < 1 or not aUnBoss(cible)
+									if cible < 1 then
+										break
+									end
+								end
+								local _, apres = niveaux()
+								if apres > avant then
+									break
+								end
+							end
+							-- Huit échecs d'affilée sur la même étape : le joueur change de composition (robots de l'étage
+							-- encore au niveau 1, les pièces gardées leur vont).
+							if essais % ECHECS_AVANT_CHANGEMENT == 0 then
+								variante += 1
+								equipe = equipeDuChapitre(chapitre, variante)
+								acheter()
+							end
 						end
 					end
-				end
-				local niveaux = {}
-				for _, robot in EQUIPE do
-					table.insert(niveaux, ProgressionCombat.progression(profil.combat, robot).niveau)
 				end
 				lignes[etape] = {
 					essais = essais,
 					rejoues = rejoues,
-					niveaux = table.concat(niveaux, "/"),
-					ennemi = COMBAT.etapes[etape].ennemis[1].niveau,
+					niveaux = table.concat((niveaux()), "/") .. ` (rangs {rangsTotal()})`,
+					ennemi = plusFort(etape),
 					pieces = profil.combat.pieces,
 				}
 			end
 			return lignes, total
 		end
 
-		it("chaque étape se gagne en peu d'essais, sans mur, et l'équipe finit au niveau max", function()
-			local lignes, total = parcourir()
+		local function afficher(titre, lignes, total)
 			local pire = 0
 			for etape, l in lignes do
 				print(
 					string.format(
-						"[Combat] étape %2d (ennemis niv. %2d) : %d essai(s), %d rejouée(s), équipe niv. %s",
+						"[Combat] %s étape %2d (ennemis niv. %2d) : %d essai(s), %2d rejouée(s), équipe niv. %s",
+						titre,
 						etape,
 						l.ennemi,
 						l.essais,
@@ -245,9 +351,46 @@ return function()
 				)
 				pire = math.max(pire, l.essais)
 			end
-			print(`[Combat] {total} combats pour finir les 30 étapes`)
-			expect(pire <= 6).to.equal(true)
-			expect(total <= 60).to.equal(true)
-		end)
+			local parChapitre = { 0, 0, 0 }
+			for etape, l in lignes do
+				parChapitre[COMBAT.etapes[etape].chapitre] += l.essais + l.rejoues
+			end
+			print(
+				`[Combat] {titre} : {total} combats pour finir les 30 étapes (chapitres : {table.concat(
+					parChapitre,
+					" / "
+				)}), pire étape {pire} essai(s)`
+			)
+			return pire
+		end
+
+		it(
+			"A, même équipe : chaque étape se gagne en peu d'essais, sans mur, mais il faut améliorer ses robots",
+			function()
+				local lignes, total = parcourir(false)
+				local pire = afficher("A", lignes, total)
+				expect(pire <= 10).to.equal(true)
+				expect(total >= 45 and total <= 60).to.equal(true)
+			end
+		)
+
+		it(
+			"B, équipe neuve à chaque chapitre : les chapitres 2 et 3 restent jouables (médiane de 6 trios)",
+			function()
+				local totaux, pires = {}, {}
+				for variante = 1, 6 do
+					local lignes, total = parcourir(true, variante)
+					table.insert(pires, afficher(`B{variante}`, lignes, total))
+					table.insert(totaux, total)
+				end
+				table.sort(totaux)
+				table.sort(pires)
+				print(
+					`[Combat] B, médiane : {(totaux[3] + totaux[4]) / 2} combats, pire étape {(pires[3] + pires[4]) / 2} essai(s)`
+				)
+				expect((totaux[3] + totaux[4]) / 2 <= 140).to.equal(true)
+				expect((pires[3] + pires[4]) / 2 <= 8).to.equal(true)
+			end
+		)
 	end)
 end

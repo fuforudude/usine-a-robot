@@ -1121,7 +1121,9 @@ end
 
 -- Les 30 étapes, 10 par chapitre (chapitre 1 : robots du rez-de-chaussée ; 2 : étage 1 ; 3 : étage 2), boss à la 10e
 -- de chaque chapitre. Les ennemis montent en niveau (1 à 10), pas en statistiques : ce sont les mêmes règles que les
--- robots du joueur. Un chapitre s'ouvre quand le joueur a débloqué au moins un robot de son étage
+-- robots du joueur. Équilibrage « plus dur » : à partir du chapitre 2 les ennemis ont 1 niveau de plus (10 au plus), le
+-- dernier boss est plus fort que ses deux alliés (niveau 9) ; il faut améliorer les capacités et changer d'équipe
+-- (simulation : tests/partage/EquilibrageCombat.spec.luau, environ 50 combats avec la même équipe). Un chapitre s'ouvre quand le joueur a débloqué au moins un robot de son étage
 -- (ProgressionCombat.refusLancement). Le boss se met en premier (emplacement central).
 local ETAPES: { Etape } = {
 	-- Chapitre 1 : le rez-de-chaussée
@@ -1136,27 +1138,27 @@ local ETAPES: { Etape } = {
 	{ chapitre = 1, ennemis = { e("atelier_bras", 4), e("atelier_cerveaux", 4), e("presse_boulons", 4) } },
 	{ chapitre = 1, ennemis = { b("chaine_robots", 4), e("atelier_chassis", 4), e("atelier_cables", 4) } },
 	-- Chapitre 2 : l'étage 1
-	{ chapitre = 2, ennemis = { e("atelier_mechas", 4), e("atelier_drones", 4), e("atelier_titans", 4) } },
-	{ chapitre = 2, ennemis = { e("forge_colosses", 4), e("atelier_androides", 4), e("atelier_drones", 5) } },
-	{ chapitre = 2, ennemis = { e("atelier_golems", 5), e("atelier_automates", 5), e("forge_goliaths", 5) } },
-	{ chapitre = 2, ennemis = { e("atelier_mechas", 5), e("atelier_exosquelettes", 5), e("atelier_titans", 5) } },
-	{ chapitre = 2, ennemis = { e("forge_colosses", 5), e("atelier_androides", 6), e("forge_goliaths", 6) } },
-	{ chapitre = 2, ennemis = { e("atelier_golems", 6), e("atelier_automates", 6), e("atelier_drones", 6) } },
-	{ chapitre = 2, ennemis = { e("atelier_mechas", 6), e("atelier_androides", 6), e("atelier_titans", 6) } },
-	{ chapitre = 2, ennemis = { e("forge_colosses", 6), e("atelier_exosquelettes", 7), e("forge_goliaths", 7) } },
-	{ chapitre = 2, ennemis = { e("atelier_golems", 7), e("atelier_androides", 7), e("atelier_drones", 7) } },
-	{ chapitre = 2, ennemis = { b("forge_goliaths", 7), e("atelier_mechas", 7), e("atelier_androides", 7) } },
+	{ chapitre = 2, ennemis = { e("atelier_mechas", 5), e("atelier_drones", 5), e("atelier_titans", 5) } },
+	{ chapitre = 2, ennemis = { e("forge_colosses", 5), e("atelier_androides", 5), e("atelier_drones", 6) } },
+	{ chapitre = 2, ennemis = { e("atelier_golems", 6), e("atelier_automates", 6), e("forge_goliaths", 6) } },
+	{ chapitre = 2, ennemis = { e("atelier_mechas", 6), e("atelier_exosquelettes", 6), e("atelier_titans", 6) } },
+	{ chapitre = 2, ennemis = { e("forge_colosses", 6), e("atelier_androides", 7), e("forge_goliaths", 7) } },
+	{ chapitre = 2, ennemis = { e("atelier_golems", 7), e("atelier_automates", 7), e("atelier_drones", 7) } },
+	{ chapitre = 2, ennemis = { e("atelier_mechas", 7), e("atelier_androides", 7), e("atelier_titans", 7) } },
+	{ chapitre = 2, ennemis = { e("forge_colosses", 7), e("atelier_exosquelettes", 8), e("forge_goliaths", 8) } },
+	{ chapitre = 2, ennemis = { e("atelier_golems", 8), e("atelier_androides", 8), e("atelier_drones", 8) } },
+	{ chapitre = 2, ennemis = { b("forge_goliaths", 8), e("atelier_mechas", 8), e("atelier_androides", 8) } },
 	-- Chapitre 3 : l'étage 2
-	{ chapitre = 3, ennemis = { e("atelier_gardiens", 7), e("forge_leviathans", 7), e("atelier_cyborgs", 7) } },
-	{ chapitre = 3, ennemis = { e("fonderie_geants", 7), e("atelier_sentinelles", 7), e("atelier_behemoths", 8) } },
-	{ chapitre = 3, ennemis = { e("atelier_gardiens", 8), e("atelier_mastodontes", 8), e("forge_dragons", 8) } },
-	{ chapitre = 3, ennemis = { e("fonderie_geants", 8), e("atelier_hydres", 8), e("forge_leviathans", 8) } },
-	{ chapitre = 3, ennemis = { e("atelier_gardiens", 8), e("atelier_sentinelles", 9), e("atelier_behemoths", 9) } },
-	{ chapitre = 3, ennemis = { e("fonderie_geants", 9), e("atelier_cyborgs", 9), e("forge_dragons", 9) } },
-	{ chapitre = 3, ennemis = { e("atelier_gardiens", 9), e("atelier_mastodontes", 9), e("forge_leviathans", 9) } },
-	{ chapitre = 3, ennemis = { e("fonderie_geants", 9), e("atelier_hydres", 10), e("atelier_behemoths", 10) } },
+	{ chapitre = 3, ennemis = { e("atelier_gardiens", 8), e("forge_leviathans", 8), e("atelier_cyborgs", 8) } },
+	{ chapitre = 3, ennemis = { e("fonderie_geants", 8), e("atelier_sentinelles", 8), e("atelier_behemoths", 9) } },
+	{ chapitre = 3, ennemis = { e("atelier_gardiens", 9), e("atelier_mastodontes", 9), e("forge_dragons", 9) } },
+	{ chapitre = 3, ennemis = { e("fonderie_geants", 9), e("atelier_hydres", 9), e("forge_leviathans", 9) } },
+	{ chapitre = 3, ennemis = { e("atelier_gardiens", 9), e("atelier_sentinelles", 10), e("atelier_behemoths", 10) } },
+	{ chapitre = 3, ennemis = { e("fonderie_geants", 10), e("atelier_cyborgs", 10), e("forge_dragons", 10) } },
+	{ chapitre = 3, ennemis = { e("atelier_gardiens", 10), e("atelier_mastodontes", 10), e("forge_leviathans", 10) } },
+	{ chapitre = 3, ennemis = { e("fonderie_geants", 10), e("atelier_hydres", 10), e("atelier_behemoths", 10) } },
 	{ chapitre = 3, ennemis = { e("atelier_gardiens", 10), e("atelier_cyborgs", 10), e("forge_dragons", 10) } },
-	{ chapitre = 3, ennemis = { b("forge_dragons", 10), e("fonderie_geants", 9), e("atelier_hydres", 9) } },
+	{ chapitre = 3, ennemis = { b("forge_dragons", 10), e("fonderie_geants", 9), e("atelier_hydres", 8) } },
 }
 
 Reglages.COMBAT = {
@@ -1182,7 +1184,7 @@ Reglages.COMBAT = {
 	-- Surchauffe : à partir de la manche `debut`, tous les dégâts gagnent +parManche par manche (empêche les combats
 	-- sans fin entre équipes qui se soignent et se protègent).
 	surchauffe = { debut = 10, parManche = 0.15 },
-	boss = { vie = 2.2, attaque = 1.2 }, -- multiplicateurs d'un boss
+	boss = { vie = 2.5, attaque = 1.3 }, -- multiplicateurs d'un boss
 	-- Améliorations des capacités, payées en pièces de combat : rang 0 à rangMax par capacité ; chaque rang ajoute
 	-- `bonus` à la puissance de ses effets (dégâts, soins, boucliers, valeurs des statuts ; valeur de la passive).
 	amelioration = {
@@ -1192,13 +1194,13 @@ Reglages.COMBAT = {
 		croissance = 1.6, -- coût du rang suivant multiplié par ceci (arrondi vers le bas)
 	},
 	-- XP pour passer du niveau n au suivant : floor(xpBase x xpCroissance ^ (n - 1)).
-	xpBase = 80,
+	xpBase = 90,
 	xpCroissance = 1.5,
 	-- Gains d'une victoire à l'étape e (chaque robot engagé reçoit toute l'XP ; le boss : x recompenses.boss) :
 	recompenses = {
 		xp = { base = 30, parEtape = 8 }, -- XP = base + parEtape x e, première victoire comme rejouée
-		pieces = { base = 10, parEtape = 3 }, -- pièces de combat, première victoire ; rejouée : x partRejouer
-		partRejouer = 0.25, -- arrondie vers le bas, 1 au moins
+		pieces = { base = 14, parEtape = 4 }, -- pièces de combat, première victoire ; rejouée : x partRejouer
+		partRejouer = 0.35, -- arrondie vers le bas, 1 au moins
 		boss = 2, -- l'étape d'un boss : XP et pièces x2
 		secondes = 5, -- argent d'usine de la première victoire : revenu par seconde x ceci ; rejouer n'en donne pas
 	},
