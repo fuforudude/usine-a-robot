@@ -20,56 +20,6 @@ return {
 	collecteur = "Collecteur",
 	collecteurAstuce = "Marche sur la plaque",
 
-	-- Combats : choix de l'équipe
-	choixTitre = "Arène de combat",
-	choixAstuce = "Touche un robot pour l'ajouter à l'équipe.",
-	choixIncomplete = "Choisis encore %d robot(s).",
-	choixAucun = "Achète une machine pour débloquer un robot.",
-	placeVide = "+",
-	niveau = "Niveau %d",
-	niveauBoss = "Niveau %d · BOSS",
-	niveauGagne = "Déjà gagné",
-	niveauNouveau = "À gagner",
-	precedent = "<",
-	suivant = ">",
-	ennemis = "Ennemis : %s",
-	ennemiGroupe = "%d× %s",
-	ennemiBoss = "BOSS %s",
-	gainsPremiere = "1re victoire : +%s, %d trophées, %d pièces",
-	gainsRejouer = "Déjà gagné : +%d pièces de combat",
-	lancer = "Lancer",
-	ameliorer = "Améliorer",
-	pastilleNombre = "×%d",
-
-	-- Combats : statistiques d'un robot (carte, amélioration)
-	statVie = "PV %s",
-	statAttaque = "ATQ %s",
-	statCadence = "%s coup/s",
-
-	-- Combats : amélioration
-	amelioTitre = "Améliorer tes robots",
-	amelioPieces = "Pièces de combat",
-	amelioNiveau = "Niv. %d",
-	amelioBouton = "Améliorer",
-	amelioCout = "%d pièces",
-	amelioManque = "Il manque %d",
-	amelioVie = "PV %s > %s",
-	amelioAttaque = "ATQ %s > %s",
-	amelioVide = "Achète une machine pour débloquer un robot.",
-
-	-- Combats : fin
-	finVictoire = "Victoire !",
-	finDefaite = "Défaite",
-	finPremiere = "Première victoire du niveau %d !",
-	finRejouee = "Niveau %d déjà gagné : seulement des pièces.",
-	finDefaiteInfo = "Aucun gain cette fois, mais rien n'est perdu : améliore tes robots et réessaie.",
-	finArgent = "Argent",
-	finTrophees = "Trophées",
-	finPieces = "Pièces de combat",
-	finRetour = "Tu retournes sur ta parcelle.",
-	finContinuer = "Continuer",
-	finAmeliorer = "Améliorer",
-
 	-- Notifications (genre -> mot qui accompagne la couleur)
 	genreInfo = "Info",
 	genreSucces = "Succès",
@@ -90,7 +40,6 @@ return {
 	-- Combats tour par tour (V3) : choix de l'équipe et de l'étape
 	tourChoixTitre = "Arène de combat",
 	tourEquipe = "Ton équipe",
-	tourEquipeAstuce = "Touche 3 robots pour former ton équipe.",
 	tourEquipeManque = "Choisis encore %d robot(s).",
 	tourAucunRobot = "Achète une usine pour débloquer un robot.",
 	tourChapitre = "Chapitre %d",
@@ -116,7 +65,6 @@ return {
 	-- Combats tour par tour : pendant le combat
 	tourBandeau = "Étape %d · Manche %d",
 	tourAuJoueur = "À toi : %s",
-	tourAEnnemi = "Tour de l'ennemi",
 	tourChoisirCible = "Touche la cible de « %s »",
 	tourVitesse = "×2",
 	tourQuitter = "Abandonner",
@@ -148,7 +96,6 @@ return {
 	-- Combats tour par tour : fin
 	tourVictoire = "Victoire !",
 	tourDefaite = "Défaite",
-	tourAbandon = "Combat abandonné",
 	tourPremiere = "Étape %d gagnée pour la première fois !",
 	tourRejouee = "Étape %d gagnée à nouveau.",
 	tourDefaiteInfo = "Aucun gain cette fois : améliore tes robots et réessaie.",

@@ -22,6 +22,7 @@ local Nombres = require(ReplicatedStorage.Partage.Nombres)
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
 local VueCombat = require(ReplicatedStorage.Partage.VueCombat)
 local CameraCabine = require(script.Parent.CameraCabine)
+local ApercuRobot = require(script.Parent.Interface.Composants.ApercuRobot)
 local Style = require(script.Parent.Interface.Style)
 local Textes = require(script.Parent.Interface.Textes)
 
@@ -48,12 +49,6 @@ type CameraAvant = { type: Enum.CameraType, sujet: Instance?, champ: number }
 
 local ECHELLE_BOSS = 2
 local TEINTE_CORROMPU = Color3.fromRGB(34, 12, 18)
-local COULEURS_ROLE: { [string]: Color3 } = {
-	tank = Color3.fromRGB(90, 140, 230),
-	attaquant = Color3.fromRGB(235, 90, 80),
-	soigneur = Color3.fromRGB(90, 210, 120),
-	soutien = Color3.fromRGB(240, 190, 60),
-}
 local COULEURS_STATUT: { [string]: Color3 } = {
 	brulure = Style.COULEURS.orange,
 	etourdi = Style.COULEURS.argent,
@@ -161,7 +156,7 @@ local function bloc(c: MoteurCombat.CombattantVu): Model
 	corps.Name = "Corps"
 	corps.Size = Vector3.new(3, 4, 3)
 	corps.Position = Vector3.new(0, 2, 0)
-	corps.Color = COULEURS_ROLE[c.role] or Style.COULEURS.fondClair
+	corps.Color = ApercuRobot.COULEURS_ROLE[c.role] or Style.COULEURS.fondClair
 	corps.Material = Enum.Material.SmoothPlastic
 	corps.Parent = modele
 	modele.PrimaryPart = corps
