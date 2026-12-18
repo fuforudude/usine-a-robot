@@ -55,7 +55,7 @@ Reglages.ETAT = {
 }
 
 Reglages.DONNEES = {
-	version = 3, -- version du profil sauvegardé (2 : étages et combats, renaissance retirée ; 3 : collecteur)
+	version = 4, -- version du profil sauvegardé (2 : étages et combats, renaissance retirée ; 3 : collecteur ; 4 : combats tour par tour)
 }
 
 -- Ascenseur (spec 2026-12-17-etage-2-ascenseur) : une cabine pilotée par le serveur entre les trois niveaux.
@@ -435,132 +435,777 @@ function Reglages.catalogue(etage: number): { Achat }
 	return if plan then plan.achats else {}
 end
 
--- Combats ------------------------------------------------------------------------------------------------------------
+-- Combats tour par tour (spec 2026-12-18-v3-combat-tour-par-tour) ------------------------------------------------------
+-- Moteur : partage/MoteurCombat (pur) ; progression (XP, pièces, améliorations, étapes, récompenses) :
+-- partage/ProgressionCombat ; service : serveur/Combats ; remotes : partage/Remotes (LancerEtape, ChoisirCapacite,
+-- VitesseCombat, QuitterCombat, AmeliorerCapacite, EvenementCombat).
+--
+-- Chaque robot (un par usine, débloqué par l'achat de son usine) a un rôle et trois capacités :
+--   base : jouable à chaque tour ; speciale : jouable quand sa recharge est à 0, puis rechargée `recharge` de ses
+--   tours ; passive : jamais choisie, agit seule. Les statistiques viennent du rôle seul (ROLES) : à niveau égal, deux
+--   robots du même rôle ont exactement la même vie, la même attaque et la même vitesse ; ils diffèrent par leurs
+--   capacités. Équilibrage vérifié par tests/partage/EquilibrageCombat.spec.luau (chiffres : outils/equilibrage-combat.luau).
 
-export type Statistiques = {
-	vie: number, -- points de vie
-	attaque: number, -- dégâts d'un coup
-	cadence: number, -- coups par seconde
+-- tank : encaisse et protège ; attaquant : gros dégâts ; soigneur : soigne en frappant ; soutien : renforce, affaiblit.
+export type Role = "tank" | "attaquant" | "soigneur" | "soutien"
+
+-- Animation ou pose jouée par World/le client pour une capacité (environ 1 s) : coup (corps à corps), tir (à distance),
+-- soin, bouclier (protection, provocation), special (spéciale offensive ou de renfort).
+export type Animation = "coup" | "tir" | "soin" | "bouclier" | "special"
+
+-- Ce que le joueur touche après avoir choisi la capacité :
+--   ennemi : un ennemi vivant (un ennemi qui provoque, s'il y en a, et lui seulement) ; allie : un allié vivant (soi
+--   compris) ; soi, ennemis, allies : rien à toucher (la capacité vise soi, tous les ennemis, tous les alliés).
+export type CibleCapacite = "ennemi" | "allie" | "soi" | "ennemis" | "allies"
+
+-- Sur qui un effet s'applique : cible (celle de la capacité : la cible touchée, ou chacun pour ennemis/allies), soi,
+-- plusBlesse (l'allié vivant à la plus faible part de vie, soi compris), allies, ennemis, detruit (le premier allié
+-- détruit, par emplacement ; aucun : l'effet ne fait rien).
+export type Sur = "cible" | "soi" | "plusBlesse" | "allies" | "ennemis" | "detruit"
+
+-- Statuts, chacun pour `tours` tours de celui qui le porte (décomptés à la fin de chacun de ses tours) :
+--   brulure : perd `valeur` x l'attaque du lanceur au début de chacun de ses tours ; etourdi : passe son prochain tour ;
+--   provocation : les ennemis ne peuvent viser que lui (capacités à cible « ennemi ») ; renforce / affaibli : +/- valeur
+--   aux dégâts qu'il inflige ; vulnerable / protege : +/- valeur aux dégâts qu'il reçoit ; regeneration : regagne
+--   `valeur` x l'attaque du lanceur au début de chacun de ses tours. Négatifs (retirés par « purifier ») : brulure,
+--   etourdi, affaibli, vulnerable. Le même statut reposé remplace l'ancien (valeur et tours les plus grands gardés).
+export type StatutId =
+	"brulure"
+	| "etourdi"
+	| "provocation"
+	| "renforce"
+	| "affaibli"
+	| "vulnerable"
+	| "protege"
+	| "regeneration"
+
+-- Bonus de dégâts : +valeur contre une cible sous `sousVie` de sa vie max, ou qui porte `statut`.
+export type Bonus = { valeur: number, sousVie: number?, statut: StatutId? }
+
+-- Un effet d'une capacité, appliqué dans l'ordre :
+--   degats : puissance x attaque (+ bonus) ; soin, bouclier : puissance x attaque (un bouclier absorbe les dégâts avant
+--   la vie, plafonné à la vie max) ; statut : `statut` de `valeur` pendant `tours` ; detonation : inflige d'un coup
+--   puissance x tout ce qui reste à la brûlure de la cible, puis l'éteint ; purifier : retire les statuts négatifs ;
+--   relever : relève l'allié détruit avec puissance x sa vie max.
+export type EffetCapacite = {
+	genre: "degats" | "soin" | "bouclier" | "statut" | "detonation" | "purifier" | "relever",
+	puissance: number?,
+	sur: Sur?, -- nil : « cible »
+	statut: StatutId?,
+	valeur: number?,
+	tours: number?,
+	bonus: Bonus?,
 }
 
--- Un ennemi : un type de robot (modèle « corrompu »), sa force (multiplie vie et attaque du type), boss ou non.
-export type Ennemi = { type: string, force: number, boss: boolean }
-
-export type NiveauCombat = {
-	ennemis: { Ennemi }, -- au plus #Disposition.ARENE.ennemis ; le boss se met en premier (emplacement central)
-	secondes: number, -- 1re victoire : argent = revenu par seconde de l'usine x secondes (environ un achat)
-	trophees: number, -- 1re victoire seulement
-	pieces: number, -- pièces de combat de la 1re victoire ; rejouer en donne une part (COMBAT.partRejouer)
+export type Capacite = {
+	nom: string, -- affiché au joueur
+	description: string, -- une ligne, affichée au joueur
+	cible: CibleCapacite,
+	animation: Animation,
+	effets: { EffetCapacite },
+	recharge: number?, -- spéciale : tours avant de la rejouer (nil pour la base)
 }
 
-local function ennemi(type: string, force: number): Ennemi
-	return { type = type, force = force, boss = false }
+-- Passives (valeur : part, 0,2 = 20 %) :
+--   reduction : -valeur aux dégâts reçus ; epines : renvoie valeur x les dégâts reçus d'une capacité à son auteur ;
+--   vampirisme : regagne valeur x les dégâts qu'il inflige ; regeneration : regagne valeur x sa vie max au début de son
+--   tour ; regeneration_equipe : chaque allié vivant regagne valeur x sa vie max au début de son tour ; soin_continu :
+--   au début de son tour, soigne le plus blessé de valeur x son attaque ; rage : +valeur aux dégâts sous la moitié de
+--   sa vie ; aura_attaque : alliés (soi compris) +valeur aux dégâts ; aura_defense : alliés -valeur aux dégâts reçus ;
+--   intimidation : ennemis -valeur aux dégâts ; vitesse_equipe : alliés +valeur en vitesse ; bouclier_initial :
+--   commence avec un bouclier de valeur x sa vie max ; bonus_soins, bonus_boucliers : ses soins, ses boucliers
+--   +valeur ; contre : ses dégâts (equipe : ceux de tous ses alliés) +valeur contre une cible sous `sousVie` ou qui
+--   porte `statut` ; statut_sur_coup : sa capacité de base pose aussi `statut` (valeur, tours) à sa cible ;
+--   dernier_rempart : une fois par combat, un coup fatal le laisse à valeur x sa vie max.
+export type GenrePassive =
+	"reduction"
+	| "epines"
+	| "vampirisme"
+	| "regeneration"
+	| "regeneration_equipe"
+	| "soin_continu"
+	| "rage"
+	| "aura_attaque"
+	| "aura_defense"
+	| "intimidation"
+	| "vitesse_equipe"
+	| "bouclier_initial"
+	| "bonus_soins"
+	| "bonus_boucliers"
+	| "contre"
+	| "statut_sur_coup"
+	| "dernier_rempart"
+
+export type Passive = {
+	nom: string,
+	description: string,
+	genre: GenrePassive,
+	valeur: number,
+	animation: Animation, -- jouée quand elle se déclenche visiblement (riposte, rempart, soin de début de tour)
+	sousVie: number?, -- contre
+	statut: StatutId?, -- contre, statut_sur_coup
+	tours: number?, -- statut_sur_coup
+	valeurStatut: number?, -- statut_sur_coup
+	equipe: boolean?, -- contre
+}
+
+export type RobotCombat = { role: Role, base: Capacite, speciale: Capacite, passive: Passive }
+
+-- Statistiques au niveau 1, par rôle ; chaque niveau au-dessus ajoute COMBAT.parNiveau (vie et attaque).
+export type StatsRole = { vie: number, attaque: number, vitesse: number }
+
+-- Un ennemi d'une étape : la version corrompue d'un robot, à ce niveau ; boss : COMBAT.boss en plus, modèle x2.
+export type EnnemiEtape = { robot: string, niveau: number, boss: boolean }
+export type Etape = { chapitre: number, ennemis: { EnnemiEtape } }
+
+local function degats(puissance: number, sur: Sur?, bonus: Bonus?): EffetCapacite
+	return { genre = "degats", puissance = puissance, sur = sur, bonus = bonus }
+end
+local function soin(puissance: number, sur: Sur?): EffetCapacite
+	return { genre = "soin", puissance = puissance, sur = sur }
+end
+local function bouclier(puissance: number, sur: Sur?): EffetCapacite
+	return { genre = "bouclier", puissance = puissance, sur = sur }
+end
+local function statut(id: StatutId, valeur: number, tours: number, sur: Sur?): EffetCapacite
+	return { genre = "statut", statut = id, valeur = valeur, tours = tours, sur = sur }
+end
+local function base(
+	nom: string,
+	description: string,
+	cible: CibleCapacite,
+	animation: Animation,
+	effets: { EffetCapacite }
+): Capacite
+	return { nom = nom, description = description, cible = cible, animation = animation, effets = effets }
+end
+local function speciale(
+	nom: string,
+	description: string,
+	cible: CibleCapacite,
+	animation: Animation,
+	recharge: number,
+	effets: { EffetCapacite }
+): Capacite
+	return {
+		nom = nom,
+		description = description,
+		cible = cible,
+		animation = animation,
+		effets = effets,
+		recharge = recharge,
+	}
+end
+local function passive(
+	nom: string,
+	description: string,
+	genre: GenrePassive,
+	valeur: number,
+	animation: Animation?
+): Passive
+	return { nom = nom, description = description, genre = genre, valeur = valeur, animation = animation or "special" }
+end
+local function contre(
+	nom: string,
+	description: string,
+	valeur: number,
+	sousVie: number?,
+	id: StatutId?,
+	equipe: boolean?
+): Passive
+	return {
+		nom = nom,
+		description = description,
+		genre = "contre",
+		valeur = valeur,
+		animation = "special",
+		sousVie = sousVie,
+		statut = id,
+		equipe = equipe,
+	}
+end
+local function surCoup(nom: string, description: string, id: StatutId, valeur: number, tours: number): Passive
+	return {
+		nom = nom,
+		description = description,
+		genre = "statut_sur_coup",
+		valeur = 0,
+		animation = "special",
+		statut = id,
+		valeurStatut = valeur,
+		tours = tours,
+	}
 end
 
-local function boss(type: string, force: number): Ennemi
-	return { type = type, force = force, boss = true }
+-- Les robots de combat, par identifiant d'usine. Chaque étage apporte des rôles et des combos nouveaux :
+--   rez-de-chaussée : les bases (dégâts, soins, boucliers, provocation, renfort, brûlure, étourdissement) ;
+--   étage 1 : vulnérabilité, affaiblissement, régénération, purification, détonation des brûlures (combo avec les
+--   robots qui brûlent), exécution des blessés ;
+--   étage 2 : réanimation, dernier rempart, étourdissement combiné à la vulnérabilité, embrasement de zone.
+local ROBOTS: { [string]: RobotCombat } = {
+	-- Rez-de-chaussée ----------------------------------------------------------------------------------------------
+	presse_boulons = {
+		role = "attaquant",
+		base = base("Coup de presse", "Frappe un ennemi.", "ennemi", "coup", { degats(1) }),
+		speciale = speciale("Pilonnage", "Frappe très fort un ennemi.", "ennemi", "special", 3, { degats(1.7) }),
+		passive = contre(
+			"Acharnement",
+			"Plus de dégâts contre un ennemi à moins de la moitié de sa vie.",
+			0.15,
+			0.5
+		),
+	},
+	presse_engrenages = {
+		role = "tank",
+		base = base("Engrenage lourd", "Frappe un ennemi et se protège d'un bouclier.", "ennemi", "coup", {
+			degats(0.8),
+			bouclier(0.5, "soi"),
+		}),
+		speciale = speciale(
+			"Rempart d'acier",
+			"Provoque les ennemis et gagne un gros bouclier.",
+			"soi",
+			"bouclier",
+			4,
+			{
+				statut("provocation", 1, 2, "soi"),
+				bouclier(2.2, "soi"),
+			}
+		),
+		passive = passive("Blindage", "Reçoit moins de dégâts.", "reduction", 0.15, "bouclier"),
+	},
+	atelier_cables = {
+		role = "soigneur",
+		base = base("Décharge", "Frappe un ennemi et soigne l'allié le plus blessé.", "ennemi", "tir", {
+			degats(0.7),
+			soin(0.6, "plusBlesse"),
+		}),
+		speciale = speciale("Rebranchement", "Soigne beaucoup un allié.", "allie", "soin", 3, { soin(2.6) }),
+		passive = passive(
+			"Courant continu",
+			"Soigne l'allié le plus blessé au début de son tour.",
+			"soin_continu",
+			0.35,
+			"soin"
+		),
+	},
+	atelier_moteurs = {
+		role = "attaquant",
+		base = base("Piston", "Frappe un ennemi.", "ennemi", "coup", { degats(1) }),
+		speciale = speciale("Surrégime", "Frappe tous les ennemis.", "ennemis", "special", 3, { degats(0.85) }),
+		passive = passive("Turbo", "Toute l'équipe agit plus tôt.", "vitesse_equipe", 15),
+	},
+	atelier_batteries = {
+		role = "soutien",
+		base = base("Arc électrique", "Frappe un ennemi.", "ennemi", "tir", { degats(1) }),
+		speciale = speciale(
+			"Surcharge",
+			"Un allié inflige beaucoup plus de dégâts pendant 2 tours.",
+			"allie",
+			"special",
+			3,
+			{
+				statut("renforce", 1, 2),
+			}
+		),
+		passive = passive(
+			"Réserve d'énergie",
+			"Toute l'équipe inflige un peu plus de dégâts.",
+			"aura_attaque",
+			0.15
+		),
+	},
+	atelier_capteurs = {
+		role = "soutien",
+		base = base("Impulsion", "Frappe un ennemi.", "ennemi", "tir", { degats(0.9) }),
+		speciale = speciale(
+			"Brouillage",
+			"Étourdit un ennemi : il passe son prochain tour.",
+			"ennemi",
+			"special",
+			3,
+			{
+				degats(1),
+				statut("etourdi", 1, 1),
+			}
+		),
+		passive = contre(
+			"Œil de lynx",
+			"Toute l'équipe frappe plus fort les ennemis étourdis.",
+			0.5,
+			nil,
+			"etourdi",
+			true
+		),
+	},
+	atelier_bras = {
+		role = "tank",
+		base = base("Poing hydraulique", "Frappe un ennemi.", "ennemi", "coup", { degats(1) }),
+		speciale = speciale(
+			"Défi",
+			"Provoque les ennemis et réduit les dégâts qu'il reçoit.",
+			"soi",
+			"bouclier",
+			4,
+			{
+				statut("provocation", 1, 2, "soi"),
+				statut("protege", 0.5, 2, "soi"),
+			}
+		),
+		passive = passive("Riposte", "Renvoie une partie des dégâts reçus.", "epines", 0.2, "coup"),
+	},
+	atelier_chassis = {
+		role = "tank",
+		base = base("Coup de châssis", "Frappe un ennemi et se protège d'un bouclier.", "ennemi", "coup", {
+			degats(0.8),
+			bouclier(0.6, "soi"),
+		}),
+		speciale = speciale("Carapace collective", "Un bouclier pour chaque allié.", "allies", "bouclier", 3, {
+			bouclier(3),
+		}),
+		passive = passive(
+			"Structure renforcée",
+			"Commence le combat avec un bouclier.",
+			"bouclier_initial",
+			0.35,
+			"bouclier"
+		),
+	},
+	atelier_cerveaux = {
+		role = "soigneur",
+		base = base("Onde mentale", "Frappe un ennemi et soigne l'allié le plus blessé.", "ennemi", "tir", {
+			degats(0.7),
+			soin(0.9, "plusBlesse"),
+		}),
+		speciale = speciale("Réparation générale", "Soigne tous les alliés.", "allies", "soin", 4, { soin(2) }),
+		passive = passive("Diagnostic", "Ses soins sont plus forts.", "bonus_soins", 0.2, "soin"),
+	},
+	chaine_robots = {
+		role = "attaquant",
+		base = base("Rivetage", "Frappe un ennemi.", "ennemi", "coup", { degats(1) }),
+		speciale = speciale("Chalumeau", "Brûle tous les ennemis pendant 3 tours.", "ennemis", "special", 4, {
+			degats(0.4),
+			statut("brulure", 0.35, 3),
+		}),
+		passive = contre("Métal en fusion", "Plus de dégâts contre les ennemis brûlés.", 0.15, nil, "brulure"),
+	},
+
+	-- Étage 1 ------------------------------------------------------------------------------------------------------
+	atelier_drones = {
+		role = "attaquant",
+		base = base("Essaim", "Frappe tous les ennemis, un peu.", "ennemis", "tir", { degats(0.45) }),
+		speciale = speciale("Bombardement", "Frappe fort tous les ennemis.", "ennemis", "special", 4, { degats(1.2) }),
+		passive = surCoup("Marquage", "Son essaim rend les ennemis vulnérables.", "vulnerable", 0.15, 1),
+	},
+	atelier_androides = {
+		role = "soigneur",
+		base = base(
+			"Nanosoin",
+			"Frappe un ennemi ; l'allié le plus blessé se régénère 2 tours.",
+			"ennemi",
+			"tir",
+			{
+				degats(0.7),
+				statut("regeneration", 0.8, 2, "plusBlesse"),
+			}
+		),
+		speciale = speciale("Purification", "Soigne tous les alliés et retire leurs malus.", "allies", "soin", 4, {
+			soin(1.4),
+			{ genre = "purifier" },
+		}),
+		passive = passive(
+			"Protocole de maintenance",
+			"Toute l'équipe regagne un peu de vie à chacun de ses tours.",
+			"regeneration_equipe",
+			0.03,
+			"soin"
+		),
+	},
+	atelier_mechas = {
+		role = "tank",
+		base = base("Écrasement", "Frappe un ennemi et l'affaiblit pour 1 tour.", "ennemi", "coup", {
+			degats(0.9),
+			statut("affaibli", 0.2, 1),
+		}),
+		speciale = speciale("Forteresse", "Provoque les ennemis et gagne un gros bouclier.", "soi", "bouclier", 4, {
+			statut("provocation", 1, 2, "soi"),
+			bouclier(1.8, "soi"),
+		}),
+		passive = passive("Intimidation", "Les ennemis infligent moins de dégâts.", "intimidation", 0.07),
+	},
+	atelier_titans = {
+		role = "attaquant",
+		base = base("Marteau titan", "Frappe un ennemi.", "ennemi", "coup", { degats(1) }),
+		speciale = speciale(
+			"Détonation",
+			"Frappe un ennemi et fait exploser d'un coup toute sa brûlure.",
+			"ennemi",
+			"special",
+			3,
+			{
+				degats(1.6),
+				{ genre = "detonation", puissance = 1.5 },
+			}
+		),
+		passive = passive("Colère du titan", "Plus de dégâts sous la moitié de sa vie.", "rage", 0.35),
+	},
+	forge_colosses = {
+		role = "tank",
+		base = base("Fournaise", "Frappe un ennemi et le brûle 2 tours.", "ennemi", "coup", {
+			degats(0.75),
+			statut("brulure", 0.3, 2),
+		}),
+		speciale = speciale(
+			"Mur de flammes",
+			"Provoque les ennemis et réduit les dégâts qu'il reçoit.",
+			"soi",
+			"bouclier",
+			4,
+			{
+				statut("provocation", 1, 2, "soi"),
+				statut("protege", 0.4, 2, "soi"),
+			}
+		),
+		passive = passive("Corps brûlant", "Renvoie une partie des dégâts reçus.", "epines", 0.2, "coup"),
+	},
+	atelier_automates = {
+		role = "soutien",
+		base = base("Clé de réglage", "Frappe un ennemi et le rend vulnérable 2 tours.", "ennemi", "coup", {
+			degats(0.8),
+			statut("vulnerable", 0.3, 2),
+		}),
+		speciale = speciale(
+			"Calibrage",
+			"Tous les alliés infligent plus de dégâts pendant 2 tours.",
+			"allies",
+			"special",
+			4,
+			{
+				statut("renforce", 0.4, 2),
+			}
+		),
+		passive = passive("Synchronisation", "Toute l'équipe agit plus tôt.", "vitesse_equipe", 15),
+	},
+	atelier_exosquelettes = {
+		role = "soutien",
+		base = base("Servo-frappe", "Frappe un ennemi.", "ennemi", "coup", { degats(1) }),
+		speciale = speciale(
+			"Armure assistée",
+			"Un allié gagne un bouclier et frappe plus fort 2 tours.",
+			"allie",
+			"bouclier",
+			3,
+			{
+				bouclier(1.8),
+				statut("renforce", 0.35, 2),
+			}
+		),
+		passive = passive("Renfort", "Ses boucliers sont plus solides.", "bonus_boucliers", 0.25, "bouclier"),
+	},
+	atelier_golems = {
+		role = "tank",
+		base = base("Poing de pierre", "Frappe un ennemi et se protège d'un bouclier.", "ennemi", "coup", {
+			degats(0.9),
+			bouclier(0.9, "soi"),
+		}),
+		speciale = speciale("Séisme", "Frappe tous les ennemis et les affaiblit 2 tours.", "ennemis", "special", 4, {
+			degats(0.9),
+			statut("affaibli", 0.3, 2),
+		}),
+		passive = passive(
+			"Régénération minérale",
+			"Regagne de la vie au début de son tour.",
+			"regeneration",
+			0.1,
+			"soin"
+		),
+	},
+	forge_goliaths = {
+		role = "attaquant",
+		base = base("Lame de forge", "Frappe un ennemi.", "ennemi", "coup", { degats(0.95) }),
+		speciale = speciale(
+			"Exécution",
+			"Frappe très fort, encore plus un ennemi à moins de la moitié de sa vie.",
+			"ennemi",
+			"special",
+			3,
+			{
+				degats(1.5, nil, { valeur = 0.4, sousVie = 0.5 }),
+			}
+		),
+		passive = passive(
+			"Soif de métal",
+			"Regagne une partie des dégâts qu'il inflige.",
+			"vampirisme",
+			0.1,
+			"soin"
+		),
+	},
+
+	-- Étage 2 ------------------------------------------------------------------------------------------------------
+	atelier_cyborgs = {
+		role = "soigneur",
+		base = base("Injection", "Frappe un ennemi et soigne l'allié le plus blessé.", "ennemi", "tir", {
+			degats(0.7),
+			soin(0.7, "plusBlesse"),
+		}),
+		speciale = speciale(
+			"Réanimation",
+			"Relève un allié détruit, et soigne l'allié le plus blessé.",
+			"allies",
+			"soin",
+			4,
+			{
+				{ genre = "relever", puissance = 0.4, sur = "detruit" },
+				soin(2, "plusBlesse"),
+			}
+		),
+		passive = passive("Biomécanique", "Ses soins sont plus forts.", "bonus_soins", 0.2, "soin"),
+	},
+	atelier_sentinelles = {
+		role = "soutien",
+		base = base("Tir de garde", "Frappe un ennemi.", "ennemi", "tir", { degats(1) }),
+		speciale = speciale(
+			"Verrouillage",
+			"Étourdit un ennemi et le rend vulnérable 2 tours.",
+			"ennemi",
+			"special",
+			4,
+			{
+				statut("etourdi", 1, 1),
+				statut("vulnerable", 0.3, 2),
+			}
+		),
+		passive = passive("Vigilance", "Toute l'équipe reçoit moins de dégâts.", "aura_defense", 0.1, "bouclier"),
+	},
+	atelier_gardiens = {
+		role = "tank",
+		base = base("Bouclier frappeur", "Frappe un ennemi et protège l'allié le plus blessé.", "ennemi", "coup", {
+			degats(0.75),
+			bouclier(0.5, "plusBlesse"),
+		}),
+		speciale = speciale(
+			"Garde absolue",
+			"Provoque les ennemis et réduit beaucoup les dégâts qu'il reçoit.",
+			"soi",
+			"bouclier",
+			4,
+			{
+				statut("provocation", 1, 2, "soi"),
+				statut("protege", 0.4, 2, "soi"),
+			}
+		),
+		passive = passive(
+			"Dernier rempart",
+			"Une fois par combat, survit à un coup fatal.",
+			"dernier_rempart",
+			0.1,
+			"bouclier"
+		),
+	},
+	fonderie_geants = {
+		role = "tank",
+		base = base("Coulée", "Frappe un ennemi et le brûle 2 tours.", "ennemi", "coup", {
+			degats(0.75),
+			statut("brulure", 0.3, 2),
+		}),
+		speciale = speciale(
+			"Bain de métal",
+			"Un bouclier pour chaque allié.",
+			"allies",
+			"bouclier",
+			3,
+			{ bouclier(2.6) }
+		),
+		passive = passive("Peau de fonte", "Reçoit moins de dégâts.", "reduction", 0.2, "bouclier"),
+	},
+	forge_leviathans = {
+		role = "attaquant",
+		base = base("Morsure", "Frappe un ennemi.", "ennemi", "coup", { degats(1.05) }),
+		speciale = speciale(
+			"Raz-de-marée",
+			"Frappe tous les ennemis et les affaiblit 2 tours.",
+			"ennemis",
+			"special",
+			4,
+			{
+				degats(0.85),
+				statut("affaibli", 0.2, 2),
+			}
+		),
+		passive = passive("Fureur des profondeurs", "Plus de dégâts sous la moitié de sa vie.", "rage", 0.25),
+	},
+	atelier_mastodontes = {
+		role = "soutien",
+		base = base("Charge", "Frappe un ennemi.", "ennemi", "coup", { degats(1.1) }),
+		speciale = speciale(
+			"Barrissement",
+			"Tous les ennemis infligent beaucoup moins de dégâts 2 tours.",
+			"ennemis",
+			"special",
+			4,
+			{
+				statut("affaibli", 0.5, 2),
+			}
+		),
+		passive = passive("Troupeau", "Toute l'équipe inflige un peu plus de dégâts.", "aura_attaque", 0.1),
+	},
+	atelier_behemoths = {
+		role = "attaquant",
+		base = base("Corne", "Frappe un ennemi.", "ennemi", "coup", { degats(1.15) }),
+		speciale = speciale(
+			"Ravage",
+			"Frappe tous les ennemis, plus fort les vulnérables.",
+			"ennemis",
+			"special",
+			3,
+			{
+				degats(1, nil, { valeur = 0.5, statut = "vulnerable" }),
+			}
+		),
+		passive = contre("Écrasant", "Plus de dégâts contre les ennemis étourdis.", 0.5, nil, "etourdi"),
+	},
+	atelier_hydres = {
+		role = "soigneur",
+		base = base(
+			"Venin régénérant",
+			"Brûle un ennemi 2 tours et soigne l'allié le plus blessé.",
+			"ennemi",
+			"tir",
+			{
+				degats(0.5),
+				statut("brulure", 0.35, 2),
+				soin(0.9, "plusBlesse"),
+			}
+		),
+		speciale = speciale(
+			"Têtes multiples",
+			"Soigne tous les alliés et les régénère 2 tours.",
+			"allies",
+			"soin",
+			4,
+			{
+				soin(1.2),
+				statut("regeneration", 0.3, 2),
+			}
+		),
+		passive = passive("Repousse", "Regagne de la vie au début de son tour.", "regeneration", 0.05, "soin"),
+	},
+	forge_dragons = {
+		role = "attaquant",
+		base = base("Souffle", "Brûle tous les ennemis 2 tours.", "ennemis", "tir", {
+			degats(0.55),
+			statut("brulure", 0.15, 2),
+		}),
+		speciale = speciale(
+			"Embrasement",
+			"Frappe tous les ennemis et fait exploser leurs brûlures.",
+			"ennemis",
+			"special",
+			4,
+			{
+				degats(0.7),
+				{ genre = "detonation", puissance = 2 },
+			}
+		),
+		passive = contre("Cœur de forge", "Plus de dégâts contre les ennemis brûlés.", 0.3, nil, "brulure"),
+	},
+}
+
+local function e(robot: string, niveau: number): EnnemiEtape
+	return { robot = robot, niveau = niveau, boss = false }
+end
+local function b(robot: string, niveau: number): EnnemiEtape
+	return { robot = robot, niveau = niveau, boss = true }
 end
 
-local function niveau(ennemis: { Ennemi }, secondes: number, trophees: number, pieces: number): NiveauCombat
-	return { ennemis = ennemis, secondes = secondes, trophees = trophees, pieces = pieces }
-end
-
--- Les niveaux, de plus en plus durs ; un boss aux niveaux 5 et 10. En ajouter = une entrée de plus.
--- `secondes` : la 1re victoire rapporte environ l'achat que le joueur s'apprête à faire quand le niveau devient
--- accessible (calibré par « Gains des combats » dans tests/partage/Equilibrage.spec.luau : si les prix ou le rythme
--- des achats changent, ce test dit lesquelles refaire).
-local NIVEAUX: { NiveauCombat } = {
-	niveau({ ennemi("presse_boulons", 0.6), ennemi("presse_boulons", 0.6), ennemi("presse_boulons", 0.6) }, 8, 10, 10),
-	niveau({ ennemi("presse_engrenages", 1), ennemi("presse_boulons", 1), ennemi("atelier_cables", 1) }, 12, 15, 15),
-	niveau(
-		{ ennemi("atelier_moteurs", 1.25), ennemi("atelier_cables", 1.25), ennemi("atelier_moteurs", 1.25) },
-		12,
-		20,
-		20
-	),
-	niveau(
-		{ ennemi("atelier_batteries", 1.25), ennemi("atelier_capteurs", 1.25), ennemi("atelier_batteries", 1.25) },
-		15,
-		25,
-		25
-	),
-	niveau({ boss("atelier_capteurs", 1.25) }, 15, 50, 50),
-	niveau(
-		{ ennemi("atelier_chassis", 1.25), ennemi("atelier_bras", 1.25), ennemi("atelier_chassis", 1.25) },
-		14,
-		30,
-		35
-	),
-	niveau(
-		{ ennemi("atelier_cerveaux", 1.25), ennemi("atelier_chassis", 1.25), ennemi("atelier_cerveaux", 1.25) },
-		12,
-		35,
-		40
-	),
-	niveau(
-		{ ennemi("chaine_robots", 1.25), ennemi("atelier_cerveaux", 1.25), ennemi("chaine_robots", 1.25) },
-		20,
-		40,
-		45
-	),
-	niveau(
-		{ ennemi("atelier_drones", 1.25), ennemi("atelier_androides", 1.25), ennemi("atelier_drones", 1.25) },
-		11,
-		45,
-		50
-	),
-	niveau({ boss("atelier_mechas", 1), ennemi("atelier_titans", 1), ennemi("atelier_titans", 1) }, 7, 100, 100),
+-- Les 30 étapes, 10 par chapitre (chapitre 1 : robots du rez-de-chaussée ; 2 : étage 1 ; 3 : étage 2), boss à la 10e
+-- de chaque chapitre. Les ennemis montent en niveau (1 à 10), pas en statistiques : ce sont les mêmes règles que les
+-- robots du joueur. Équilibrage « plus dur » : à partir du chapitre 2 les ennemis ont 1 niveau de plus (10 au plus), le
+-- dernier boss est plus fort que ses deux alliés (niveau 9) ; il faut améliorer les capacités et changer d'équipe
+-- (simulation : tests/partage/EquilibrageCombat.spec.luau, environ 50 combats avec la même équipe). Un chapitre s'ouvre quand le joueur a débloqué au moins un robot de son étage
+-- (ProgressionCombat.refusLancement). Le boss se met en premier (emplacement central).
+local ETAPES: { Etape } = {
+	-- Chapitre 1 : le rez-de-chaussée
+	{ chapitre = 1, ennemis = { e("presse_boulons", 1), e("presse_engrenages", 1) } }, -- deux ennemis pour commencer
+	{ chapitre = 1, ennemis = { e("atelier_cables", 1), e("atelier_moteurs", 1) } },
+	{ chapitre = 1, ennemis = { e("atelier_moteurs", 2), e("atelier_batteries", 1), e("presse_engrenages", 2) } },
+	{ chapitre = 1, ennemis = { e("atelier_bras", 2), e("atelier_capteurs", 2), e("atelier_moteurs", 2) } },
+	{ chapitre = 1, ennemis = { e("atelier_chassis", 2), e("atelier_cables", 2), e("presse_boulons", 3) } },
+	{ chapitre = 1, ennemis = { e("atelier_bras", 3), e("atelier_batteries", 3), e("chaine_robots", 3) } },
+	{ chapitre = 1, ennemis = { e("atelier_chassis", 3), e("atelier_cerveaux", 3), e("atelier_moteurs", 3) } },
+	{ chapitre = 1, ennemis = { e("presse_engrenages", 3), e("atelier_capteurs", 4), e("chaine_robots", 4) } },
+	{ chapitre = 1, ennemis = { e("atelier_bras", 4), e("atelier_cerveaux", 4), e("presse_boulons", 4) } },
+	{ chapitre = 1, ennemis = { b("chaine_robots", 4), e("atelier_chassis", 4), e("atelier_cables", 4) } },
+	-- Chapitre 2 : l'étage 1
+	{ chapitre = 2, ennemis = { e("atelier_mechas", 5), e("atelier_drones", 5), e("atelier_titans", 5) } },
+	{ chapitre = 2, ennemis = { e("forge_colosses", 5), e("atelier_androides", 5), e("atelier_drones", 6) } },
+	{ chapitre = 2, ennemis = { e("atelier_golems", 6), e("atelier_automates", 6), e("forge_goliaths", 6) } },
+	{ chapitre = 2, ennemis = { e("atelier_mechas", 6), e("atelier_exosquelettes", 6), e("atelier_titans", 6) } },
+	{ chapitre = 2, ennemis = { e("forge_colosses", 6), e("atelier_androides", 7), e("forge_goliaths", 7) } },
+	{ chapitre = 2, ennemis = { e("atelier_golems", 7), e("atelier_automates", 7), e("atelier_drones", 7) } },
+	{ chapitre = 2, ennemis = { e("atelier_mechas", 7), e("atelier_androides", 7), e("atelier_titans", 7) } },
+	{ chapitre = 2, ennemis = { e("forge_colosses", 7), e("atelier_exosquelettes", 8), e("forge_goliaths", 8) } },
+	{ chapitre = 2, ennemis = { e("atelier_golems", 8), e("atelier_androides", 8), e("atelier_drones", 8) } },
+	{ chapitre = 2, ennemis = { b("forge_goliaths", 8), e("atelier_mechas", 8), e("atelier_androides", 8) } },
+	-- Chapitre 3 : l'étage 2
+	{ chapitre = 3, ennemis = { e("atelier_gardiens", 8), e("forge_leviathans", 8), e("atelier_cyborgs", 8) } },
+	{ chapitre = 3, ennemis = { e("fonderie_geants", 8), e("atelier_sentinelles", 8), e("atelier_behemoths", 9) } },
+	{ chapitre = 3, ennemis = { e("atelier_gardiens", 9), e("atelier_mastodontes", 9), e("forge_dragons", 9) } },
+	{ chapitre = 3, ennemis = { e("fonderie_geants", 9), e("atelier_hydres", 9), e("forge_leviathans", 9) } },
+	{ chapitre = 3, ennemis = { e("atelier_gardiens", 9), e("atelier_sentinelles", 10), e("atelier_behemoths", 10) } },
+	{ chapitre = 3, ennemis = { e("fonderie_geants", 10), e("atelier_cyborgs", 10), e("forge_dragons", 10) } },
+	{ chapitre = 3, ennemis = { e("atelier_gardiens", 10), e("atelier_mastodontes", 10), e("forge_leviathans", 10) } },
+	{ chapitre = 3, ennemis = { e("fonderie_geants", 10), e("atelier_hydres", 10), e("atelier_behemoths", 10) } },
+	{ chapitre = 3, ennemis = { e("atelier_gardiens", 10), e("atelier_cyborgs", 10), e("forge_dragons", 10) } },
+	{ chapitre = 3, ennemis = { b("forge_dragons", 10), e("fonderie_geants", 9), e("atelier_hydres", 8) } },
 }
 
 Reglages.COMBAT = {
-	equipe = 3, -- robots par équipe ; un même type peut revenir plusieurs fois
-	dureeMax = 60, -- s : au-delà, défaite
-	partRejouer = 0.25, -- part des pièces d'un niveau déjà gagné (arrondie vers le bas, 1 au moins)
-	delaiDemande = 1, -- s au moins entre deux demandes d'un même joueur (lancer, améliorer) ; les autres sont ignorées
-	retour = 3, -- s après la fin du combat avant de ramener le joueur sur sa parcelle
+	equipe = 3, -- robots par équipe, tous différents
+	niveauMax = 10, -- niveau des robots, de 1 à 10
+	mancheMax = 30, -- au-delà de cette manche (tour de tous les vivants), le combat est perdu
+	delaiDemande = 0.5, -- s au moins entre deux demandes d'un même joueur (chaque remote compté à part) ; les autres ignorées
+	-- Rythme (côté serveur : il attend ce temps avant le tour suivant ; le client y cale ses animations), divisé par 2 en
+	-- vitesse x2.
+	dureeAction = 1.2, -- s : une capacité jouée (animation d'environ 1 s)
+	dureeTour = 0.6, -- s : un tour passé (étourdi) ou des effets de début de tour (brûlure, régénération)
+	dureeDebut = 2, -- s : présentation des combattants avant le premier tour
+	-- Statistiques au niveau 1, par rôle ; vie et attaque x(1 + parNiveau x (niveau - 1)). Vitesse : ordre des tours dans
+	-- une manche (la plus grande d'abord ; à égalité, le joueur, puis l'emplacement).
+	roles = {
+		tank = { vie = 150, attaque = 14, vitesse = 80 },
+		attaquant = { vie = 100, attaque = 19, vitesse = 110 },
+		soigneur = { vie = 110, attaque = 15, vitesse = 95 },
+		soutien = { vie = 120, attaque = 17, vitesse = 100 },
+	} :: { [Role]: StatsRole },
+	parNiveau = 0.15,
+	facteurDegats = 1.3, -- multiplie tous les dégâts des capacités (pas les soins ni les boucliers) : raccourcit les combats
+	-- Surchauffe : à partir de la manche `debut`, tous les dégâts gagnent +parManche par manche (empêche les combats
+	-- sans fin entre équipes qui se soignent et se protègent).
+	surchauffe = { debut = 10, parManche = 0.15 },
+	boss = { vie = 2.5, attaque = 1.3 }, -- multiplicateurs d'un boss
+	-- Améliorations des capacités, payées en pièces de combat : rang 0 à rangMax par capacité ; chaque rang ajoute
+	-- `bonus` à la puissance de ses effets (dégâts, soins, boucliers, valeurs des statuts ; valeur de la passive).
 	amelioration = {
-		bonus = 0.1, -- +10 % de vie et d'attaque de base par niveau d'amélioration
-		coutBase = 10, -- pièces de combat pour passer du niveau 0 au niveau 1
-		croissance = 1.5, -- le coût de chaque niveau suivant est multiplié par ceci (arrondi vers le bas)
+		rangMax = 5,
+		bonus = 0.1,
+		coutBase = 20, -- pièces pour passer du rang 0 au rang 1
+		croissance = 1.6, -- coût du rang suivant multiplié par ceci (arrondi vers le bas)
 	},
-	boss = {
-		vie = 5, -- multiplicateurs appliqués en plus de la force
-		attaque = 1.5,
+	-- XP pour passer du niveau n au suivant : floor(xpBase x xpCroissance ^ (n - 1)).
+	xpBase = 90,
+	xpCroissance = 1.5,
+	-- Gains d'une victoire à l'étape e (chaque robot engagé reçoit toute l'XP ; le boss : x recompenses.boss) :
+	recompenses = {
+		xp = { base = 30, parEtape = 8 }, -- XP = base + parEtape x e, première victoire comme rejouée
+		pieces = { base = 14, parEtape = 4 }, -- pièces de combat, première victoire ; rejouée : x partRejouer
+		partRejouer = 0.35, -- arrondie vers le bas, 1 au moins
+		boss = 2, -- l'étape d'un boss : XP et pièces x2
+		secondes = 5, -- argent d'usine de la première victoire : revenu par seconde x ceci ; rejouer n'en donne pas
 	},
-	-- Statistiques de base de chaque type de robot : plus sa machine est chère, plus il est fort (vie et dégâts par
-	-- seconde x1,25 par rang). Trois profils tournent : normal (1 coup/s), rapide (2 coups/s, coups deux fois plus
-	-- faibles), lourd (0,5 coup/s, coups deux fois plus forts).
-	robots = {
-		presse_boulons = { vie = 300, attaque = 10, cadence = 1 },
-		presse_engrenages = { vie = 375, attaque = 6, cadence = 2 },
-		atelier_cables = { vie = 468, attaque = 31, cadence = 0.5 },
-		atelier_moteurs = { vie = 585, attaque = 20, cadence = 1 },
-		atelier_batteries = { vie = 732, attaque = 12, cadence = 2 },
-		atelier_capteurs = { vie = 915, attaque = 61, cadence = 0.5 },
-		atelier_bras = { vie = 1143, attaque = 38, cadence = 1 },
-		atelier_chassis = { vie = 1431, attaque = 24, cadence = 2 },
-		atelier_cerveaux = { vie = 1788, attaque = 119, cadence = 0.5 },
-		chaine_robots = { vie = 2235, attaque = 75, cadence = 1 },
-		atelier_drones = { vie = 2793, attaque = 47, cadence = 2 },
-		atelier_androides = { vie = 3492, attaque = 233, cadence = 0.5 },
-		atelier_mechas = { vie = 4365, attaque = 146, cadence = 1 },
-		atelier_titans = { vie = 5457, attaque = 91, cadence = 2 },
-		forge_colosses = { vie = 6822, attaque = 455, cadence = 0.5 },
-		atelier_automates = { vie = 8527, attaque = 284, cadence = 1 },
-		atelier_exosquelettes = { vie = 10658, attaque = 178, cadence = 2 },
-		atelier_golems = { vie = 13323, attaque = 888, cadence = 0.5 },
-		forge_goliaths = { vie = 16653, attaque = 555, cadence = 1 },
-		atelier_cyborgs = { vie = 20817, attaque = 347, cadence = 2 },
-		atelier_sentinelles = { vie = 26021, attaque = 1735, cadence = 0.5 },
-		atelier_gardiens = { vie = 32526, attaque = 1084, cadence = 1 },
-		fonderie_geants = { vie = 40658, attaque = 678, cadence = 2 },
-		forge_leviathans = { vie = 50822, attaque = 3388, cadence = 0.5 },
-		atelier_mastodontes = { vie = 63527, attaque = 2118, cadence = 1 },
-		atelier_behemoths = { vie = 79409, attaque = 1323, cadence = 2 },
-		atelier_hydres = { vie = 99262, attaque = 6617, cadence = 0.5 },
-		forge_dragons = { vie = 124077, attaque = 4136, cadence = 1 },
-	} :: { [string]: Statistiques },
-	niveaux = NIVEAUX,
+	robots = ROBOTS,
+	etapes = ETAPES,
 }
 
 return Reglages

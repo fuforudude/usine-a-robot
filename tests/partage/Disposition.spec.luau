@@ -906,12 +906,20 @@ return function()
 		end)
 
 		it(
-			"a la place de chaque robot et de la tribune dans l'arène, assez d'emplacements pour chaque niveau",
+			"a la place de chaque robot et de la tribune dans l'arène, assez d'emplacements pour chaque étape",
 			function()
 				local arene = Disposition.ARENE
 				expect(#arene.joueurs).to.equal(Reglages.COMBAT.equipe)
-				for _, niveau in Reglages.COMBAT.niveaux do
-					expect(#niveau.ennemis <= #arene.ennemis).to.equal(true)
+				expect(#arene.ennemis).to.equal(Reglages.COMBAT.equipe)
+				for _, etape in Reglages.COMBAT.etapes do
+					expect(#etape.ennemis <= #arene.ennemis).to.equal(true)
+				end
+				-- Deux robots voisins (boss compris, à 2 x echelle) ne se touchent pas : 2,4 studs de côté à l'échelle 1.
+				local cote = 2.4 * arene.echelle
+				for _, liste in { arene.joueurs, arene.ennemis } do
+					for k = 2, #liste do
+						expect(math.abs(liste[k].x - liste[1].x) >= cote * 1.5 + 1).to.equal(true)
+					end
 				end
 				for _, liste in { arene.joueurs, arene.ennemis } do
 					for _, p in liste do

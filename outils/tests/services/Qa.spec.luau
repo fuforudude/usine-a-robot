@@ -77,15 +77,16 @@ return function()
 				ok(
 					b,
 					'{ action = "regler", argent = 50, collecteur = 12, achats = { "presse_engrenages" }, '
-						.. "combat = { niveauMax = 3, pieces = 40, ameliorations = { presse_boulons = 2 } } }"
+						.. "combat = { etapeMax = 3, pieces = 40, robots = { presse_boulons = { niveau = 4, rangs = { base = 2 } } } } }"
 				)
 				local profil = Donnees.obtenir(joueur)
 				expect(profil.argent).to.equal(50) -- la parcelle est passée sur une sauvegarde neuve simulée
 				expect(profil.collecteur).to.equal(12)
 				expect(profil.achats.presse_engrenages).to.equal(true)
 				expect(profil.achats.presse_boulons).to.equal(true) -- l'achat offert reste
-				expect(profil.combat.niveauMax).to.equal(3)
-				expect(profil.combat.ameliorations.presse_boulons).to.equal(2)
+				expect(profil.combat.etapeMax).to.equal(3)
+				expect(profil.combat.robots.presse_boulons.niveau).to.equal(4)
+				expect(profil.combat.robots.presse_boulons.rangs.base).to.equal(2)
 				expect(joueur.attributs.QaMock).to.equal(true)
 				expect(b.batiments[1].presse_engrenages.Parent).to.be.ok()
 				expect(b.base.Joueur_1.Data.argent).to.equal(777)
@@ -98,7 +99,7 @@ return function()
 					'{ action = "regler", argent = -1 }',
 					'{ action = "regler", etages = 99 }',
 					'{ action = "regler", achats = { "inconnu" } }',
-					'{ action = "regler", combat = { niveauMax = 1.5 } }',
+					'{ action = "regler", combat = { etapeMax = 1.5 } }',
 				}
 			do
 				expect(qa(b, commande).erreur ~= nil).to.equal(true)
@@ -127,14 +128,14 @@ return function()
 			expect(Regles.etageComplet(1, profil.achats)).to.equal(true)
 			expect(profil.argent).to.equal(5)
 			expect(b.etages[1][1].Parent).to.be.ok()
-			expect(profil.combat.niveauMax).to.equal(0)
+			expect(profil.combat.etapeMax).to.equal(0)
 		end)
 
-		essai("etat tout_debloque : tous les étages et tous les niveaux de combat", function(b, joueur, Donnees)
+		essai("etat tout_debloque : tous les étages et toutes les étapes de combat", function(b, joueur, Donnees)
 			ok(b, '{ action = "etat", nom = "tout_debloque" }')
 			local profil = Donnees.obtenir(joueur)
 			expect(profil.etages).to.equal(#Reglages.ETAGES)
-			expect(profil.combat.niveauMax).to.equal(#Reglages.COMBAT.niveaux)
+			expect(profil.combat.etapeMax).to.equal(#Reglages.COMBAT.etapes)
 			for _, achat in Reglages.CATALOGUE do
 				expect(profil.achats[achat.id]).to.equal(true)
 			end
@@ -180,7 +181,7 @@ return function()
 					expect(Regles.etageComplet(0, profil.achats)).to.equal(true)
 					expect(profil.collecteur).to.equal(0)
 					expect(profil.etages).to.equal(0)
-					expect(profil.combat.niveauMax).to.equal(0)
+					expect(profil.combat.etapeMax).to.equal(0)
 					expect(joueur.renvoi).never.to.be.ok()
 					expect(#b.avertissements).to.equal(0)
 				end
