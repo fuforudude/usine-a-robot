@@ -52,12 +52,28 @@ return function()
 			expect(math.abs(etroit.position.z) < 200).to.equal(true)
 		end)
 
-		it("regarde le ring depuis la tribune (côté -Z, en plongée, centré sur l'axe)", function()
+		it("regarde le ring depuis la tribune, le long de la ligne de visée de ARENE.camera", function()
+			local vue = Disposition.ARENE.camera
 			local c = CameraCombat.cadrer(705 / 338)
 			expect(c.position.x).to.equal(0)
 			expect(c.position.z < Disposition.ARENE.joueurs[1].z).to.equal(true)
 			expect(c.position.y > c.cible.y).to.equal(true)
-			expect(math.abs(c.cible.x) < 1e-9 and math.abs(c.cible.z) < 1e-9).to.equal(true)
+			expect(c.cible.x == vue.cible.x and c.cible.y == vue.cible.y and c.cible.z == vue.cible.z).to.equal(true)
+			-- même direction que la caméra de World (produit en croix nul dans le plan YZ)
+			local d1 = { y = c.position.y - c.cible.y, z = c.position.z - c.cible.z }
+			local d2 = { y = vue.position.y - vue.cible.y, z = vue.position.z - vue.cible.z }
+			expect(math.abs(d1.y * d2.z - d1.z * d2.y) < 1e-6).to.equal(true)
+		end)
+
+		it("couvre les robots à l'échelle de l'arène, le boss au double, et leur barre de vie", function()
+			local arene = Disposition.ARENE
+			local plusHaut, zMax, xMax = 0, -math.huge, 0
+			for _, coin in CameraCombat.boite() do
+				plusHaut, zMax, xMax = math.max(plusHaut, coin.y), math.max(zMax, coin.z), math.max(xMax, coin.x)
+			end
+			expect(plusHaut >= 2.4 * arene.echelle * 2 + 1).to.equal(true)
+			expect(zMax >= arene.ennemis[1].z + 2.4 * arene.echelle).to.equal(true) -- l'arrière du boss
+			expect(xMax >= arene.ennemis[2].x + 1.2 * arene.echelle).to.equal(true)
 		end)
 
 		it("supporte un rapport absurde sans planter", function()
