@@ -169,9 +169,6 @@ function PoseTD.arreter()
 		modele:Destroy()
 		modele = nil
 	end
-	if viseur then
-		viseur.Enabled = false
-	end
 	robot, surbrillance, point = nil, nil, nil
 	PoseTD.montrerPortee(nil)
 end
@@ -198,9 +195,6 @@ function PoseTD.commencer(p: VueTowerDefense.Partie, id: string)
 	if racine then
 		local devant = racine.Position + racine.CFrame.LookVector * DEVANT - LectureTD.origine()
 		colonne, rangee = ReglesTowerDefense.caseProche(devant.X, devant.Z)
-	end
-	if viseur then
-		viseur.Enabled = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 	end
 	boucle = RunService.RenderStepped:Connect(image)
 	image()

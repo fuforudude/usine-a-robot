@@ -168,10 +168,10 @@ function BarreTD.monter(a: Actions)
 		end)
 	end)
 
-	suivante = bouton(neuf, "Suivante", Textes.tdSuivante, Style.COULEURS.orange, Vector2.new(190, 46), 1, a.suivante)
+	suivante = bouton(neuf, "Suivante", Textes.tdSuivante, Style.COULEURS.orange, Vector2.new(190, 44), 1, a.suivante)
 	local s = (suivante :: BoutonComposant.Bouton).racine
 	s.AnchorPoint = Vector2.new(0.5, 0)
-	s.Position = UDim2.new(0.5, 0, 0, 68)
+	s.Position = UDim2.new(0.5, 0, 0, 64)
 
 	local bas = Vector2.new(0.5, 1)
 	equipe = rangee(neuf, "Equipe", bas, UDim2.new(0.5, 0, 1, -6), UDim2.fromOffset(360, 72))
@@ -184,15 +184,15 @@ function BarreTD.monter(a: Actions)
 	local fiche = Cadre.panneau(neuf, "Robot", { rivets = false })
 	fiche.racine.AnchorPoint = bas
 	fiche.racine.Position = UDim2.new(0.5, 0, 1, -84)
-	fiche.racine.Size = UDim2.fromOffset(410, 90)
+	fiche.racine.Size = UDim2.fromOffset(376, 84)
 	local titre =
 		Style.texte(fiche.contenu, "Titre", "", { titre = true, contour = 1.5, tailleMin = 11, tailleMax = 17 })
 	titre.Size = UDim2.new(1, -12, 0, 24)
 	titre.Position = UDim2.fromOffset(6, 2)
 	local choix = rangee(fiche.contenu, "Choix", Vector2.zero, UDim2.fromOffset(0, 29), UDim2.new(1, 0, 0, 50))
-	renforcer = bouton(choix, "Renforcer", "", Style.COULEURS.accent, Vector2.new(160, 46), 1, a.renforcer)
-	vendre = bouton(choix, "Vendre", "", Style.COULEURS.orange, Vector2.new(130, 46), 2, a.vendre)
-	fermer = bouton(choix, "Fermer", Textes.tdFermer, Style.COULEURS.fondClair, Vector2.new(88, 46), 3, a.fermer)
+	renforcer = bouton(choix, "Renforcer", "", Style.COULEURS.accent, Vector2.new(150, 46), 1, a.renforcer)
+	vendre = bouton(choix, "Vendre", "", Style.COULEURS.orange, Vector2.new(120, 46), 2, a.vendre)
+	fermer = bouton(choix, "Fermer", Textes.tdFermer, Style.COULEURS.fondClair, Vector2.new(80, 46), 3, a.fermer)
 	panneau, panneauTitre = fiche.racine, titre
 
 	neuf.Parent = Style.interfaceJoueur()

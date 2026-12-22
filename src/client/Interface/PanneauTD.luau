@@ -1,12 +1,13 @@
 --!strict
 -- Panneau du classement du mode infini (part taguée PanneauClassement, place centrale) : une colonne par carte, les
--- meilleurs en solo. ClassementTD donne { [carte]: { LigneClassement } }, déjà triées par le serveur.
+-- meilleurs en solo. les listes arrivent triées du serveur.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Disposition = require(ReplicatedStorage.Partage.Disposition)
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
 local Remotes = require(ReplicatedStorage.Partage.Remotes)
+local ReglesTowerDefense = require(ReplicatedStorage.Partage.ReglesTowerDefense)
 local Style = require(script.Parent.Style)
 local Textes = require(script.Parent.Textes)
 
@@ -15,7 +16,7 @@ local TD = Reglages.TOWER_DEFENSE
 local PanneauTD = {}
 
 local panneaux: { [Instance]: SurfaceGui } = {}
-local classement: { { any } } = {}
+local classement: ReglesTowerDefense.ClassementTD = {}
 local connexions: { RBXScriptConnection } = {}
 local fil: thread? = nil
 
