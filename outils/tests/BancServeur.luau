@@ -43,6 +43,7 @@ function Banc.nouveau(options)
 		avertissements = {},
 		envois = {}, -- { nom, joueur ou "tous", arguments… }
 		base = {},
+		task = nil, -- le `task` du faux Roblox (horloge du banc)
 		pannes = 0, -- nombre de prochains appels au DataStore qui échouent
 		ordonnes = {}, -- OrderedDataStore : { [nom] = { [clé] = nombre } }
 		ecrituresOrdonnees = 0, -- appels UpdateAsync aux OrderedDataStore, réussis ou non
@@ -90,6 +91,7 @@ function Banc.nouveau(options)
 			return coroutine.yield()
 		end,
 	}
+	banc.task = task
 
 	--- Fait passer `duree` secondes ; 0 : traite seulement les événements en attente.
 	function banc.avancer(duree)

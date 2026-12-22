@@ -1209,8 +1209,8 @@ Reglages.COMBAT = {
 }
 
 -- Tower defense (spec 2026-12-22-tower-defense) ------------------------------------------------------------------------
--- VALEURS PROVISOIRES : tout chiffre de cette section qui n'est pas marqué « spec » est une première valeur plausible,
--- à régler avec le moteur (simulation) puis à faire valider par l'utilisateur. La forme, elle, est le contrat.
+-- VALEURS RÉGLÉES PAR SIMULATION, à faire valider en jeu par l'utilisateur : tout chiffre de cette section qui n'est pas
+-- marqué « spec ». Après un changement : EquilibrageTowerDefense.spec, puis « lourd node outils/equilibrage/tower-defense.mjs ».
 -- Plan des terrains : Disposition.TOWER_DEFENSE ; règles : partage/ReglesTowerDefense ; remotes : partage/Remotes.
 --
 -- Un robot posé garde sa progression des combats : ses dégâts et ses soins sont une part (puissance) de l'attaque de
@@ -1259,7 +1259,7 @@ export type CarteTD = {
 	vagues: { VagueTD },
 }
 
--- Les 15 vagues d'une carte (provisoires) à partir de ses robots corrompus par rôle : attaquants dès la 1re, tanks dès la
+-- Les 15 vagues d'une carte à partir de ses robots corrompus par rôle : attaquants dès la 1re, tanks dès la
 -- 3e, soigneurs dès la 5e, soutiens dès la 7e, boss à la 15e (spec).
 local function vagues(attaquants: { string }, tanks: { string }, soigneur: string, soutien: string, boss: string)
 	local liste: { VagueTD } = {}

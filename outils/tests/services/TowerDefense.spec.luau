@@ -523,6 +523,74 @@ return function()
 		end)
 	end)
 
+	describe("Pendant le chargement du terrain", function()
+		-- Joueur arrivé, dont le terrain met `delai` s à charger.
+		local function lent(b, id, delai)
+			local joueur, racine = arrive(b, id)
+			joueur.RequestStreamAroundAsync = function()
+				b.task.wait(delai) -- horloge du banc
+			end
+			return joueur, racine
+		end
+
+		essai("quitter annule tout : ni partie, ni gains, ni terrain", function(b)
+			local joueur, racine = lent(b, 1, 3)
+			b.envoyer(joueur, "LancerTD", 1, false, EQUIPE)
+			b.avancer(1)
+			b.envoyer(joueur, "QuitterTD")
+			b.avancer(5)
+			expect(#evenements(b, joueur)).to.equal(0)
+			expect(#terrains(b)).to.equal(0)
+			expect(pres(racine, PARCELLE_1)).to.equal(true)
+		end)
+
+		essai("coop : la partie attend tout le monde, et commence sans celui qui s'est déconnecté", function(b)
+			local un, deux, trois = lent(b, 1, 1), lent(b, 2, 4), lent(b, 3, 4)
+			for _, joueur in { un, deux, trois } do
+				b.envoyer(joueur, "RejoindreSalleTD", 1, false, EQUIPE)
+			end
+			b.avancer(TD.salle.delai + 2)
+			expect(#evenements(b, un)).to.equal(0)
+			b.partir(trois)
+			b.avancer(3)
+			expect(#dernier(b, un, "debut").joueurs).to.equal(2)
+			expect(dernier(b, deux, "debut")).to.be.ok()
+		end)
+
+		essai("relancer pendant le retour à l'usine emmène au nouveau terrain", function(b)
+			local joueur, racine = lent(b, 1, 2)
+			b.envoyer(joueur, "LancerTD", 1, false, EQUIPE)
+			b.avancer(3)
+			b.envoyer(joueur, "QuitterTD")
+			b.avancer(1)
+			b.envoyer(joueur, "LancerTD", 1, false, EQUIPE)
+			b.avancer(4)
+			expect(#evenements(b, joueur, "debut")).to.equal(2)
+			expect(#terrains(b)).to.equal(1)
+			expect(pres(racine, apparition(terrains(b)[1].attributs.EmplacementTD))).to.equal(true)
+		end)
+
+		essai("un joueur entre deux terrains n'empêche pas le sixième de partir", function(b)
+			local joueurs = {}
+			for id = 1, 6 do
+				joueurs[id] = lent(b, id, if id == 1 then 3 else 0)
+				profil(b, joueurs[id]).towerDefense.cartesFinies = 1
+				if id < 6 then
+					b.envoyer(joueurs[id], "LancerTD", 1, false, EQUIPE)
+				end
+			end
+			b.avancer(3)
+			jusquaFin(b, joueurs[1], 300)
+			b.envoyer(joueurs[1], "LancerTD", 2, false, EQUIPE)
+			expect(#terrains(b)).to.equal(6)
+			b.envoyer(joueurs[6], "LancerTD", 1, false, EQUIPE)
+			b.avancer(4)
+			expect(#evenements(b, joueurs[1], "debut")).to.equal(2)
+			expect(dernier(b, joueurs[6], "debut")).to.be.ok()
+			expect(#terrains(b)).to.equal(6)
+		end)
+	end)
+
 	describe("Refus", function()
 		essai("ignore en silence toute entrée malformée, et une rafale", function(b)
 			local joueur = arrive(b)

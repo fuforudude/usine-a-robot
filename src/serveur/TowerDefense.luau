@@ -395,11 +395,20 @@ local function partirEnPartie(groupe: { Place }, carte: number, infini: boolean,
 
 	local emplacement = emplacementLibre()
 	if not emplacement then
-		-- Six terrains occupés : au moins un l'est par ce groupe (écran de fin), il est libéré d'abord.
+		-- Six terrains occupés : libère ceux que ce groupe quitte (écran de fin), et ceux de joueurs déjà en route ailleurs
+		-- (chargement). Il en reste au plus un par joueur hors du groupe, donc une place.
 		for _, place in groupe do
 			local ancienne = sessions[place.joueur].partie
 			if ancienne then
 				oterDuTerrain(place.joueur, ancienne)
+			end
+		end
+		for _, occupee in table.clone(parties) do
+			for joueur in table.clone(occupee.membres) do
+				local session = sessions[joueur]
+				if not session or session.partie ~= occupee or session.retour then
+					oterDuTerrain(joueur, occupee)
+				end
 			end
 		end
 		emplacement = emplacementLibre()
