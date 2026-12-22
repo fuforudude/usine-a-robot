@@ -23,6 +23,7 @@ local ChoixEquipe = require(script.Parent.ChoixEquipe)
 local FinTour = require(script.Parent.FinTour)
 local MenuRadial = require(script.Parent.MenuRadial)
 local Ressources = require(script.Parent.Ressources)
+local SalleTD = require(script.Parent.SalleTD)
 local Style = require(script.Parent.Style)
 local Textes = require(script.Parent.Textes)
 
@@ -78,8 +79,8 @@ local function colorerVitesse()
 	end
 end
 
---- L'arène se vide et l'usine revient : caméra, ressources, inventaire, barre.
-local function retourUsine()
+--- L'arène se vide : caméra, écrans et barre du combat. Ne touche ni au HUD ni à l'inventaire.
+local function viderArene()
 	enCombat = false
 	choixEnvoye += 1
 	lecture.vider()
@@ -87,6 +88,11 @@ local function retourUsine()
 	FinTour.cacher()
 	LectureTour.nettoyer()
 	montrerBarre(false)
+end
+
+--- L'arène se vide et l'usine revient.
+local function retourUsine()
+	viderArene()
 	Ressources.rendre()
 end
 
@@ -96,7 +102,7 @@ local function quitter()
 end
 
 local function ouvrirChoix()
-	if enCombat or AmeliorationRobots.estOuvert() then
+	if enCombat or AmeliorationRobots.estOuvert() or SalleTD.estOuvert() then
 		return
 	end
 	ChoixEquipe.afficher()
@@ -321,6 +327,16 @@ function CombatTour.afficher() end
 function CombatTour.cacher()
 	ChoixEquipe.cacher()
 	AmeliorationRobots.cacher()
+end
+
+--- Une partie de tower defense commence : les écrans des combats se ferment sans rien rendre de l'usine.
+function CombatTour.ceder()
+	CombatTour.cacher()
+	if enCombat then
+		viderArene()
+	else
+		FinTour.cacher()
+	end
 end
 
 function CombatTour.detruire()

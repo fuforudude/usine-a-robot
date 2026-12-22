@@ -17,7 +17,9 @@ local Style = require(script.Parent.Style)
 local Textes = require(script.Parent.Textes)
 
 local TD = Reglages.TOWER_DEFENSE
-local ATTENTE = 2 -- s : Jouer grisé après un envoi, le temps que le serveur réponde
+-- s : « Jouer » reste grisé jusqu'à la partie, la salle ou un refus ; secours si rien ne vient (le serveur charge le
+-- terrain jusqu'à 3 s).
+local ATTENTE = 8
 
 local EntreeTD = {}
 
@@ -36,6 +38,8 @@ local carte = 1
 local enInfini = false
 local equipe: { string } = {}
 local enAttente = false
+local envoi = 0 -- numéro du dernier envoi, pour son délai de secours
+local desabonnerMessage: (() -> ())? = nil
 
 local function rafraichir()
 	local etat = Etat.courant()
@@ -167,11 +171,15 @@ function EntreeTD.monter(surLancer: (number, boolean, { string }, boolean) -> ()
 	BoutonComposant.colorer(boutonJouer, Style.COULEURS.accent)
 	boutonJouer.racine.Activated:Connect(function()
 		enAttente = true
+		envoi += 1
+		local numero = envoi
 		surLancer(carte, enInfini, table.clone(equipe), enCoop)
 		rafraichir()
 		task.delay(ATTENTE, function()
-			enAttente = false
-			rafraichir()
+			if numero == envoi then
+				enAttente = false
+				rafraichir()
+			end
 		end)
 	end)
 	jouer = boutonJouer
@@ -206,6 +214,12 @@ function EntreeTD.monter(surLancer: (number, boolean, { string }, boolean) -> ()
 	desabonner = Etat.surEtat(function()
 		rafraichir()
 	end)
+	desabonnerMessage = Etat.surMessage(function(_texte, genre)
+		if genre == "erreur" then -- refus du serveur
+			enAttente = false
+			rafraichir()
+		end
+	end)
 end
 
 function EntreeTD.afficher()
@@ -214,12 +228,12 @@ function EntreeTD.afficher()
 		return
 	end
 	equipe = VueTowerDefense.equipeDepart(equipe, etat.achats)
-	enAttente = false
 	Fenetre.ouvrir(f, jouer and jouer.racine)
 	rafraichir()
 end
 
 function EntreeTD.cacher()
+	enAttente = false -- la partie ou la salle est là
 	if fenetre then
 		Fenetre.cacher(fenetre)
 	end
@@ -235,6 +249,11 @@ function EntreeTD.detruire()
 		desabonner()
 		desabonner = nil
 	end
+	if desabonnerMessage then
+		desabonnerMessage()
+		desabonnerMessage = nil
+	end
+	enAttente = false
 	if fenetre then
 		Fenetre.detruire(fenetre) -- les boutons, et leurs connexions, disparaissent avec elle
 	end

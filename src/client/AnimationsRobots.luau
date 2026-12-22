@@ -25,6 +25,7 @@ export type Options = {
 	ecart: number?, -- studs entre le robot et sa cible au contact (coup) ; défaut : 2,4 x échelle
 	parent: Instance?, -- où poser les effets passagers (défaut : workspace)
 	arreter: (() -> boolean)?, -- vrai : l'animation s'arrête là, sans rien remettre en place (robot abattu, détruit)
+	sansEffets: boolean?, -- le geste seul : l'appelant montre lui-même le tir et l'impact (tower defense)
 }
 
 local SOIN = Color3.fromRGB(90, 255, 140)
@@ -204,7 +205,7 @@ function AnimationsRobots.jouer(modele: Model, animation: string, options: Optio
 			return
 		end
 		poser(t)
-		if animation == "tir" and not tirParti and t >= PosesRobots.DEPART_TIR then
+		if animation == "tir" and not o.sansEffets and not tirParti and t >= PosesRobots.DEPART_TIR then
 			tirParti = true
 			local depart = if tirAttache and tirAttache:IsA("Attachment")
 				then tirAttache.WorldPosition
@@ -212,7 +213,7 @@ function AnimationsRobots.jouer(modele: Model, animation: string, options: Optio
 			local vol = (instantImpact - PosesRobots.DEPART_TIR) * duree
 			projectile(modele, depart, lieu, vol, s, parent)
 		end
-		if not impactMontre and t >= instantImpact then
+		if not (o.sansEffets or impactMontre) and t >= instantImpact then
 			impactMontre = true
 			impact(animation, modele, lieu, sol, s, parent, duree)
 		end
@@ -222,7 +223,7 @@ function AnimationsRobots.jouer(modele: Model, animation: string, options: Optio
 		enCours[modele] = nil
 		return
 	end
-	if not impactMontre then -- image trop longue : l'effet se montre quand même
+	if not (o.sansEffets or impactMontre) then -- image trop longue : l'effet se montre quand même
 		impact(animation, modele, lieu, sol, s, parent, duree)
 	end
 	corps.CFrame = base

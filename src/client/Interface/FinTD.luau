@@ -113,18 +113,21 @@ function FinTD.monter(surRejouer: () -> (), surRetour: () -> ())
 	end)
 end
 
---- L'événement « fin » pour l'équipe engagée.
-function FinTD.afficher(ev: any, equipe: { string })
+--- L'événement « fin » pour l'équipe engagée. parti : le joueur est déjà rentré à l'usine (« Fermer » seul).
+function FinTD.afficher(ev: any, equipe: { string }, parti: boolean)
 	local f = fenetre
 	if not (f and message and robots and pieces and rejouer and retour) then
 		return
 	end
-	quittee = ev.raison == "depart"
+	quittee = parti
 	local victoire = ev.raison == "victoire"
 	Fenetre.titrer(
 		f,
-		if quittee then Textes.tdQuittee elseif victoire then Textes.tdVictoire else Textes.tdDefaite,
-		if quittee then Style.COULEURS.info elseif victoire then Style.COULEURS.accent else Style.COULEURS.danger
+		if ev.raison == "depart" then Textes.tdQuittee elseif victoire then Textes.tdVictoire else Textes.tdDefaite,
+		if ev.raison == "depart"
+			then Style.COULEURS.info
+			elseif victoire then Style.COULEURS.accent
+			else Style.COULEURS.danger
 	)
 	local lignes = { string.format(Textes.tdVagues, ev.vagues) }
 	local ouverte = ev.carteOuverte and Reglages.TOWER_DEFENSE.cartes[ev.carteOuverte]

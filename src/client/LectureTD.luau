@@ -25,6 +25,9 @@ local TD, PLAN = Reglages.TOWER_DEFENSE, Disposition.TOWER_DEFENSE
 
 local DUREE_GESTE = 0.45 -- s : animation d'une capacité (les robots rapides agissent toutes les secondes)
 local VOL = 0.15 -- s : un ennemi détruit reste le temps que le tir arrive
+-- Une partie coop en infini dépasse 900 cibles par seconde : on n'en anime qu'une partie, les barres restent justes.
+local CIBLES_PAR_ACTION = 3
+local EFFETS_PAR_SECONDE = 60
 local TEINTE_CORROMPU = Color3.fromRGB(34, 12, 18)
 local COULEURS_EFFET: { [string]: Color3 } = {
 	ralenti = Color3.fromRGB(90, 220, 255),
@@ -62,6 +65,7 @@ local ennemis: { [number]: Visuel } = {}
 local robots: { [number]: Visuel } = {}
 local reserves: { [string]: { Visuel } } = {}
 local reserveEffets: { [Enum.PartType]: { Part } } = {}
+local quota: VueTowerDefense.Quota = { debut = 0, pris = 0 }
 local boucle: RBXScriptConnection? = nil
 local base: { fond: Frame, remplissage: Frame }? = nil -- la barre de la base
 local basePosition = Vector3.zero
@@ -321,6 +325,11 @@ local function onde(au: Vector3, couleur: Color3, rayon: number)
 	)
 end
 
+--- Combien de ces effets montrer maintenant (plafond commun à toute la partie).
+local function accorder(voulu: number): number
+	return VueTowerDefense.quota(quota, os.clock(), voulu, EFFETS_PAR_SECONDE)
+end
+
 -- Boucle ---------------------------------------------------------------------------------------------------------------
 
 local function montrerEffet(v: Visuel, nom: string?)
@@ -439,7 +448,9 @@ local function majBase(p: VueTowerDefense.Partie)
 	end
 	majVie(b.fond, b.remplissage, p.vieBase, p.vieBaseMax, true)
 	if p.vieBase < vieBaseVue then
-		eclat(basePosition, Style.COULEURS.danger, 12)
+		if accorder(1) > 0 then
+			eclat(basePosition, Style.COULEURS.danger, 12)
+		end
 	end
 	vieBaseVue = p.vieBase
 end
@@ -454,7 +465,8 @@ local function action(p: VueTowerDefense.Partie, ev: any)
 	local capacites = Reglages.COMBAT.robots[robot.robot] :: any
 	local animation = capacites[ev.capacite].animation
 	local depart = v.cadre.Position
-	local points: { Vector3 } = {}
+	local vise: Vector3? = nil
+	local restants = accorder(math.min(#ev.cibles, CIBLES_PAR_ACTION))
 	for _, cible in ev.cibles do
 		local point: Vector3? = nil
 		if cible.genre == "base" then
@@ -463,8 +475,9 @@ local function action(p: VueTowerDefense.Partie, ev: any)
 			local visuel = if cible.genre == "ennemi" then ennemis[cible.id] else robots[cible.id]
 			point = if visuel then visuel.cadre.Position else nil
 		end
-		if point then
-			table.insert(points, point)
+		vise = vise or point
+		if point and restants > 0 then
+			restants -= 1
 			if role == "attaquant" then
 				trait(depart, point, couleur, 0.35)
 				eclat(point, couleur, 2.5)
@@ -484,7 +497,6 @@ local function action(p: VueTowerDefense.Partie, ev: any)
 	end
 	if not (v.occupe or v.panneFin) then
 		v.occupe = true
-		local vise = points[1]
 		if vise then
 			local plat = Vector3.new(vise.X, depart.Y, vise.Z)
 			if (plat - depart).Magnitude > 0.1 then
@@ -495,6 +507,8 @@ local function action(p: VueTowerDefense.Partie, ev: any)
 		task.spawn(function()
 			AnimationsRobots.jouer(v.modele, animation, {
 				cible = vise,
+				ecart = math.huge, -- un robot posé ne quitte jamais sa case
+				sansEffets = true, -- le tir et l'impact sont les effets réutilisés ci-dessus
 				duree = DUREE_GESTE,
 				parent = dossier :: Instance?,
 				arreter = function()
@@ -538,7 +552,9 @@ function LectureTD.evenement(ev: any)
 			task.delay(VOL, function()
 				if ennemis[ev.id] == v and v.numero == ev.id then
 					ennemis[ev.id] = nil
-					eclat(v.cadre.Position, Style.COULEURS.orange, 4)
+					if accorder(1) > 0 then
+						eclat(v.cadre.Position, Style.COULEURS.orange, 4)
+					end
 					rendre(v)
 				end
 			end)
@@ -552,6 +568,7 @@ function LectureTD.evenement(ev: any)
 		local v = robots[ev.id]
 		if v then
 			v.texte.Text = etoiles(ev.palier)
+			majRobot(p, ev.id) -- la vie maximale a pu changer
 			onde(Vector3.new(v.cadre.Position.X, origine.Y + 0.2, v.cadre.Position.Z), Style.COULEURS.argent, 4)
 		end
 	elseif genre == "robotRetire" then

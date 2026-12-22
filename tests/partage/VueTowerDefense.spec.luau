@@ -172,6 +172,16 @@ return function()
 		end)
 	end)
 
+	describe("effets", function()
+		it("plafonne par seconde, puis repart à la seconde suivante", function()
+			local q = { debut = 0, pris = 0 }
+			expect(Vue.quota(q, 10, 3, 5)).to.equal(3)
+			expect(Vue.quota(q, 10.5, 3, 5)).to.equal(2)
+			expect(Vue.quota(q, 10.9, 3, 5)).to.equal(0)
+			expect(Vue.quota(q, 11, 3, 5)).to.equal(3)
+		end)
+	end)
+
 	describe("salle d'attente", function()
 		it("retrouve la salle du joueur et le temps restant", function()
 			local salles = {
