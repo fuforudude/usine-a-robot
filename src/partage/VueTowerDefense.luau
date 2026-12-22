@@ -53,6 +53,7 @@ export type Partie = {
 }
 export type Actions = { cout: number?, possible: boolean, vente: number }
 export type PointEcran = { id: number, x: number, y: number }
+export type Quota = { debut: number, pris: number }
 
 local VueTowerDefense = {}
 
@@ -200,7 +201,7 @@ function VueTowerDefense.appliquer(partie: Partie, ev: any)
 	elseif genre == "palier" then
 		local robot = partie.robots[ev.id]
 		if robot then
-			robot.palier = ev.palier
+			robot.palier, robot.vie, robot.vieMax = ev.palier, ev.vie, ev.vieMax
 		end
 	elseif genre == "robotRetire" then
 		local robot = partie.robots[ev.id]
@@ -290,6 +291,18 @@ function VueTowerDefense.plusProche(points: { PointEcran }, x: number, y: number
 		end
 	end
 	return choix
+end
+
+-- Effets ---------------------------------------------------------------------------------------------------------------
+
+--- Combien d'effets montrer sur `voulu`, avec `parSeconde` au plus par tranche d'une seconde (quota tenu à jour).
+function VueTowerDefense.quota(q: Quota, maintenant: number, voulu: number, parSeconde: number): number
+	if maintenant - q.debut >= 1 then
+		q.debut, q.pris = maintenant, 0
+	end
+	local accorde = math.clamp(voulu, 0, parSeconde - q.pris)
+	q.pris += accorde
+	return accorde
 end
 
 -- Salle d'attente ------------------------------------------------------------------------------------------------------

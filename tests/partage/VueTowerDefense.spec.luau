@@ -103,13 +103,34 @@ return function()
 				vie = 50,
 			})
 			expect(partie.occupees[cle]).to.equal(true)
-			Vue.appliquer(partie, { genre = "palier", id = 7, palier = 2 })
+			Vue.appliquer(partie, { genre = "palier", id = 7, palier = 2, vie = 50, vieMax = 50 })
 			expect(partie.robots[7].palier).to.equal(2)
 			Vue.appliquer(partie, { genre = "vieRobot", id = 7, vie = 0, panne = true })
 			expect(partie.robots[7].panne).to.equal(true)
 			Vue.appliquer(partie, { genre = "robotRetire", id = 7 })
 			expect(partie.occupees[cle]).never.to.be.ok()
 			expect(partie.robots[7]).never.to.be.ok()
+		end)
+
+		it("suit la vie d'un tank renforcé, en panne puis revenu à mi-vie", function()
+			local partie = Vue.nouvelle(debut(false, 1), 1)
+			Vue.appliquer(partie, {
+				genre = "robot",
+				id = 1,
+				robot = "presse_engrenages",
+				proprietaire = 1,
+				colonne = 1,
+				rangee = 1,
+				vie = 150,
+			})
+			Vue.appliquer(partie, { genre = "palier", id = 1, palier = 3, vie = 450, vieMax = 450 })
+			local tank = partie.robots[1]
+			expect(tank.vie).to.equal(450)
+			expect(tank.vieMax).to.equal(450)
+			Vue.appliquer(partie, { genre = "vieRobot", id = 1, vie = 0, panne = true })
+			Vue.appliquer(partie, { genre = "vieRobot", id = 1, vie = 225, panne = false })
+			expect(tank.panne).to.equal(false)
+			expect(tank.vie / tank.vieMax).to.equal(0.5)
 		end)
 
 		it("tient la vie des ennemis, de la base et leurs effets", function()
@@ -169,6 +190,16 @@ return function()
 			local points = { { id = 1, x = 0, y = 0 }, { id = 2, x = 30, y = 0 } }
 			expect(Vue.plusProche(points, 25, 0, 40)).to.equal(2)
 			expect(Vue.plusProche(points, 200, 0, 40)).never.to.be.ok()
+		end)
+	end)
+
+	describe("effets", function()
+		it("plafonne par seconde, puis repart à la seconde suivante", function()
+			local q = { debut = 0, pris = 0 }
+			expect(Vue.quota(q, 10, 3, 5)).to.equal(3)
+			expect(Vue.quota(q, 10.5, 3, 5)).to.equal(2)
+			expect(Vue.quota(q, 10.9, 3, 5)).to.equal(0)
+			expect(Vue.quota(q, 11, 3, 5)).to.equal(3)
 		end)
 	end)
 

@@ -21,6 +21,7 @@ local ReglesTowerDefense = require(ReplicatedStorage.Partage.ReglesTowerDefense)
 local VueTowerDefense = require(ReplicatedStorage.Partage.VueTowerDefense)
 local LectureTD = require(script.Parent.Parent.LectureTD)
 local BarreTD = require(script.Parent.BarreTD)
+local CombatTour = require(script.Parent.CombatTour)
 local EntreeTD = require(script.Parent.EntreeTD)
 local FinTD = require(script.Parent.FinTD)
 local PanneauTD = require(script.Parent.PanneauTD)
@@ -216,6 +217,9 @@ local function ecouterPartie()
 				return
 			end
 			local ou = UserInputService:GetMouseLocation()
+			if BarreTD.couvre(ou) then
+				return
+			end
 			if PoseTD.robot() then
 				poser()
 			else
@@ -226,7 +230,7 @@ local function ecouterPartie()
 	table.insert(
 		connexionsPartie,
 		UserInputService.TouchTapInWorld:Connect(function(ou: Vector2, traite: boolean)
-			if traite then
+			if traite or BarreTD.couvre(ou) then
 				return
 			end
 			if PoseTD.robot() then
@@ -285,6 +289,7 @@ end
 local function commencer(debut: any)
 	arreterEcoute()
 	equipeQuittee = nil
+	CombatTour.ceder() -- avant de prendre le terrain : l'arène rend la caméra
 	EntreeTD.cacher()
 	SalleTD.cacher()
 	FinTD.cacher()
@@ -305,20 +310,20 @@ local function recevoirEvenements(recu: unknown)
 		if ev.genre == "debut" then
 			commencer(ev)
 		elseif ev.genre == "fin" then
-			local p = partie
-			if ev.raison == "depart" then
-				-- Déjà à l'usine si c'est le joueur qui a quitté : il ne reste qu'à montrer ses gains.
-				local equipe = if p then p.equipe else equipeQuittee
-				equipeQuittee = nil
-				retourUsine()
+			-- `quittee` : le joueur a quitté, même si la partie s'est finie au même moment (victoire ou défaite).
+			local p, quittee = partie, equipeQuittee
+			equipeQuittee = nil
+			if quittee or ev.raison == "depart" then
+				local equipe = quittee or (if p then p.equipe else nil)
+				retourUsine() -- déjà fait s'il a appuyé sur « Quitter » : il ne reste qu'à montrer ses gains
 				if equipe then
-					FinTD.afficher(ev, equipe)
+					FinTD.afficher(ev, equipe, true)
 				end
 			elseif p then
 				arreterEcoute()
 				LectureTD.figer()
 				BarreTD.cacher()
-				FinTD.afficher(ev, p.equipe)
+				FinTD.afficher(ev, p.equipe, false)
 			end
 		elseif partie then
 			VueTowerDefense.appliquer(partie, ev)
@@ -334,6 +339,7 @@ local function recevoirSalles(recu: unknown)
 	end
 	local salle = VueTowerDefense.maSalle(recu :: any, Players.LocalPlayer.UserId)
 	if salle then
+		CombatTour.cacher()
 		EntreeTD.cacher()
 		FinTD.cacher()
 		SalleTD.montrer(salle)

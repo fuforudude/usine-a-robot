@@ -243,6 +243,34 @@ return function()
 			expect(Moteur.renforcer(p, 1, p.robots[2].id)).to.equal("robot_invalide")
 		end)
 
+		it("annonce la vie et la vie maximale à chaque palier : celles d'un tank montent", function()
+			local p = riche(partie())
+			Moteur.poser(p, 1, TANK, COLONNE, RANGEE)
+			local r = p.robots[1]
+			local depart = Moteur.vider(p)[1].vie
+			expect(depart).to.equal(r.vieMax)
+			r.vie -= 20
+			for palier = 1, 3 do
+				Moteur.renforcer(p, 1, r.id)
+				local e = filtrer(Moteur.vider(p), "palier")[1]
+				expect(e.vieMax).to.equal(math.floor(depart * TD.paliers[palier].puissance + 0.5))
+				expect(e.vie).to.equal(e.vieMax - 20)
+				expect(r.vie).to.equal(e.vie)
+			end
+		end)
+
+		it("un tank en panne renforcé reste à terre, sans vie, jusqu'à son retour à mi-vie", function()
+			local p = riche(partie())
+			Moteur.poser(p, 1, TANK, COLONNE, RANGEE)
+			local r = p.robots[1]
+			r.vie, r.panneJusqua = 0, TD.dureePanne
+			Moteur.vider(p)
+			Moteur.renforcer(p, 1, r.id)
+			expect(filtrer(Moteur.vider(p), "palier")[1].vie).to.equal(0)
+			avancer(p, TD.dureePanne + 0.1)
+			expect(r.vie).to.equal(math.floor(r.vieMax / 2))
+		end)
+
 		it("rend 70 % de tout ce qui a été dépensé, libère la case, une seule fois", function()
 			local p = riche(partie())
 			Moteur.poser(p, 1, ATTAQUANT, COLONNE, RANGEE)

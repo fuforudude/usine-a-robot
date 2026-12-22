@@ -2,6 +2,7 @@
 -- Ce qui reste à l'écran pendant une partie de tower defense, et rien d'autre : en haut la vague, la vie de la base,
 -- l'énergie, ×2 (solo) et Quitter ; dessous « Vague suivante » quand elle sert ; en bas les robots de l'équipe et leur
 -- coût, et au-dessus d'eux, au besoin, Poser / Annuler ou le panneau Renforcer / Vendre d'un robot à soi.
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
@@ -108,6 +109,7 @@ function BarreTD.monter(a: Actions)
 	racine.Size = UDim2.fromOffset(LARGEUR, 58)
 	local echelle = Instance.new("UIScale")
 	echelle.Parent = racine
+	racine.Active = true
 	haut, echelleHaut = racine, echelle
 	local ligne = rangee(cadre.contenu, "Ligne", Vector2.zero, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1))
 	local texteVague = Style.texte(ligne, "Vague", "", { titre = true, contour = 1.5, tailleMin = 11, tailleMax = 19 })
@@ -193,6 +195,7 @@ function BarreTD.monter(a: Actions)
 	renforcer = bouton(choix, "Renforcer", "", Style.COULEURS.accent, Vector2.new(150, 46), 1, a.renforcer)
 	vendre = bouton(choix, "Vendre", "", Style.COULEURS.orange, Vector2.new(120, 46), 2, a.vendre)
 	fermer = bouton(choix, "Fermer", Textes.tdFermer, Style.COULEURS.fondClair, Vector2.new(80, 46), 3, a.fermer)
+	fiche.racine.Active = true
 	panneau, panneauTitre = fiche.racine, titre
 
 	neuf.Parent = Style.interfaceJoueur()
@@ -325,6 +328,22 @@ function BarreTD.focusPanneau(): GuiObject?
 		return nil
 	end
 	return if renforcer.actif then renforcer.racine else vendre.racine
+end
+
+--- Ce point de la fenêtre est-il sur un bouton ou un panneau de la barre ? Un bouton grisé (Interactable = false) laisse
+--- passer le clic vers le terrain : on le vérifie nous-mêmes avant de poser quoi que ce soit.
+function BarreTD.couvre(ou: Vector2): boolean
+	local e = ecran
+	if not (e and e.Enabled) then
+		return false
+	end
+	local point = ou - (GuiService:GetGuiInset())
+	for _, objet in Style.interfaceJoueur():GetGuiObjectsAtPosition(point.X, point.Y) do
+		if (objet:IsA("GuiButton") or objet.Active) and objet:IsDescendantOf(e) then
+			return true
+		end
+	end
+	return false
 end
 
 function BarreTD.cacher()
