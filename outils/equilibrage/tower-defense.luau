@@ -1,5 +1,5 @@
 -- Une tranche des simulations d'équilibrage du tower defense, lancée par outils/equilibrage/tower-defense.mjs (qui en
--- lance plusieurs à la fois et additionne). Écrit une ligne « cle<TAB>somme<TAB>nombre » par mesure.
+-- lance plusieurs à la fois et additionne). Écrit une ligne « cle<TAB>somme<TAB>nombre<TAB>somme des carrés » par mesure.
 --   lune run outils/equilibrage/tower-defense.luau <mesure> <tranche>
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
@@ -34,9 +34,10 @@ local ROBOTS = Reglages.COMBAT.robots
 local mesure, tranche = process.args[1], tonumber(process.args[2])
 local totaux = {}
 local function noter(cle, valeur)
-	local t = totaux[cle] or { 0, 0 }
+	local t = totaux[cle] or { 0, 0, 0 }
 	t[1] += valeur
 	t[2] += 1
+	t[3] += valeur ^ 2
 	totaux[cle] = t
 end
 
@@ -98,6 +99,34 @@ elseif mesure == "poids" then
 					poids = poids,
 				})
 				noter(`poids {role} {part}`, r.vagues)
+			end
+		end
+	end
+elseif mesure == "roles" then
+	-- Ce que coûte de se priver d'un rôle : vagues tenues en infini avec les quatre moins sans lui, même équipe et même
+	-- tirage, dans une ligne raisonnable (4 attaquants pour 2 de chaque autre). Carte 1 au niveau 5, carte 2 au niveau 4.
+	for carte, niveau in { 5, 4 } do
+		for essai = 1, 2 do
+			local equipe = Joueur.equipe(hasard, tous, 4, true)
+			local function tenir(prive)
+				local poids = { attaquant = 4, tank = 2, soutien = 2, soigneur = 2 }
+				if prive then
+					poids[prive] = 0
+				end
+				return Joueur.jouer({
+					carte = carte,
+					infini = true,
+					equipes = { equipe },
+					niveau = niveau,
+					rangs = niveau // 2,
+					graine = graine + essai,
+					poids = poids,
+				}).vagues
+			end
+			local complet = tenir(nil)
+			noter(`roles carte{carte} complet`, complet)
+			for role in Reglages.TOWER_DEFENSE.roles do
+				noter(`roles carte{carte} cout sans {role}`, complet - tenir(role))
 			end
 		end
 	end
@@ -190,5 +219,5 @@ else
 end
 
 for cle, t in totaux do
-	print(`{cle}\t{t[1]}\t{t[2]}`)
+	print(`{cle}\t{t[1]}\t{t[2]}\t{t[3]}`)
 end
