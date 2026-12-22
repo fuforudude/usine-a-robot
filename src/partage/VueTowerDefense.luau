@@ -226,6 +226,13 @@ function VueTowerDefense.appliquer(partie: Partie, ev: any)
 				end
 			end
 		end
+		local vies = ev.vies or {} -- autres ennemis blessés par une spéciale : { id, vie, id, vie, ... }
+		for i = 1, #vies - 1, 2 do
+			local ennemi = partie.ennemis[vies[i]]
+			if ennemi then
+				ennemi.vie = vies[i + 1]
+			end
+		end
 	elseif genre == "energie" then
 		partie.energie = ev.energie
 	end
