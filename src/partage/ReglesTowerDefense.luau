@@ -37,7 +37,10 @@ export type SalleTD = {
 
 -- Classement (ClassementTD) --------------------------------------------------------------------------------------------
 
-export type LigneClassement = { userId: number, nom: string, vague: number, carte: number }
+export type LigneClassement = { userId: number, nom: string, vague: number }
+-- Une liste par carte, mêmes numéros qu'EtatJoueur.towerDefense, du premier au dernier ; toutes les cartes sont là, une
+-- liste vide si personne n'y a encore de record.
+export type ClassementTD = { { LigneClassement } }
 
 -- La partie (EvenementTD) ----------------------------------------------------------------------------------------------
 
