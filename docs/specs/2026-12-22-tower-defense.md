@@ -27,6 +27,10 @@ Un joueur qui a débloqué des robots à l'usine veut un second mode pour s'en s
 | Durée | Environ 8 min par carte ; bouton « vague suivante » ; vitesse ×2 en solo seulement |
 | Défaite ou départ | On garde XP et pièces des vagues réussies ; gros bonus de victoire ; en coop, les robots d'un joueur parti restent et les autres continuent |
 | Record | Meilleure vague du mode infini sauvegardée ; panneau à l'entrée avec les 10 meilleurs joueurs du jeu (solo) |
+| Tank à bout de vie | En panne 10 s, puis il revient à la moitié de sa vie |
+| Classement | Une liste de 10 par carte : panneau à 3 colonnes |
+| Infini en coop | Jouable, donne XP et pièces, mais seul le solo compte pour le record et le classement |
+| « Vague suivante » en coop | Il faut plus de la moitié des joueurs présents |
 | Lieu | Terrain créé loin de l'usine au lancement, supprimé à la fin ; l'usine continue de produire |
 
 Rappels des décisions passées : interface minimale (rien de nouveau dans le HUD de l'usine) ; à niveau égal un robot débloqué tard n'est pas plus fort ; ressources de l'usine masquées pendant une partie ; aucune téléportation forcée entre deux parties (« Rejouer » ou « Retour à l'usine »).
@@ -40,7 +44,7 @@ Rappels des décisions passées : interface minimale (rien de nouveau dans le HU
 - [ ] Chaque rôle a l'effet décrit plus haut, visible à l'écran.
 - [ ] Un ennemi arrivé à la base lui retire de la vie ; à zéro, la partie est perdue. À la fin de la vague 15, elle est gagnée.
 - [ ] L'écran de fin montre vagues réussies, XP, pièces, puis « Rejouer » ou « Retour à l'usine ». Les gains sont crédités une seule fois, départ et déconnexion compris.
-- [ ] Finir la carte 1 ouvre la carte 2 et l'infini de la carte 1 ; le record infini survit à une reconnexion, et le panneau affiche les 10 meilleurs.
+- [ ] Finir la carte 1 ouvre la carte 2 et l'infini de la carte 1 ; le record infini solo survit à une reconnexion, et le panneau affiche les 10 meilleurs de chaque carte.
 - [ ] Pendant une partie, l'usine du joueur continue de produire ; six parties solo en même temps ne se gênent pas ; un terrain fini ne laisse aucune pièce.
 - [ ] Le serveur décide de tout ; un appel invalide (robot verrouillé, sixième type, case hors terrain, énergie insuffisante, robot d'un autre, rafale) est ignoré.
 - [ ] Un profil V3 actuel se charge sans rien perdre.
