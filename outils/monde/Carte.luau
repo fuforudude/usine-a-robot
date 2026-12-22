@@ -536,7 +536,7 @@ return function(R, Disposition)
 		for _, d in { -2.2, 2.2 } do
 			piece(fort, "Creneau", { 1.6, 1.8, 1.8 }, { x + 2.6, 21.9, z + d }, ACIER)
 		end
-		local toile = { materiau = MATERIAU.Fabric, traversable = true }
+		local toile = { traversable = true }
 		piece(fort, "Banniere", { 0.3, 8, 3 }, { x + 3.6, 10, z }, rgb(245, 140, 50), toile)
 	end
 	-- La porte entre les tours, son cadre lumineux et l'emblème : un chevron, comme ceux du chemin des ennemis.

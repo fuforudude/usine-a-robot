@@ -343,6 +343,7 @@ return function(R, Disposition, Reglages)
 				c.Material = if oeil and yeux
 					then MATERIAU.Neon
 					elseif oeil then MATERIAU.Glass
+					elseif math.random() < 0.6 then MATERIAU.Metal -- la couleur du robot reste lisible
 					else MATERIAU.CorrodedMetal
 				c.Transparency = 0
 				c.CastShadow = true
@@ -439,7 +440,10 @@ return function(R, Disposition, Reglages)
 					and math.abs(pz) < EZ - t
 				then
 					local couleur = varier(choix(debris), 0.18)
-					local o = { mat = "CorrodedMetal", a = { hasard(-40, 40), hasard(0, 360), hasard(-40, 40) } }
+					local o = {
+						mat = choix({ "CorrodedMetal", "Metal" }),
+						a = { hasard(-40, 40), hasard(0, 360), hasard(-40, 40) },
+					}
 					local genre = math.random()
 					if genre < 0.25 then
 						o.axe = "X"
@@ -468,34 +472,34 @@ return function(R, Disposition, Reglages)
 			{ ROUILLE, ROUILLE, ROUILLE, BRUN, BRUN, GRIS, GRIS, rgb(180, 128, 56), VERT, BLEU, rgb(188, 108, 60) }
 
 		T.enveloppe({
-			{ 14, rgb(150, 98, 58) },
-			{ 28, rgb(168, 114, 68) },
-			{ 42, rgb(180, 126, 78) },
-			{ 56, rgb(186, 136, 88) },
-			{ HAUT - 1, rgb(190, 144, 96) },
-		}, rgb(192, 148, 102), false)
+			{ 14, rgb(122, 96, 76) },
+			{ 28, rgb(130, 106, 86) },
+			{ 42, rgb(136, 114, 94) },
+			{ 56, rgb(140, 120, 102) },
+			{ HAUT - 1, rgb(144, 126, 108) },
+		}, rgb(146, 128, 112), false)
 		T.sol({
 			sol = TERRE,
-			matSol = "Ground",
-			bord = rgb(98, 66, 44),
-			matBord = "Mud",
+			matSol = "Sand",
+			bord = rgb(92, 58, 38),
+			matBord = "Sand",
 			chemin = rgb(208, 174, 118),
 			matChemin = "Sand",
 			fleche = rgb(196, 98, 34),
 			matFleche = "SmoothPlastic",
 			autour = rgb(116, 80, 54),
-			matAutour = "Ground",
+			matAutour = "Sand",
 		})
 		T.taches(34, 1.2, 4, function(x, z, r)
 			local genre = math.random()
 			if genre < 0.45 then -- flaque d'huile ou terre remuée
-				local couleur = choix({ rgb(120, 82, 54), rgb(128, 90, 60), rgb(168, 124, 82) })
+				local couleur = choix({ rgb(118, 78, 50), rgb(126, 86, 56), rgb(168, 124, 82) })
 				piece(
 					"Tache",
 					{ 2 * r, PAS, 2 * r },
 					{ x, PAS / 2, z },
 					couleur,
-					{ axe = "Y", mat = "Mud", ombre = false }
+					{ axe = "Y", mat = "Sand", ombre = false }
 				)
 			elseif genre < 0.7 then -- tôle enfoncée dans le sol
 				local o = { a = { 0, hasard(0, 180), 0 }, mat = "CorrodedMetal", ombre = false }
@@ -538,7 +542,10 @@ return function(R, Disposition, Reglages)
 		T.dossier("Cloture")
 		local function tole(x, z, lacet, large)
 			local h = hasard(1.8, 4.2)
-			local o = { mat = "CorrodedMetal", a = { hasard(-9, 9), lacet + hasard(-5, 5), hasard(-5, 5) } }
+			local o = {
+				mat = choix({ "CorrodedMetal", "Metal" }),
+				a = { hasard(-9, 9), lacet + hasard(-5, 5), hasard(-5, 5) },
+			}
 			piece("Tole", { large, h, 0.4 }, { x, h / 2 - 0.2, z }, varier(choix(FERRAILLE), 0.15), o)
 		end
 		for _, s in { -1, 1 } do
@@ -612,7 +619,7 @@ return function(R, Disposition, Reglages)
 			{ rep = PR, axe = "Y", mat = "Neon" }
 		)
 		T.lumiere(gyrophare, OEIL, 30, 2)
-		for _, c in
+		for k, c in
 			{
 				{ 20, 0, -46 },
 				{ 24.6, 0, -47 },
@@ -630,8 +637,9 @@ return function(R, Disposition, Reglages)
 			}
 		do
 			local t = hasard(3.7, 4.3)
-			piece("Cube", { t, 4, t }, { c[1], c[2] + 2, c[3] }, varier(choix(FERRAILLE), 0.15), {
-				mat = "CorrodedMetal",
+			local h = 4 + 0.06 * k -- chacun à sa hauteur : jamais deux dessus confondus
+			piece("Cube", { t, h, t }, { c[1], c[2] + h / 2, c[3] }, varier(choix(FERRAILLE), 0.15), {
+				mat = choix({ "CorrodedMetal", "Metal" }),
 				a = { 0, hasard(-14, 14), 0 },
 			})
 		end
@@ -662,10 +670,10 @@ return function(R, Disposition, Reglages)
 				{ -66, -8, 8, 7 },
 			}
 		do
-			T.tas(t[1], t[2], t[3], t[4], 16, varier(rgb(104, 66, 44), 0.1), "Ground", FERRAILLE, 7)
+			T.tas(t[1], t[2], t[3], t[4], 16, varier(rgb(140, 92, 58), 0.1), "Sand", FERRAILLE, 7)
 		end
 		T.dossier("Horizon")
-		local LOIN = { rgb(108, 68, 44), rgb(136, 90, 58) }
+		local LOIN = { rgb(172, 106, 64), rgb(196, 136, 92) }
 		for _, s in { -1, 1 } do
 			for rang = 0, 1 do -- deux rangs : le plus loin, plus haut et plus pâle
 				for k = 0, 5 do
@@ -681,7 +689,7 @@ return function(R, Disposition, Reglages)
 						-3,
 						7 - 5 * rang,
 						couleur,
-						"Ground"
+						"Sandstone"
 					)
 				end
 				for k = 0, 4 do
@@ -697,7 +705,7 @@ return function(R, Disposition, Reglages)
 						-3,
 						7 - 5 * rang,
 						couleur,
-						"Ground"
+						"Sandstone"
 					)
 				end
 			end
@@ -723,7 +731,7 @@ return function(R, Disposition, Reglages)
 		-- Fûts en feu, barils et caisses rouillés, au pied de la clôture.
 		T.dossier("Props")
 		for _, f in { { -51.5, -37.5 }, { 51.5, 38.5 }, { -51, 40 }, { 30, -39.5 }, { -20, 40 } } do
-			piece("Fut", { 2.6, 3.4, 2.6 }, { f[1], 1.7, f[2] }, varier(BRUN), { axe = "Y", mat = "CorrodedMetal" })
+			piece("Fut", { 2.6, 3.5, 2.6 }, { f[1], 1.75, f[2] }, varier(BRUN), { axe = "Y", mat = "CorrodedMetal" })
 			local braise = piece(
 				"Braise",
 				{ 2.2, 0.3, 2.2 },
@@ -757,9 +765,6 @@ return function(R, Disposition, Reglages)
 				{ "Caisses", 8, 41 },
 				{ "Caisses", 52, 14 },
 				{ "Caisses", -26, -41 },
-				{ "Rocher", 44, 44 },
-				{ "Rocher", -8, 44 },
-				{ "Rocher", 53, -34 },
 			}
 		do
 			T.objet(o[1], o[2], 0, o[3], TEINTE, hasard(0.9, 1.25))
@@ -821,8 +826,8 @@ return function(R, Disposition, Reglages)
 		T.taches(32, 1, 3.8, function(x, z, r)
 			local genre = math.random()
 			if genre < 0.35 then -- flaque, qui prend la lumière des enseignes
-				local o = { axe = "Y", mat = "SmoothPlastic", reflet = 0.25, ombre = false }
-				piece("Flaque", { 2 * r, PAS, 2 * r }, { x, PAS / 2, z }, rgb(66, 78, 112), o)
+				local o = { axe = "Y", mat = "SmoothPlastic", ombre = false }
+				piece("Flaque", { 2 * r, PAS, 2 * r }, { x, PAS / 2, z }, rgb(30, 36, 58), o)
 			elseif genre < 0.45 then
 				piece(
 					"Plaque",
@@ -1085,15 +1090,9 @@ return function(R, Disposition, Reglages)
 		local function voiture(x, z, lacet, couleur, roulis)
 			local rep = R.CFrame.new(x, 0, z) * angles({ 0, lacet, 0 }) * angles({ 0, 0, roulis or 0 })
 			couleur = varier(couleur, 0.15)
-			local o = { rep = rep, mat = "CorrodedMetal" }
+			local o = { rep = rep, mat = "Metal" }
 			piece("Chassis", { 4, 1.5, 8.4 }, { 0, 1.5, 0 }, couleur, o)
-			piece(
-				"Capot",
-				{ 3.8, 0.8, 2.6 },
-				{ 0, 2.4, -2.7 },
-				couleur,
-				{ rep = rep, a = { 12, 0, 4 }, mat = "CorrodedMetal" }
-			)
+			piece("Capot", { 3.8, 0.8, 2.6 }, { 0, 2.4, -2.7 }, couleur, { rep = rep, a = { 12, 0, 4 }, mat = "Metal" })
 			piece(
 				"Cabine",
 				{ 3.6, 1.3, 3.8 },
@@ -1106,7 +1105,7 @@ return function(R, Disposition, Reglages)
 				{ 3.7, 0.3, 3.4 },
 				{ 0.2, 3.5, 0.8 },
 				couleur,
-				{ rep = rep, a = { 5, 4, -10 }, mat = "CorrodedMetal" }
+				{ rep = rep, a = { 5, 4, -10 }, mat = "Metal" }
 			)
 			for _, zr in { -2.6, 2.6 } do
 				piece(
@@ -1179,7 +1178,7 @@ return function(R, Disposition, Reglages)
 		for _, c in { { -46, -38.4 }, { 18, 39 }, { 20.4, 39.8 }, { 49.8, 29 }, { -9, -39 } } do
 			T.objet("Cone", c[1], 0, c[2], rgb(255, 255, 255), hasard(0.95, 1.2))
 		end
-		for _, c in { { 45, -40.6 }, { 47.4, -41.6 }, { -49.8, -24 }, { 8, 41 } } do
+		for _, c in { { 45, -40.6 }, { 47.4, -41.6 }, { -51.2, -24 }, { 8, 41 } } do
 			T.objet("Baril", c[1], 0, c[2], rgb(150, 160, 190), hasard(0.95, 1.15))
 		end
 		-- Fils électriques arrachés entre les toits, un feu dans une ruine, des étincelles.
@@ -1224,8 +1223,8 @@ return function(R, Disposition, Reglages)
 		local LAC = -9 -- dessus de la lave
 
 		T.enveloppe({
-			{ -4, rgb(150, 50, 40) },
-			{ 8, rgb(104, 34, 70) },
+			{ -4, rgb(118, 46, 44) },
+			{ 8, rgb(92, 36, 66) },
 			{ 22, rgb(70, 28, 86) },
 			{ 42, rgb(44, 20, 70) },
 			{ HAUT - 1, rgb(26, 12, 46) },
@@ -1281,8 +1280,8 @@ return function(R, Disposition, Reglages)
 			"Lave",
 			{ 2 * EX - 2, 2, 2 * EZ - 2 },
 			{ 0, LAC - 1, 0 },
-			rgb(255, 106, 34),
-			{ mat = "CrackedLava", ombre = false }
+			rgb(236, 92, 24),
+			{ mat = "Neon", ombre = false }
 		)
 		piece("Culot", { 2 * ZX - 8, 8, 2 * ZZ - 8 }, { 0, -8, 0 }, ROCHE, { mat = "Basalt" })
 		for k = 1, 26 do -- croûtes qui dérivent
@@ -1306,7 +1305,7 @@ return function(R, Disposition, Reglages)
 			LightEmission = 1,
 		}
 		for _, c in { { 0, 52, 110, 18 }, { 0, -52, 110, 18 }, { -64, 0, 18, 70 }, { 64, 0, 18, 70 } } do
-			local ilot = piece("Bulle", { c[3] * 0.1, 0.6, c[4] * 0.1 }, { c[1], LAC + 0.2, c[2] }, rgb(255, 170, 70), {
+			local ilot = piece("Bulle", { c[3] * 0.1, 0.6, c[4] * 0.1 }, { c[1], LAC + 0.2, c[2] }, rgb(255, 150, 30), {
 				mat = "Neon",
 				a = { 0, hasard(10, 60), 0 },
 			})
@@ -1555,18 +1554,6 @@ return function(R, Disposition, Reglages)
 					mat = "Basalt",
 				}
 			)
-		end
-		for _, c in
-			{
-				{ -55, 43, 1.3 },
-				{ 55, 43, 1.4 },
-				{ 54, -41, 1.2 },
-				{ -20, -45, 1.1 },
-				{ 24, 45, 1 },
-				{ -56, 14, 1 },
-			}
-		do
-			T.objet("Rocher", c[1], -2, c[2], rgb(110, 84, 140), c[3])
 		end
 	end
 
