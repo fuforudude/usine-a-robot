@@ -1,6 +1,6 @@
 # Usine à Robots V3 : tower defense
 
-Statut : brouillon (en attente du oui de l'utilisateur)
+Statut : validée
 Date : 2026-12-22
 
 ## Besoin
