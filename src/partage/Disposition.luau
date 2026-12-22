@@ -131,7 +131,7 @@
 --     EntreeTD : Part taguée « EntreeTD » (la porte du bâtiment TOWER_DEFENSE.entree), avec un ProximityPrompt actif, comme
 --       EntreeArene : son déclenchement, côté client, ouvre l'écran d'entrée.
 --     PanneauClassement : Part taguée « PanneauClassement », face Front vers +X, dans TOWER_DEFENSE.panneau : l'UI y pose le
---       SurfaceGui des 10 meilleurs (ClassementTD). World n'y écrit aucun texte.
+--       SurfaceGui des 10 meilleurs de chaque carte (ClassementTD). World n'y écrit aucun texte.
 --
 -- MASQUER ET MONTRER : World livre TOUS les boutons et bâtiments visibles et à leur place, dans les six parcelles.
 --   Au démarrage, Gameplay garde une référence à chacun puis met son Parent à nil : c'est l'état masqué (ni vu, ni

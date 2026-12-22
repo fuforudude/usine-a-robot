@@ -3,15 +3,13 @@
 -- la lecture 3D.
 --   L'invite de l'arène (part taguée Disposition.TAGS.entreeArene, point d'entrée V2 réutilisé) ouvre ChoixEquipe, qui
 --   envoie LancerEtape. Le serveur répond par des EvenementCombat, joués ici un par un, dans l'ordre d'arrivée :
---   « debut » pose l'arène (LectureTour), masque les ressources de l'usine (Hud) et l'inventaire de Roblox ; « tour » met l'acteur en avant et,
+--   « debut » pose l'arène (LectureTour), masque les ressources de l'usine et l'inventaire de Roblox (Ressources) ; « tour » met l'acteur en avant et,
 --   au tour d'un robot du joueur (choix), ouvre le MenuRadial, qui envoie ChoisirCapacite ; « action » joue la
 --   capacité ; « fin » ouvre FinTour (Combat suivant = LancerEtape, Retour à l'usine = QuitterCombat) ; « vitesse »
 --   met à jour le bouton x2 de la barre du combat (VitesseCombat).
 -- Rien n'est décidé ici : le serveur valide, l'interface montre et envoie des intentions.
 local CollectionService = game:GetService("CollectionService")
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local StarterGui = game:GetService("StarterGui")
 
 local Disposition = require(ReplicatedStorage.Partage.Disposition)
 local FileLecture = require(ReplicatedStorage.Partage.FileLecture)
@@ -19,13 +17,12 @@ local MoteurCombat = require(ReplicatedStorage.Partage.MoteurCombat)
 local Remotes = require(ReplicatedStorage.Partage.Remotes)
 local LectureTour = require(script.Parent.Parent.LectureTour)
 local AmeliorationRobots = require(script.Parent.AmeliorationRobots)
-local ArgentTest = require(script.Parent.ArgentTest)
 local BoutonComposant = require(script.Parent.Composants.Bouton)
 local Cadre = require(script.Parent.Composants.Cadre)
 local ChoixEquipe = require(script.Parent.ChoixEquipe)
 local FinTour = require(script.Parent.FinTour)
-local Hud = require(script.Parent.Hud)
 local MenuRadial = require(script.Parent.MenuRadial)
+local Ressources = require(script.Parent.Ressources)
 local Style = require(script.Parent.Style)
 local Textes = require(script.Parent.Textes)
 
@@ -81,20 +78,6 @@ local function colorerVitesse()
 	end
 end
 
--- La barre d'outils de Roblox (armes, potions). Désactivée, ses touches et gâchettes n'équipent plus rien : sans outil en
--- main, aucun clic ne frappe ni ne tire (Attaque n'écoute que Tool.Activated). L'état survit à la réapparition.
-local function montrerInventaire(visible: boolean)
-	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, visible)
-end
-
-local function rangerArme()
-	local personnage = Players.LocalPlayer.Character
-	local humanoide = if personnage then personnage:FindFirstChildOfClass("Humanoid") else nil
-	if humanoide then
-		humanoide:UnequipTools()
-	end
-end
-
 --- L'arène se vide et l'usine revient : caméra, ressources, inventaire, barre.
 local function retourUsine()
 	enCombat = false
@@ -104,9 +87,7 @@ local function retourUsine()
 	FinTour.cacher()
 	LectureTour.nettoyer()
 	montrerBarre(false)
-	montrerInventaire(true)
-	Hud.afficher()
-	ArgentTest.afficher()
+	Ressources.rendre()
 end
 
 local function quitter()
@@ -164,10 +145,7 @@ function jouer(ev: Evenement)
 		for _, c in joueurs do
 			table.insert(equipe, c.robot)
 		end
-		Hud.cacher()
-		ArgentTest.cacher()
-		montrerInventaire(false)
-		rangerArme()
+		Ressources.masquer()
 		if titreBarre then
 			titreBarre.Text = string.format(Textes.tourBandeau, ev.etape, 1)
 		end
@@ -363,7 +341,7 @@ function CombatTour.detruire()
 	end
 	lecture.vider()
 	enCombat = false
-	montrerInventaire(true)
+	Ressources.rendreInventaire()
 	LectureTour.nettoyer()
 	if barre then
 		barre:Destroy()
