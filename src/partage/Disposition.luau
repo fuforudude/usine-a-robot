@@ -111,6 +111,28 @@
 --   son déclenchement, côté client, ouvre l'écran des combats (le serveur ne vérifie pas la distance : un combat lancé
 --   d'ailleurs ne rapporte rien de plus).
 --
+-- TOWER DEFENSE (spec 2026-12-22-tower-defense) : plan et dimensions dans TOWER_DEFENSE, tout en bas.
+--   ServerStorage.TerrainsTD (World, monde/TerrainsTD.rbxm, hors de Workspace donc hors du budget de la carte) : Folder d'un
+--     Model par carte, nommé par son id (Reglages.TOWER_DEFENSE.cartes[n].id : decharge, ville, noyau). Origine du repère
+--     local au centre du dessus du sol, axes du monde ; WorldPivot = CFrame identité (Gameplay le place par PivotTo).
+--     Toutes ses parts Anchored, aucun script, ModelStreamingMode = PersistentPerPlayer, aucun tag ni attribut.
+--       Sol : Part ou Model, dessus plat à y = 0 sur toute la zone de jeu TOWER_DEFENSE.zone, CanCollide. Le chemin s'y
+--         voit (largeur largeurChemin, de chemin[1] à la base) ; rien d'autre de solide ni de plus haut que 0,2 dans la
+--         zone, hors de la base : le joueur va à pied sur toute case et traverse le chemin.
+--       Base : Model à plan.base, avec sa PrimaryPart (l'UI y accroche la barre de vie, les effets la visent).
+--       Portail : Model d'où sortent les ennemis, hors de la zone, contre chemin[1].
+--       Le reste (décor, enceinte d'au moins 10 studs qui empêche de sortir de la zone) : libre, dans emprise.
+--   Workspace.Monde.TerrainsTD (Folder créé par Gameplay au démarrage) : TerrainTD1 … TerrainTD6, un Model par partie en
+--     cours, cloné par Gameplay à TOWER_DEFENSE.emplacements[n], détruit quand son dernier joueur l'a quitté. Gameplay y
+--     pose le tag « TerrainTD » et les attributs EmplacementTD : number (1 à 6) et CarteTD : string (l'id de la carte).
+--   Robots posés et ennemis : aucune instance côté serveur ; le client les crée d'après EvenementTD (Remotes) avec les
+--     modèles ReplicatedStorage.Robots et RobotsCorrompus à l'échelle TOWER_DEFENSE.echelle, sans collision.
+--   Sur la place centrale (World, sans script, dans Carte) :
+--     EntreeTD : Part taguée « EntreeTD » (la porte du bâtiment TOWER_DEFENSE.entree), avec un ProximityPrompt actif, comme
+--       EntreeArene : son déclenchement, côté client, ouvre l'écran d'entrée.
+--     PanneauClassement : Part taguée « PanneauClassement », face Front vers +X, dans TOWER_DEFENSE.panneau : l'UI y pose le
+--       SurfaceGui des 10 meilleurs (ClassementTD). World n'y écrit aucun texte.
+--
 -- MASQUER ET MONTRER : World livre TOUS les boutons et bâtiments visibles et à leur place, dans les six parcelles.
 --   Au démarrage, Gameplay garde une référence à chacun puis met son Parent à nil : c'est l'état masqué (ni vu, ni
 --   touché, absent chez les clients). Montrer = remettre le Parent à Boutons ou Batiments de sa parcelle. Jamais de
@@ -189,6 +211,10 @@ Disposition.NOMS = {
 	trappeAscenseur = "TrappeAscenseur", -- Part d'un étage qui bouche le trou de la cage tant que l'ascenseur manque
 	distributeur = "Distributeur", -- Part (ou Model) d'un distributeur de potions, dans son bâtiment
 	potions = "Potions", -- ServerStorage : un Tool par potion, nommé par son id d'achat
+	terrainsTD = "TerrainsTD", -- ServerStorage : un Model par carte du tower defense ; Workspace.Monde : les parties en cours
+	prefixeTerrainTD = "TerrainTD", -- suivi du numéro d'emplacement (1 à 6)
+	baseTD = "Base", -- Model de la base à défendre, dans un terrain
+	portailTD = "Portail", -- Model d'où sortent les ennemis, dans un terrain
 }
 
 Disposition.ATTRIBUTS = {
@@ -203,6 +229,8 @@ Disposition.ATTRIBUTS = {
 	potion = "Potion", -- sur le Tool d'une potion (posé par Gameplay) : son id d'achat
 	multiplicateurVitesse = "MultiplicateurVitesse", -- sur le Player (Gameplay), number : potion de vitesse en cours
 	multiplicateurDegats = "MultiplicateurDegats", -- sur le Player (Gameplay), number : potion de force en cours
+	emplacementTD = "EmplacementTD", -- sur un terrain en jeu (Gameplay), number : 1 à 6
+	carteTD = "CarteTD", -- sur un terrain en jeu (Gameplay), string : id de la carte
 }
 
 Disposition.TAGS = {
@@ -215,6 +243,9 @@ Disposition.TAGS = {
 	porteArme = "PorteArme", -- présentoir d'un porte-arme : son ProximityPrompt met l'arme dans le Backpack (serveur)
 	champForce = "ChampForce", -- champ de force du portail de sécurité, dans la porte
 	distributeur = "Distributeur", -- distributeur de potions : son ProximityPrompt « Prendre » donne une potion (serveur)
+	terrainTD = "TerrainTD", -- terrain d'une partie de tower defense en cours (posé par Gameplay)
+	entreeTD = "EntreeTD", -- porte du tower defense (place centrale) avec un ProximityPrompt : ouvre l'écran d'entrée
+	panneauClassement = "PanneauClassement", -- Part du panneau des 10 meilleurs (place centrale)
 }
 
 local function point(x: number, y: number, z: number): Point
@@ -273,9 +304,8 @@ local function longueurTroncon(a: Point, b: Point): number
 	return math.sqrt((b.x - a.x) ^ 2 + (b.z - a.z) ^ 2)
 end
 
---- Longueur du tapis de cet étage (0 ou absent : rez-de-chaussée).
-function Disposition.longueurTapis(etage: number?): number
-	local points = tapisDe(etage or 0).points
+--- Longueur, à plat, d'une ligne brisée (axe d'un tapis ou d'un chemin).
+function Disposition.longueurLigne(points: { Point }): number
 	local longueur = 0
 	for i = 1, #points - 1 do
 		longueur += longueurTroncon(points[i], points[i + 1])
@@ -283,23 +313,33 @@ function Disposition.longueurTapis(etage: number?): number
 	return longueur
 end
 
---- Point local du dessus du tapis de cet étage (0 ou absent : rez-de-chaussée) à cette distance du début (bornée aux
---- bouts). Position d'une pièce à l'instant t :
---- pointTapis(batiment(generateur).distanceTapis + Reglages.TAPIS.vitesse * (t - depart), Reglages.ETAGE_DE[generateur]).
-function Disposition.pointTapis(distance: number, etage: number?): Point
-	local points = tapisDe(etage or 0).points
+--- Point d'une ligne brisée à cette distance de son début (bornée aux bouts), et le rang du tronçon où il est.
+function Disposition.pointLigne(points: { Point }, distance: number): (Point, number)
 	local reste = math.max(0, distance)
 	for i = 1, #points - 1 do
 		local a, b = points[i], points[i + 1]
 		local longueur = longueurTroncon(a, b)
 		if reste <= longueur then
 			local part = reste / longueur
-			return point(a.x + (b.x - a.x) * part, a.y, a.z + (b.z - a.z) * part)
+			return point(a.x + (b.x - a.x) * part, a.y, a.z + (b.z - a.z) * part), i
 		end
 		reste -= longueur
 	end
 	local fin = points[#points]
-	return point(fin.x, fin.y, fin.z)
+	return point(fin.x, fin.y, fin.z), #points - 1
+end
+
+--- Longueur du tapis de cet étage (0 ou absent : rez-de-chaussée).
+function Disposition.longueurTapis(etage: number?): number
+	return Disposition.longueurLigne(tapisDe(etage or 0).points)
+end
+
+--- Point local du dessus du tapis de cet étage (0 ou absent : rez-de-chaussée) à cette distance du début (bornée aux
+--- bouts). Position d'une pièce à l'instant t :
+--- pointTapis(batiment(generateur).distanceTapis + Reglages.TAPIS.vitesse * (t - depart), Reglages.ETAGE_DE[generateur]).
+function Disposition.pointTapis(distance: number, etage: number?): Point
+	local p = Disposition.pointLigne(tapisDe(etage or 0).points, distance)
+	return p
 end
 
 -- Une parcelle : ce qui est toujours là ------------------------------------------------------------------------------
@@ -791,5 +831,89 @@ Disposition.ARENE = {
 	echelle = 2,
 	camera = { position = point(0, 20, -24), cible = point(0, 1, 3) }, -- devant l'auvent de la tribune, J1..J3 en bas de l'image
 } :: Arene
+
+-- Les terrains du tower defense (spec 2026-12-22-tower-defense) ---------------------------------------------------------
+-- Repère d'un terrain : origine au centre du dessus de son sol, sans rotation (axes du monde), comme une arène.
+-- ÉCHELLE : cases de 4 studs, robots et ennemis à l'échelle 1,5 (3,6 studs, un peu moins qu'un personnage), un boss au
+-- double (7,2 studs) ; le chemin fait 8 studs, deux cases : un boss y tient, et ses bords suivent ceux des cases.
+-- Case (colonne, rangee) : colonne 1 à 24 vers +X, rangée 1 à 18 vers +Z (ReglesTowerDefense.centreCase, caseProche). Est
+-- posable toute case que ni le chemin ni la base ne touchent (casePosable) ; les robots n'ont pas de collision : on marche
+-- entre et à travers eux.
+export type PlanTD = {
+	chemin: { Point }, -- axe du chemin, tronçons parallèles aux axes ; du bord de la zone (entrée des ennemis) à la base
+	base: Emplacement,
+	apparitions: { Point }, -- un par joueur ; y : hauteur du HumanoidRootPart
+	lacet: number, -- regard des joueurs à l'apparition
+}
+
+local CARTES_TD: { [string]: PlanTD } = {
+	-- La décharge : un long S (260 studs), la base au coin du fond.
+	decharge = {
+		chemin = {
+			point(-48, 0, -24),
+			point(32, 0, -24),
+			point(32, 0, 0),
+			point(-32, 0, 0),
+			point(-32, 0, 24),
+			point(36, 0, 24),
+		},
+		base = { position = point(42, 0, 24), taille = point(12, 14, 16), lacet = 90 },
+		apparitions = { point(42, 3, 10), point(42, 3, 4), point(42, 3, -2), point(42, 3, -8) },
+		lacet = 90,
+	},
+	-- La ville : trois avenues qui se suivent (228 studs), la base au bout de la dernière.
+	ville = {
+		chemin = {
+			point(-48, 0, 24),
+			point(-24, 0, 24),
+			point(-24, 0, -24),
+			point(0, 0, -24),
+			point(0, 0, 24),
+			point(24, 0, 24),
+			point(24, 0, -24),
+			point(36, 0, -24),
+		},
+		base = { position = point(42, 0, -24), taille = point(12, 14, 16), lacet = 90 },
+		apparitions = { point(42, 3, -10), point(42, 3, -4), point(42, 3, 2), point(42, 3, 8) },
+		lacet = 90,
+	},
+	-- Le noyau : une spirale (248 studs) vers la base, au centre.
+	noyau = {
+		chemin = {
+			point(-48, 0, -28),
+			point(36, 0, -28),
+			point(36, 0, 24),
+			point(-20, 0, 24),
+			point(-20, 0, -4),
+			point(8, 0, -4),
+		},
+		base = { position = point(14, 0, -4), taille = point(12, 14, 16), lacet = 90 },
+		apparitions = { point(4, 3, 12), point(10, 3, 12), point(16, 3, 12), point(22, 3, 12) },
+		lacet = 180,
+	},
+}
+
+-- Emplacements des six parties possibles en même temps (une par joueur au plus) : loin au sud et en hauteur, chacun à plus
+-- que le rayon de streaming des autres, de l'usine et des arènes. Le n-ième sert à la partie d'emplacement n.
+local EMPLACEMENTS_TD: { Point } = {}
+for numero = 1, 6 do
+	EMPLACEMENTS_TD[numero] = point(-500 + 500 * ((numero - 1) % 3), 500, -1000 - 500 * ((numero - 1) // 3))
+end
+
+Disposition.TOWER_DEFENSE = {
+	cases = { taille = 4, colonnes = 24, rangees = 18 }, -- le quadrillage couvre exactement la zone
+	zone = point(96, 0, 72), -- zone de jeu, plate, centrée sur l'origine : tout s'y joue et le joueur y reste
+	emprise = point(160, 90, 136), -- tout le modèle du terrain, décor compris, centré en x et z ; de y = -20 à 70
+	largeurChemin = 8,
+	echelle = 1.5, -- facteur d'échelle d'un robot posé ou d'un ennemi (modèle de 2,4 studs)
+	echelleBoss = 2, -- un boss : echelle x ceci
+	cartes = CARTES_TD, -- par id de Reglages.TOWER_DEFENSE.cartes
+	emplacements = EMPLACEMENTS_TD,
+	-- Sur la place centrale, repère du monde. Le bâtiment d'entrée au bout ouest, en face de l'arène, sa porte (EntreeTD)
+	-- tournée vers la place (+X) ; le panneau du classement à côté, face à la place aussi. Les emprises comprennent perron
+	-- et socle ; elles s'arrêtent avant les lampadaires et l'allée des parcelles 1 et 4.
+	entree = { position = point(-143, 0, 0), taille = point(36, 30, 26), lacet = -90 } :: Emplacement,
+	panneau = { position = point(-130, 0, 21), taille = point(2, 14, 14), lacet = -90 } :: Emplacement,
+}
 
 return Disposition

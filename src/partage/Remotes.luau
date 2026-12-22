@@ -35,6 +35,18 @@
 --     « Retour à l'usine » = QuitterCombat.
 --     Au lancement (LancerEtape accepté), le serveur pose le personnage sur la tribune de l'arène de sa parcelle
 --     (Disposition.ARENES[parcelle] + ARENE.tribune) s'il n'y est pas déjà, puis envoie « debut ».
+-- - SallesTD(salles: { ReglesTowerDefense.SalleTD }), à tous (spec 2026-12-22-tower-defense) : toutes les salles d'attente
+--     du serveur, à chaque changement (entrée, sortie, « prêt », décompte, départ) et à l'arrivée d'un joueur. Le client
+--     remplace tout ; sa salle est celle qui contient son UserId. Départ d'une salle : elle disparaît de la liste, et ses
+--     membres reçoivent EvenementTD « debut ».
+-- - EvenementTD(evenements: { ReglesTowerDefense.EvenementTD }), à chaque joueur d'une partie de tower defense : une LISTE
+--     d'événements à traiter dans l'ordre, au plus une par pas de simulation (Reglages.TOWER_DEFENSE.pas) et seulement s'il
+--     s'est passé quelque chose. Les types, documentés un par un, sont dans partage/ReglesTowerDefense. Jamais de position
+--     d'ennemi : « ennemi » et « mouvement » donnent un Mouvement (temps, distance, vitesse), le client calcule à chaque
+--     image tempsPartie(horloge, GetServerTimeNow()), distanceEnnemi, puis pointChemin. « energie » et les champs du
+--     « debut » sont propres au destinataire, tout le reste est identique pour toute l'équipe.
+-- - ClassementTD(lignes: { ReglesTowerDefense.LigneClassement }), à tous : les meilleurs du mode infini en solo, du premier
+--     au dernier (Reglages.TOWER_DEFENSE.classement.places au plus), à l'arrivée d'un joueur puis quand la liste change.
 --
 -- CLIENT VERS SERVEUR. Toute demande d'un joueur pas encore chargé, malformée ou trop rapprochée (moins de
 -- Reglages.COMBAT.delaiDemande s depuis la précédente du même genre) est ignorée sans réponse.
@@ -58,6 +70,30 @@
 --     Reglages.COMBAT.amelioration.rangMax) pour ProgressionCombat.coutAmelioration(rang actuel) pièces de combat.
 --     robot débloqué. Possible pendant un combat (prend effet au suivant). Succès : EtatJoueur ; robot verrouillé,
 --     rang max ou pièces insuffisantes : un Message « erreur ».
+-- Tower defense (spec 2026-12-22-tower-defense). carte : entier de 1 à #Reglages.TOWER_DEFENSE.cartes ; equipe : 1 à
+--     equipeMax identifiants d'usine, tous différents et débloqués. Délai par remote : delaiDemande pour les menus,
+--     delaiAction pour PoserTD, RenforcerTD et VendreTD (Reglages.TOWER_DEFENSE). Une demande invalide est ignorée sans
+--     réponse ; un refus bien formé d'entrer (robot verrouillé, carte ou infini fermés, salle pleine, combat ou partie en
+--     cours) envoie un Message « erreur ».
+-- - LancerTD(carte: number, infini: boolean, equipe: { string }) : partie solo, tout de suite. Fait sortir de sa salle
+--     d'attente (« passer en solo »). Succès : personnage posé sur le terrain, puis EvenementTD « debut ».
+-- - RejoindreSalleTD(carte: number, infini: boolean, equipe: { string }) : entre dans la salle d'attente de cette carte et
+--     de ce mode (créée au besoin), en sortant d'une autre ; pas prêt. Rappelé dans la même salle : change d'équipe. Le
+--     décompte (salle.delai) part à la création de la salle. Succès : SallesTD.
+-- - PretTD(pret: boolean) : dans une salle. Tous prêts, à 2 au moins : départ immédiat. Succès : SallesTD.
+-- - PoserTD(robot: string, colonne: number, rangee: number) : pose un robot de son équipe sur une case. Refus :
+--     ReglesTowerDefense.refusPose, la règle du fantôme. Aucune distance au personnage n'est exigée. Succès : « robot » à
+--     l'équipe, « energie » au joueur.
+-- - RenforcerTD(id: number) : palier suivant d'un robot à soi, pour ReglesTowerDefense.coutRenfort. Refus : robot inconnu ou
+--     d'un autre, dernier palier, énergie insuffisante. Succès : « palier », « energie ».
+-- - VendreTD(id: number) : vend un robot à soi (ReglesTowerDefense.revente). Succès : « robotRetire », « energie ».
+-- - VagueSuivanteTD() : demande la prochaine vague sans attendre. Ignoré tant que la vague en cours n'est pas toute sortie,
+--     ou déjà demandé par ce joueur. Succès : « appels », puis « vague » quand `requis` demandes sont là (1 en solo).
+-- - VitesseTD(rapide: boolean) : vitesse x2 ou normale, en solo seulement. Succès : « horloge ».
+-- - RejouerTD() : après « fin » (victoire ou défaite) : même carte, même mode, même équipe. Solo : nouveau « debut » sur le
+--     même terrain, sans téléportation. Coop : entre dans la salle d'attente comme RejoindreSalleTD, en restant sur place.
+-- - QuitterTD() : sort de la salle d'attente ; ou quitte la partie (« fin » de raison « depart », avec les gains des vagues
+--     réussies) ; ou, après « fin », « Retour à l'usine ». Ramène sur sa parcelle. Jamais refusé pour cause de délai.
 -- - Attaquer(visee: Vector3, numero: number?) (spec 2026-12-16-armes-course-portail) : un coup de l'arme tenue en main
 --     (Tool équipé, attribut Arme = id d'achat d'effet « arme »), vers ce point visé du monde. numero : compteur des
 --     coups du client, renvoyé dans Coup et Impact pour relier l'affichage (ReglesArmes.numero : entier sinon 0). Le
@@ -90,6 +126,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Regles = require(ReplicatedStorage.Partage.Regles)
+local ReglesTowerDefense = require(ReplicatedStorage.Partage.ReglesTowerDefense)
 
 export type EtatJoueur = {
 	argent: number, -- à afficher arrondi vers le bas ; seul l'argent sert aux achats
@@ -103,6 +140,8 @@ export type EtatJoueur = {
 	-- speciale, passive } } }, absent = niveau 1, 0 XP, rangs 0). Seuils et coûts : ProgressionCombat (xpPourNiveau,
 	-- coutAmelioration, etapeJouable, chapitreOuvert, statistiques).
 	combat: Regles.Combat,
+	-- Tower defense : une entrée par carte, dans l'ordre de Reglages.TOWER_DEFENSE.cartes (ouverte, infini, record).
+	towerDefense: { ReglesTowerDefense.CarteVue },
 }
 
 export type GenreMessage = "info" | "succes" | "erreur"
@@ -122,6 +161,19 @@ export type Nom =
 	| "Impact"
 	| "ArgentTest"
 	| "ChoisirNiveau"
+	| "SallesTD"
+	| "EvenementTD"
+	| "ClassementTD"
+	| "LancerTD"
+	| "RejoindreSalleTD"
+	| "PretTD"
+	| "PoserTD"
+	| "RenforcerTD"
+	| "VendreTD"
+	| "VagueSuivanteTD"
+	| "VitesseTD"
+	| "RejouerTD"
+	| "QuitterTD"
 
 local NOMS: { Nom } = {
 	"EtatJoueur",
@@ -138,6 +190,19 @@ local NOMS: { Nom } = {
 	"Impact",
 	"ArgentTest",
 	"ChoisirNiveau",
+	"SallesTD",
+	"EvenementTD",
+	"ClassementTD",
+	"LancerTD",
+	"RejoindreSalleTD",
+	"PretTD",
+	"PoserTD",
+	"RenforcerTD",
+	"VendreTD",
+	"VagueSuivanteTD",
+	"VitesseTD",
+	"RejouerTD",
+	"QuitterTD",
 }
 local DELAI = 30 -- s d'attente côté client
 
