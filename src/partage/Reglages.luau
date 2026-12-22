@@ -1286,7 +1286,7 @@ local CARTES_TD: { CarteTD } = {
 	{
 		id = "decharge",
 		nom = "La décharge",
-		facteurVie = 1.1,
+		facteurVie = 1.25,
 		vieParVague = 1.13,
 		facteurAttaque = 1,
 		vagues = vagues(
@@ -1300,9 +1300,9 @@ local CARTES_TD: { CarteTD } = {
 	{
 		id = "ville",
 		nom = "La ville en ruine",
-		facteurVie = 1.5,
+		facteurVie = 1.8,
 		vieParVague = 1.15,
-		facteurAttaque = 1.5,
+		facteurAttaque = 1.2,
 		vagues = vagues(
 			{ "atelier_drones", "atelier_titans" },
 			{ "atelier_mechas", "atelier_golems" },
@@ -1314,9 +1314,9 @@ local CARTES_TD: { CarteTD } = {
 	{
 		id = "noyau",
 		nom = "Le noyau corrompu",
-		facteurVie = 1.9,
+		facteurVie = 2.25,
 		vieParVague = 1.18,
-		facteurAttaque = 2.2,
+		facteurAttaque = 1.8,
 		vagues = vagues(
 			{ "forge_leviathans", "atelier_behemoths" },
 			{ "atelier_gardiens", "fonderie_geants" },
@@ -1343,16 +1343,16 @@ Reglages.TOWER_DEFENSE = {
 	entreVagues = 14, -- s entre la sortie du dernier ennemi d'une vague et la vague suivante (« vague suivante » les saute)
 
 	roles = {
-		attaquant = { cout = 65, portee = 18, periode = 1, puissance = 0.8 },
+		attaquant = { cout = 65, portee = 18, periode = 1, puissance = 1.15 },
 		tank = {
 			cout = 70,
 			portee = 11,
 			periode = 1.1,
-			puissance = 1.5,
-			blocage = { duree = 2.5, nombre = 2, ralenti = 0.4 },
+			puissance = 2.3,
+			blocage = { duree = 3, nombre = 2, ralenti = 0.4 },
 		},
-		soigneur = { cout = 70, portee = 16, periode = 1.5, puissance = 1, soinBase = 0.4, tir = 0.9 },
-		soutien = { cout = 75, portee = 14, periode = 1.2, puissance = 0.7, renfort = 0.3, affaiblissement = 0.25 },
+		soigneur = { cout = 70, portee = 16, periode = 1.5, puissance = 1, soinBase = 0.2, tir = 1.7 },
+		soutien = { cout = 75, portee = 14, periode = 1.2, puissance = 0.5, renfort = 0.18, affaiblissement = 0.18 },
 	} :: { [Role]: RoleTD },
 	paliers = {
 		{ cout = 0.8, puissance = 1.5, portee = 1.1, effet = 1.2, bloques = 1, speciale = false },
@@ -1382,7 +1382,8 @@ Reglages.TOWER_DEFENSE = {
 	-- Mode infini : ses vagues 1 à 15 sont celles de la carte ; ensuite elles recommencent, plus nombreuses.
 	infini = { nombreParCycle = 0.5 }, -- part d'ennemis en plus à chaque cycle de 15 vagues
 	-- Coop, par nombre de joueurs au départ (1 à 4) : vie des ennemis, part de l'énergie d'un ennemi reçue par CHACUN.
-	coop = { vie = { 1, 1.95, 2.9, 3.8 }, energie = { 1, 0.85, 0.75, 0.7 } },
+	-- Jamais plus dur que seul à niveau égal (décision du 22/12).
+	coop = { vie = { 1, 1.9, 2.65, 3.4 }, energie = { 1, 0.85, 0.75, 0.7 } },
 
 	-- Gains, crédités une fois à la fin : par vague réussie v de la carte c, puis le bonus de victoire. L'XP va en entier
 	-- à chaque robot de l'équipe, comme en combat.

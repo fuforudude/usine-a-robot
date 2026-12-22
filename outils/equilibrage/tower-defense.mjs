@@ -1,15 +1,15 @@
 // Simulations longues d'équilibrage du tower defense, coupées en tranches lancées en même temps (à la main, hors de
 // tout-verifier : EquilibrageTowerDefense.spec en garde une version rapide).
-//   lourd node outils/equilibrage/tower-defense.mjs [reussite|robots|poids|debutant|coop|tout] [tranches, 12 par défaut]
+//   lourd node outils/equilibrage/tower-defense.mjs [reussite|robots|poids|roles|debutant|coop|debit|tout] [tranches, 12 par défaut]
 import { spawn } from "node:child_process";
 import { availableParallelism } from "node:os";
 
-const mesures = { reussite: ["reussite"], robots: ["robots"], poids: ["poids"], debutant: ["debutant"], coop: ["coop"], tout: ["reussite", "robots", "poids", "debutant", "coop"] }[
+const mesures = { reussite: ["reussite"], robots: ["robots"], poids: ["poids"], roles: ["roles"], debutant: ["debutant"], coop: ["coop"], debit: ["debit"], tout: ["reussite", "robots", "poids", "roles", "debutant", "coop", "debit"] }[
 	process.argv[2] ?? "tout"
 ];
 const tranches = Number(process.argv[3] ?? 12);
 if (!mesures || !(tranches > 0)) {
-	console.error("usage : node outils/equilibrage/tower-defense.mjs [reussite|robots|poids|debutant|coop|tout] [tranches]");
+	console.error("usage : node outils/equilibrage/tower-defense.mjs [reussite|robots|poids|roles|debutant|coop|debit|tout] [tranches]");
 	process.exit(1);
 }
 
@@ -30,9 +30,9 @@ function lancer([mesure, tranche]) {
 				return;
 			}
 			for (const ligne of sortie.trim().split(/\r?\n/)) {
-				const [cle, somme, nombre] = ligne.split("\t");
-				const t = totaux.get(cle) ?? [0, 0];
-				totaux.set(cle, [t[0] + Number(somme), t[1] + Number(nombre)]);
+				const [cle, ...valeurs] = ligne.split("\t");
+				const t = totaux.get(cle) ?? [0, 0, 0];
+				totaux.set(cle, t.map((total, i) => total + Number(valeurs[i])));
 			}
 			resoudre();
 		});
@@ -45,6 +45,9 @@ async function ouvrier() {
 	}
 }
 await Promise.all(Array.from({ length: Math.min(6, Math.max(1, availableParallelism() - 2)) }, ouvrier));
-for (const [cle, [somme, nombre]] of [...totaux].sort(([a], [b]) => (a < b ? -1 : 1))) {
-	console.log(`${cle.padEnd(44)} ${(somme / nombre).toFixed(2).padStart(8)}  (${nombre})`);
+// moyenne ± deux erreurs types (nombre de parties)
+for (const [cle, [somme, nombre, carres]] of [...totaux].sort(([a], [b]) => (a < b ? -1 : 1))) {
+	const moyenne = somme / nombre;
+	const marge = 2 * Math.sqrt(Math.max(0, carres / nombre - moyenne ** 2) / nombre);
+	console.log(`${cle.padEnd(44)} ${moyenne.toFixed(2).padStart(8)} ± ${marge.toFixed(2)}  (${nombre})`);
 }

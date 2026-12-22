@@ -26,7 +26,6 @@ local Validation = require(script.Parent.Validation)
 
 local TD, PLAN = Reglages.TOWER_DEFENSE, Disposition.TOWER_DEFENSE
 local NOMS, TAGS, ATTRIBUTS = Disposition.NOMS, Disposition.TAGS, Disposition.ATTRIBUTS
-local HAUTEUR_PERSONNAGE = 3 -- studs entre le sol et la racine d'un personnage posé
 
 type Evenement = ReglesTowerDefense.EvenementTD
 type Raison = "victoire" | "defaite" | "depart"
@@ -210,8 +209,7 @@ end
 local function apparition(emplacement: number, carte: number, rang: number): CFrame
 	local origine, plan = PLAN.emplacements[emplacement], PLAN.cartes[TD.cartes[carte].id]
 	local p = plan.apparitions[rang]
-	return CFrame.new(origine.x + p.x, origine.y + p.y + HAUTEUR_PERSONNAGE, origine.z + p.z)
-		* CFrame.Angles(0, math.rad(plan.lacet), 0)
+	return CFrame.new(origine.x + p.x, origine.y + p.y, origine.z + p.z) * CFrame.Angles(0, math.rad(plan.lacet), 0)
 end
 
 -- Le joueur n'est plus sur ce terrain ; le dernier parti, le terrain disparaît. Sans effet s'il n'y est pas.
@@ -250,6 +248,25 @@ local function envoyer(joueur: Player, evenements: { Evenement })
 	Remotes.obtenir("EvenementTD"):FireClient(joueur, evenements)
 end
 
+-- Écrit au classement les records de ce joueur qui n'y sont pas encore (towerDefense.aClasser, sauvegardé : un échec ou un
+-- départ en cours d'écriture est repris à son arrivée suivante).
+local function classer(joueur: Player)
+	local profil = Donnees.obtenir(joueur)
+	if not profil then
+		return
+	end
+	for id in profil.towerDefense.aClasser or {} :: { [string]: boolean } do
+		local vague = profil.towerDefense.records[id]
+		ClassementTD.enregistrer(joueur.UserId, id, vague, function()
+			local actuel = Donnees.obtenir(joueur)
+			local td = if actuel then actuel.towerDefense else nil
+			if td and td.aClasser and td.records[id] == vague then
+				td.aClasser[id] = nil
+			end
+		end)
+	end
+end
+
 -- La partie est finie pour ce joueur : crédite ses vagues réussies, puis envoie `avant`, « fin » et l'état. Une seule fois
 -- (membre.joue), sans attente. À son départ, les autres continuent.
 local function clore(joueur: Player, partie: Partie, raison: Raison, avant: { Evenement })
@@ -278,7 +295,7 @@ local function clore(joueur: Player, partie: Partie, raison: Raison, avant: { Ev
 		envoyer(joueur, avant)
 		Usine.envoyerEtat(joueur)
 		if resultat.record then
-			ClassementTD.enregistrer(joueur.UserId, TD.cartes[partie.carte].id, moteur.vagueFinie)
+			classer(joueur)
 		end
 	end
 	if moteur and raison == "depart" then
@@ -395,8 +412,9 @@ local function partirEnPartie(groupe: { Place }, carte: number, infini: boolean,
 
 	local emplacement = emplacementLibre()
 	if not emplacement then
-		-- Six terrains occupés : libère ceux que ce groupe quitte (écran de fin), et ceux de joueurs déjà en route ailleurs
-		-- (chargement). Il en reste au plus un par joueur hors du groupe, donc une place.
+		-- Deux places par joueur suffisent (celle qu'il quitte et celle où il va) : il n'en manque que si quelqu'un part et
+		-- revient sans arrêt pendant des chargements. Libère alors les terrains que leurs joueurs quittent.
+		-- shortcut: le sol peut disparaître sous l'un d'eux avant son arrivée, à revoir si cela se voit en jeu.
 		for _, place in groupe do
 			local ancienne = sessions[place.joueur].partie
 			if ancienne then
@@ -503,6 +521,16 @@ local function verifierPrets(salle: Salle)
 	partirDeSalle(salle)
 end
 
+-- Le joueur quitte sa salle, s'il en a une ; ceux qui restent partent s'ils n'attendaient que lui.
+local function quitterSalle(joueur: Player, session: Session)
+	local salle = session.salle
+	if salle then
+		oterDeSalle(joueur, session)
+		verifierPrets(salle)
+		diffuserSalles()
+	end
+end
+
 local function lancerDecompte(salle: Salle)
 	local depart = Workspace:GetServerTimeNow() + TD.salle.delai
 	salle.depart, salle.seul = depart, false
@@ -531,7 +559,7 @@ local function entrerEnSalle(joueur: Player, session: Session, carte: number, in
 			prevenir(joueur, "salle_pleine")
 			return
 		end
-		oterDeSalle(joueur, session)
+		quitterSalle(joueur, session)
 		local entree: Salle = salle or { carte = carte, infini = infini, places = {}, depart = nil, seul = false }
 		table.insert(entree.places, { joueur = joueur, equipe = equipe, pret = false })
 		session.salle = entree
@@ -573,10 +601,7 @@ local function lancer(joueur: Player, carte: unknown, infini: unknown, equipe: u
 	if not session then
 		return
 	end
-	if session.salle then
-		oterDeSalle(joueur, session)
-		diffuserSalles()
-	end
+	quitterSalle(joueur, session)
 	local place = { joueur = joueur, equipe = table.clone(equipe :: { string }), pret = true }
 	partirEnPartie({ place }, carte :: number, infini :: boolean, false)
 end
@@ -682,12 +707,7 @@ local function quitter(joueur: Player)
 	if not session then
 		return
 	end
-	local salle = session.salle
-	if salle then
-		oterDeSalle(joueur, session)
-		verifierPrets(salle)
-		diffuserSalles()
-	end
+	quitterSalle(joueur, session)
 	-- Pas de délai ici : une demande refusée laisserait le joueur dans une partie qu'il croit avoir quittée. Une rafale ne
 	-- crédite et ne ramène qu'une fois (membre.joue, session.retour).
 	local partie = session.partie
@@ -699,10 +719,11 @@ end
 
 -- Arrivée, départ --------------------------------------------------------------------------------------------------------
 
---- Joueur chargé : les salles d'attente et le classement du moment.
+--- Joueur chargé : les salles d'attente et le classement du moment ; ses records pas encore classés y sont écrits.
 function TowerDefense.arriver(joueur: Player)
 	Remotes.obtenir("SallesTD"):FireClient(joueur, sallesVues())
 	ClassementTD.arriver(joueur)
+	classer(joueur)
 end
 
 --- Départ du joueur ou fin de sa session (serveur qui ferme), AVANT la libération de son profil : sa partie est créditée
@@ -712,7 +733,7 @@ function TowerDefense.partir(joueur: Player)
 	if not session then
 		return
 	end
-	local partie, salle = session.partie, session.salle
+	local partie = session.partie
 	if partie then
 		clore(joueur, partie, "depart", {})
 	end
@@ -721,11 +742,7 @@ function TowerDefense.partir(joueur: Player)
 	if partie then
 		oterDuTerrain(joueur, partie)
 	end
-	if salle then
-		oterDeSalle(joueur, session)
-		verifierPrets(salle)
-		diffuserSalles()
-	end
+	quitterSalle(joueur, session)
 end
 
 function TowerDefense.demarrer()

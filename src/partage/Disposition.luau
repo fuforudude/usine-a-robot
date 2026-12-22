@@ -124,7 +124,7 @@
 --       Le reste (décor, enceinte d'au moins 10 studs qui empêche de sortir de la zone) : libre, dans emprise.
 --   Workspace.Monde.TerrainsTD (Folder créé par Gameplay au démarrage) : TerrainTD1 … TerrainTD6, un Model par partie en
 --     cours, cloné par Gameplay à TOWER_DEFENSE.emplacements[n], détruit quand son dernier joueur l'a quitté. Gameplay y
---     pose le tag « TerrainTD » et les attributs EmplacementTD : number (1 à 6) et CarteTD : string (l'id de la carte).
+--     pose le tag « TerrainTD » et les attributs EmplacementTD : number (1 à 12) et CarteTD : string (l'id de la carte).
 --   Robots posés et ennemis : aucune instance côté serveur ; le client les crée d'après EvenementTD (Remotes) avec les
 --     modèles ReplicatedStorage.Robots et RobotsCorrompus à l'échelle TOWER_DEFENSE.echelle, sans collision.
 --   Sur la place centrale (World, sans script, dans Carte) :
@@ -212,7 +212,7 @@ Disposition.NOMS = {
 	distributeur = "Distributeur", -- Part (ou Model) d'un distributeur de potions, dans son bâtiment
 	potions = "Potions", -- ServerStorage : un Tool par potion, nommé par son id d'achat
 	terrainsTD = "TerrainsTD", -- ServerStorage : un Model par carte du tower defense ; Workspace.Monde : les parties en cours
-	prefixeTerrainTD = "TerrainTD", -- suivi du numéro d'emplacement (1 à 6)
+	prefixeTerrainTD = "TerrainTD", -- suivi du numéro d'emplacement (1 à 12)
 	baseTD = "Base", -- Model de la base à défendre, dans un terrain
 	portailTD = "Portail", -- Model d'où sortent les ennemis, dans un terrain
 }
@@ -229,7 +229,7 @@ Disposition.ATTRIBUTS = {
 	potion = "Potion", -- sur le Tool d'une potion (posé par Gameplay) : son id d'achat
 	multiplicateurVitesse = "MultiplicateurVitesse", -- sur le Player (Gameplay), number : potion de vitesse en cours
 	multiplicateurDegats = "MultiplicateurDegats", -- sur le Player (Gameplay), number : potion de force en cours
-	emplacementTD = "EmplacementTD", -- sur un terrain en jeu (Gameplay), number : 1 à 6
+	emplacementTD = "EmplacementTD", -- sur un terrain en jeu (Gameplay), number : 1 à 12
 	carteTD = "CarteTD", -- sur un terrain en jeu (Gameplay), string : id de la carte
 }
 
@@ -893,10 +893,11 @@ local CARTES_TD: { [string]: PlanTD } = {
 	},
 }
 
--- Emplacements des six parties possibles en même temps (une par joueur au plus) : loin au sud et en hauteur, chacun à plus
+-- Emplacements des terrains : six parties possibles en même temps (une par joueur au plus), et autant de places pour les
+-- terrains que leurs joueurs sont en train de quitter pour un autre. Loin au sud et en hauteur, chacun à plus
 -- que le rayon de streaming des autres, de l'usine et des arènes. Le n-ième sert à la partie d'emplacement n.
 local EMPLACEMENTS_TD: { Point } = {}
-for numero = 1, 6 do
+for numero = 1, 12 do
 	EMPLACEMENTS_TD[numero] = point(-500 + 500 * ((numero - 1) % 3), 500, -1000 - 500 * ((numero - 1) // 3))
 end
 

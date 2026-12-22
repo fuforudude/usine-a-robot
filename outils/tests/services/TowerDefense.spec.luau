@@ -67,7 +67,7 @@ return function()
 	end
 	local function apparition(emplacement, rang)
 		local o, p = PLAN.emplacements[emplacement], PLAN.cartes.decharge.apparitions[rang or 1]
-		return Vector3.new(o.x + p.x, o.y + p.y + 3, o.z + p.z)
+		return Vector3.new(o.x + p.x, o.y + 3, o.z + p.z) -- racine du personnage à 3 studs du sol, qui est à o.y
 	end
 	local function pres(racine, position)
 		return (racine.Position - position).Magnitude < 0.01
@@ -369,6 +369,37 @@ return function()
 			expect(#evenements(b, un, "debut")).to.equal(1) -- le décompte de la salle est mort avec elle
 		end)
 
+		essai(
+			"celui qu'on attendait part en solo ou change de salle : les autres, prêts, partent aussitôt",
+			function(b)
+				local joueurs = {}
+				for id = 1, 3 do
+					joueurs[id] = arrive(b, id)
+					profil(b, joueurs[id]).towerDefense.cartesFinies = 1
+					b.envoyer(joueurs[id], "RejoindreSalleTD", 1, false, EQUIPE)
+					b.envoyer(joueurs[id], "PretTD", id < 3)
+				end
+				b.envoyer(joueurs[3], "LancerTD", 1, false, EQUIPE)
+				for id = 1, 3 do
+					expect(dernier(b, joueurs[id], "debut").coop).to.equal(id < 3)
+				end
+				for id = 1, 3 do
+					b.envoyer(joueurs[id], "QuitterTD")
+				end
+				b.avancer(1)
+				for id = 1, 3 do
+					b.envoyer(joueurs[id], "RejoindreSalleTD", 1, false, EQUIPE)
+					b.envoyer(joueurs[id], "PretTD", id < 3)
+				end
+				b.avancer(1)
+				b.envoyer(joueurs[3], "RejoindreSalleTD", 1, true, EQUIPE)
+				expect(#evenements(b, joueurs[1], "debut")).to.equal(2)
+				expect(#evenements(b, joueurs[3], "debut")).to.equal(1)
+				expect(#salles(b)).to.equal(1)
+				expect(salles(b)[1].infini).to.equal(true)
+			end
+		)
+
 		essai("une salle par carte et par mode, quatre joueurs au plus, un déconnecté en sort", function(b)
 			local joueurs = {}
 			for id = 1, 5 do
@@ -582,12 +613,33 @@ return function()
 			b.avancer(3)
 			jusquaFin(b, joueurs[1], 300)
 			b.envoyer(joueurs[1], "LancerTD", 2, false, EQUIPE)
-			expect(#terrains(b)).to.equal(6)
 			b.envoyer(joueurs[6], "LancerTD", 1, false, EQUIPE)
-			b.avancer(4)
+			b.avancer(1)
+			expect(#terrains(b)).to.equal(7) -- l'ancien reste sous ses pieds jusqu'à sa téléportation
+			expect(dernier(b, joueurs[6], "debut")).to.be.ok()
+			b.avancer(3)
 			expect(#evenements(b, joueurs[1], "debut")).to.equal(2)
 			expect(dernier(b, joueurs[6], "debut")).to.be.ok()
 			expect(#terrains(b)).to.equal(6)
+		end)
+	end)
+
+	describe("Va-et-vient", function()
+		essai("partir et revenir sans arrêt pendant les chargements ne bloque personne", function(b)
+			local joueur, autre = arrive(b, 1), arrive(b, 2)
+			joueur.RequestStreamAroundAsync = function()
+				b.task.wait(20)
+			end
+			for _ = 1, 2 * #PLAN.emplacements do
+				b.envoyer(joueur, "LancerTD", 1, false, EQUIPE)
+				b.envoyer(joueur, "QuitterTD")
+				b.avancer(TD.delaiDemande)
+			end
+			b.envoyer(autre, "LancerTD", 1, false, EQUIPE)
+			expect(dernier(b, autre, "debut")).to.be.ok()
+			b.avancer(60)
+			expect(#terrains(b)).to.equal(1)
+			expect(#evenements(b, joueur, "debut")).to.equal(0)
 		end)
 	end)
 
@@ -800,6 +852,31 @@ return function()
 			b.avancer(40)
 			expect(b.ordonnes.ClassementTD_decharge["1"]).to.equal(fin.vagues)
 			expect(profil(b, joueur).towerDefense.records.decharge).to.equal(fin.vagues)
+		end)
+
+		essai("un record jamais écrit est renvoyé à l'arrivée suivante du joueur, puis plus jamais", function(b)
+			local joueur = arrive(b)
+			profil(b, joueur).towerDefense.cartesFinies = 1
+			b.envoyer(joueur, "LancerTD", 1, true, EQUIPE)
+			b.avancer(65)
+			b.pannesOrdonnees = 1000
+			b.envoyer(joueur, "QuitterTD")
+			local vagues = dernier(b, joueur, "fin").vagues
+			b.avancer(120) -- toutes les reprises échouent
+			expect(b.ordonnes.ClassementTD_decharge["1"]).never.to.be.ok()
+			b.partir(joueur)
+			b.avancer(2)
+			b.pannesOrdonnees = 0
+			joueur = b.rejoindre(1)
+			b.avancer(2)
+			expect(b.ordonnes.ClassementTD_decharge["1"]).to.equal(vagues)
+			expect(profil(b, joueur).towerDefense.aClasser.decharge).never.to.be.ok()
+			local ecritures = b.ecrituresOrdonnees
+			b.partir(joueur)
+			b.avancer(2)
+			b.rejoindre(1)
+			b.avancer(2)
+			expect(b.ecrituresOrdonnees).to.equal(ecritures)
 		end)
 
 		essai("Studio ne touche pas au vrai classement", function(b)

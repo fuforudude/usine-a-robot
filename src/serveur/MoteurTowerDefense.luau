@@ -17,10 +17,11 @@ local ReglesTowerDefense = require(ReplicatedStorage.Partage.ReglesTowerDefense)
 
 local TD, COMBAT = Reglages.TOWER_DEFENSE, Reglages.COMBAT
 local VAGUES = 15 -- par carte (spec), et par cycle de l'infini
+local CIBLES_MAX = 4 -- cibles d'une action envoyées aux clients, qui les animent toutes
 
 type Evenement = ReglesTowerDefense.EvenementTD
 type Cible = ReglesTowerDefense.CibleTD
-type Effet = { valeur: number, jusqua: number }
+type Effet = { valeur: number, jusqua: number, annonce: number } -- annonce : dernier `jusqua` envoyé (ajouterEffet)
 
 export type Ennemi = {
 	id: number,
@@ -165,8 +166,8 @@ function Moteur.ajouterEnnemi(p: Partie, robot: string, boss: boolean): Ennemi
 		distance = 0,
 		x = depart.x,
 		z = depart.z,
-		ralenti = { valeur = 0, jusqua = 0 },
-		affaibli = { valeur = 0, jusqua = 0 },
+		ralenti = { valeur = 0, jusqua = 0, annonce = 0 },
+		affaibli = { valeur = 0, jusqua = 0, annonce = 0 },
 		bloqueJusqua = 0,
 		bloquePar = nil,
 		libreJusqua = 0,
@@ -379,6 +380,16 @@ local function poserEffet(p: Partie, effet: Effet, valeur: number, duree: number
 	return true
 end
 
+-- Débit : ajoute la cible d'un effet en cours si le client ne le montre pas, ou cesserait de le montrer avant la prochaine
+-- action de ce robot, et s'il y a moins de `max` cibles ; sinon une action suivante l'enverra.
+local function ajouterEffet(p: Partie, r: Robot, cibles: { Cible }, max: number, effet: Effet, cible: Cible)
+	if #cibles < max and effet.annonce - p.temps < r.periode then
+		effet.annonce = effet.jusqua
+		cible.jusqua = effet.jusqua
+		table.insert(cibles, cible)
+	end
+end
+
 -- Bloque un ennemi (un boss : moitié moins longtemps). par : le tank qui prendra ses coups.
 local function bloquer(p: Partie, e: Ennemi, duree: number, par: Robot?): boolean
 	if e.vie <= 0 or e.libreJusqua > p.temps + 1e-6 then
@@ -426,7 +437,8 @@ local function plusBlesse(p: Partie, r: Robot): Robot?
 	return choisi
 end
 
--- L'action de base de chaque rôle ; rend ses cibles (vide : rien à faire, le robot attend).
+-- L'action de base de chaque rôle ; rend les cibles à envoyer, au plus CIBLES_MAX, celles dont la vie change d'abord
+-- (vide : rien à faire, le robot attend).
 local function agir(p: Partie, r: Robot): { Cible }
 	local fiche: Reglages.RoleTD, vus = TD.roles[r.role], visibles(p, r)
 	local cibles: { Cible } = {}
@@ -451,10 +463,13 @@ local function agir(p: Partie, r: Robot): { Cible }
 			end
 			if tenus < blocage.nombre + bloques and bloquer(p, e, blocage.duree, r) then
 				tenus += 1
-				table.insert(cibles, cibleEnnemi(e, "bloque", e.bloqueJusqua))
+				if #cibles < CIBLES_MAX then
+					table.insert(cibles, cibleEnnemi(e, "bloque", e.bloqueJusqua))
+				end
 			elseif poserEffet(p, e.ralenti, blocage.ralenti * effet, TD.dureeEffet) then
-				table.insert(cibles, cibleEnnemi(e, "ralenti", e.ralenti.jusqua))
-			elseif rang == 1 then
+				ajouterEffet(p, r, cibles, CIBLES_MAX, e.ralenti, cibleEnnemi(e, "ralenti"))
+			end
+			if rang == 1 and #cibles == 0 then
 				table.insert(cibles, cibleEnnemi(e))
 			end
 		end
@@ -476,26 +491,29 @@ local function agir(p: Partie, r: Robot): { Cible }
 			return cibles -- un soutien ne travaille qu'avec des ennemis en vue
 		end
 		blesser(p, premier, frappe)
-		for rang, e in vus do
-			if poserEffet(p, e.affaibli, (fiche.affaiblissement :: any) * effet, TD.dureeEffet) or rang == 1 then
-				table.insert(cibles, cibleEnnemi(e, "affaibli", e.affaibli.jusqua))
+		for _, e in vus do
+			poserEffet(p, e.affaibli, (fiche.affaiblissement :: any) * effet, TD.dureeEffet)
+		end
+		table.insert(cibles, cibleEnnemi(premier, "affaibli", premier.affaibli.jusqua))
+		premier.affaibli.annonce = premier.affaibli.jusqua
+		-- Les places restantes : la moitié aux robots d'abord, pour que leur renfort se voie même face à une foule.
+		local function ajouterEnnemis(max: number)
+			for _, e in vus do
+				ajouterEffet(p, r, cibles, max, e.affaibli, cibleEnnemi(e, "affaibli"))
 			end
 		end
+		ajouterEnnemis(CIBLES_MAX // 2)
 		for _, autre in p.robots do
 			if
 				autre ~= r
 				and aPortee(r, autre.x, autre.z)
 				and poserEffet(p, autre.renforce, (fiche.renfort :: any) * effet, TD.dureeEffet)
 			then
-				table.insert(cibles, {
-					genre = "robot",
-					id = autre.id,
-					vie = autre.vie,
-					effet = "renforce",
-					jusqua = autre.renforce.jusqua,
-				})
+				local cible: Cible = { genre = "robot", id = autre.id, vie = autre.vie, effet = "renforce" }
+				ajouterEffet(p, r, cibles, CIBLES_MAX, autre.renforce, cible)
 			end
 		end
+		ajouterEnnemis(CIBLES_MAX)
 	end
 	return cibles
 end
@@ -535,6 +553,7 @@ function Moteur.jouerSpeciale(p: Partie, r: Robot): boolean
 		allies = { allies[1] }
 	end
 
+	local blesses: { [number]: boolean } = {}
 	local parEnnemi: { [number]: Cible } = {}
 	local parRobot: { [number]: Cible } = {}
 	local soin = 0
@@ -558,6 +577,7 @@ function Moteur.jouerSpeciale(p: Partie, r: Robot): boolean
 					facteur += bonus.valeur
 				end
 				blesser(p, e, frappe * part * facteur)
+				blesses[e.id] = true
 				parEnnemi[e.id] = parEnnemi[e.id] or cibleEnnemi(e)
 			end
 		elseif effet.statut == "etourdi" or effet.statut == "provocation" then
@@ -609,28 +629,47 @@ function Moteur.jouerSpeciale(p: Partie, r: Robot): boolean
 	end
 
 	local cibles: { Cible } = {}
+	local vies: { number } = {}
 	for _, e in vus do
 		local c = parEnnemi[e.id]
-		if c then
+		if c and #cibles < CIBLES_MAX then
 			c.vie = e.vie
 			table.insert(cibles, c)
+			if c.effet == "affaibli" then
+				e.affaibli.annonce = e.affaibli.jusqua
+			end
+		elseif blesses[e.id] then
+			table.insert(vies, e.id)
+			table.insert(vies, e.vie)
 		end
 	end
 	for _, a in allies do
-		if soin > 0 and a.role == "tank" and not a.panneJusqua and a.vie < a.vieMax then
+		local repare = soin > 0 and a.role == "tank" and not a.panneJusqua and a.vie < a.vieMax
+		if repare then
 			reparerRobot(a, frappe * soin)
 			parRobot[a.id] = parRobot[a.id] or { genre = "robot", id = a.id, vie = a.vie }
 		end
 		local c = parRobot[a.id]
-		if c then
+		if c and #cibles < CIBLES_MAX then
 			c.vie = a.vie
 			table.insert(cibles, c)
+			if c.effet == "renforce" then
+				a.renforce.annonce = a.renforce.jusqua
+			end
+		elseif repare then
+			annoncer(p, { genre = "vieRobot", id = a.id, vie = a.vie, panne = false })
 		end
 	end
-	if soin > 0 and reparerBase(p, soin * TD.soinBaseSpeciale * coefficient) then
-		table.insert(cibles, cibleBase(p))
+	if soin > 0 and reparerBase(p, soin * TD.soinBaseSpeciale * coefficient) and #cibles < CIBLES_MAX then
+		table.insert(cibles, cibleBase(p)) -- sinon sa vie est déjà partie avec « base »
 	end
-	annoncer(p, { genre = "action", robot = r.id, capacite = "speciale", cibles = cibles })
+	annoncer(p, {
+		genre = "action",
+		robot = r.id,
+		capacite = "speciale",
+		cibles = cibles,
+		vies = if #vies > 0 then vies else nil,
+	})
 	return true
 end
 
@@ -796,7 +835,7 @@ function Moteur.poser(p: Partie, id: number, robot: unknown, colonne: unknown, r
 		prochaine = 0,
 		speciale = 0,
 		panneJusqua = nil,
-		renforce = { valeur = 0, jusqua = 0 },
+		renforce = { valeur = 0, jusqua = 0, annonce = 0 },
 		touche = false,
 	}
 	calculer(r)

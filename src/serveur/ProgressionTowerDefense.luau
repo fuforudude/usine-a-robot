@@ -105,6 +105,9 @@ function ProgressionTowerDefense.crediter(
 		local id = TD.cartes[partie.carte].id
 		if partie.vagues > (td.records[id] or 0) then
 			td.records[id] = partie.vagues
+			local aClasser: { [string]: boolean } = td.aClasser or {}
+			aClasser[id] = true
+			td.aClasser = aClasser
 			resultat.record = true
 		end
 	end

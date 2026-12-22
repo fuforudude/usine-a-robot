@@ -136,7 +136,7 @@ local function decider(p, id, equipe, hasard, poids)
 end
 
 --- Joue une partie. options : carte, infini, equipes { { robot } } (une par joueur), niveau, rangs (0 à 5), graine,
---- poids, vaguesMax (infini). Rend { finie, vagues, duree, vieBase, partie }.
+--- poids, vaguesMax (infini), surPas (fonction(partie, evenements), à chaque pas). Rend { finie, vagues, duree, vieBase, partie }.
 function Joueur.jouer(options)
 	local hasard = Joueur.hasard(options.graine)
 	local joueurs = {}
@@ -158,7 +158,10 @@ function Joueur.jouer(options)
 			end
 		end
 		Moteur.avancer(p)
-		Moteur.vider(p)
+		local evenements = Moteur.vider(p)
+		if options.surPas then
+			options.surPas(p, evenements)
+		end
 	end
 	return { finie = p.finie, vagues = p.vagueFinie, duree = p.temps, vieBase = p.vieBase, partie = p }
 end

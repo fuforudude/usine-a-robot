@@ -96,7 +96,17 @@ local function lireTowerDefense(brut: any): ReglesTowerDefense.ProgressionTD?
 			records[id] = vague
 		end
 	end
-	return { cartesFinies = math.min(brut.cartesFinies, #Reglages.TOWER_DEFENSE.cartes), records = records }
+	local aClasser: { [string]: boolean } = {}
+	for id in if typeof(brut.aClasser) == "table" then brut.aClasser else {} do
+		if records[id] then
+			aClasser[id] = true
+		end
+	end
+	return {
+		cartesFinies = math.min(brut.cartesFinies, #Reglages.TOWER_DEFENSE.cartes),
+		records = records,
+		aClasser = aClasser,
+	}
 end
 
 local function copier(valeur: any): any

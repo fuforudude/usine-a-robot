@@ -92,9 +92,11 @@ local function lire()
 	end
 end
 
---- Un record vient d'être battu : l'écrit en arrière-plan (jamais plus bas que ce qui y est), avec quelques reprises.
-function ClassementTD.enregistrer(userId: number, carte: string, vague: number)
+--- Écrit un record en arrière-plan (jamais plus bas que ce qui y est), avec quelques reprises. reussi : appelé quand il n'y
+--- a plus rien à écrire ; pas appelé en cas d'abandon (TowerDefense le renvoie à l'arrivée suivante du joueur).
+function ClassementTD.enregistrer(userId: number, carte: string, vague: number, reussi: () -> ())
 	if RunService:IsStudio() then
+		reussi()
 		return
 	end
 	task.spawn(function()
@@ -105,11 +107,11 @@ function ClassementTD.enregistrer(userId: number, carte: string, vague: number)
 				end)
 			end)
 			if ok then
+				reussi()
 				return
 			end
 			local reprise = REPRISES[essai]
 			if not reprise then
-				-- shortcut: abandonné jusqu'au prochain record du joueur ; à relancer à son arrivée si cela arrive vraiment
 				warn(`[ClassementTD] écriture de {userId} ({carte}) abandonnée : {erreur}`)
 				return
 			end
