@@ -170,6 +170,7 @@ return {
 	-- Tower defense : fin et classement
 	tdVictoire = "Victoire !",
 	tdDefaite = "Défaite",
+	tdQuittee = "Partie quittée",
 	tdVagues = "Vagues réussies : %d",
 	tdCarteOuverte = "Nouvelle carte ouverte : %s",
 	tdRecordBattu = "Nouveau record : vague %d !",

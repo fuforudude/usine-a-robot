@@ -1,6 +1,7 @@
 --!strict
 -- Fin d'une partie de tower defense : vagues réussies, XP et niveaux de chaque robot, pièces de combat, carte ouverte ou
--- record battu, puis « Rejouer » ou « Retour à l'usine ». Les gains sont déjà crédités par le serveur.
+-- record battu, puis « Rejouer » ou « Retour à l'usine ». Les gains sont déjà crédités par le serveur. Après un départ en
+-- cours de partie (le joueur est déjà à l'usine), un seul bouton « Fermer », qui ne demande rien au serveur.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local MiseEnPageCombat = require(ReplicatedStorage.Partage.MiseEnPageCombat)
@@ -21,6 +22,8 @@ local message: TextLabel? = nil
 local robots: Frame? = nil
 local pieces: TextLabel? = nil
 local rejouer: BoutonComposant.Bouton? = nil
+local retour: BoutonComposant.Bouton? = nil
+local quittee = false -- écran d'un départ
 
 local function bloc(parent: Instance, nom: string, hauteur: number, ordre: number): Frame
 	local cadre = Instance.new("Frame")
@@ -43,6 +46,13 @@ function FinTD.monter(surRejouer: () -> (), surRetour: () -> ())
 	if fenetre then
 		return
 	end
+	local function fermer()
+		if quittee then
+			FinTD.cacher()
+		else
+			surRetour()
+		end
+	end
 	local f = Fenetre.creer({
 		nom = "FinTD",
 		ordre = 62,
@@ -51,7 +61,7 @@ function FinTD.monter(surRejouer: () -> (), surRetour: () -> ())
 		taille = function(zoneL: number, zoneH: number): (number, number)
 			return MiseEnPageCombat.panneau(zoneL, zoneH, 640, 420)
 		end,
-		surFermer = surRetour,
+		surFermer = fermer,
 	})
 	fenetre = f
 	local marges = Instance.new("UIPadding")
@@ -92,8 +102,8 @@ function FinTD.monter(surRejouer: () -> (), surRetour: () -> ())
 	local boutonRejouer = BoutonComposant.creer(actions, "Rejouer", Textes.tdRejouer, Style.COULEURS.accent)
 	boutonRejouer.racine.Size = UDim2.fromScale(0.44, 1)
 	boutonRejouer.racine.LayoutOrder = 2
-	rejouer = boutonRejouer
-	boutonRetour.racine.Activated:Connect(surRetour)
+	rejouer, retour = boutonRejouer, boutonRetour
+	boutonRetour.racine.Activated:Connect(fermer)
 	boutonRejouer.racine.Activated:Connect(function()
 		BoutonComposant.activer(boutonRejouer, false)
 		surRejouer()
@@ -103,17 +113,18 @@ function FinTD.monter(surRejouer: () -> (), surRetour: () -> ())
 	end)
 end
 
---- L'événement « fin » (raison victoire ou défaite) pour l'équipe engagée.
+--- L'événement « fin » pour l'équipe engagée.
 function FinTD.afficher(ev: any, equipe: { string })
 	local f = fenetre
-	if not (f and message and robots and pieces and rejouer) then
+	if not (f and message and robots and pieces and rejouer and retour) then
 		return
 	end
+	quittee = ev.raison == "depart"
 	local victoire = ev.raison == "victoire"
 	Fenetre.titrer(
 		f,
-		if victoire then Textes.tdVictoire else Textes.tdDefaite,
-		if victoire then Style.COULEURS.accent else Style.COULEURS.danger
+		if quittee then Textes.tdQuittee elseif victoire then Textes.tdVictoire else Textes.tdDefaite,
+		if quittee then Style.COULEURS.info elseif victoire then Style.COULEURS.accent else Style.COULEURS.danger
 	)
 	local lignes = { string.format(Textes.tdVagues, ev.vagues) }
 	local ouverte = ev.carteOuverte and Reglages.TOWER_DEFENSE.cartes[ev.carteOuverte]
@@ -139,8 +150,11 @@ function FinTD.afficher(ev: any, equipe: { string })
 	end
 	pieces.Text = string.format(Textes.tourGainPieces, ev.gains.pieces)
 	BoutonComposant.activer(rejouer, true)
-	Fenetre.ouvrir(f, rejouer.racine)
-	BoutonComposant.pulser(rejouer)
+	rejouer.racine.Visible = not quittee
+	retour.texte.Text = if quittee then Textes.tdFermer else Textes.tourRetourUsine
+	local principal = if quittee then retour else rejouer
+	Fenetre.ouvrir(f, principal.racine)
+	BoutonComposant.pulser(principal)
 end
 
 function FinTD.cacher()
@@ -153,7 +167,7 @@ function FinTD.detruire()
 	if fenetre then
 		Fenetre.detruire(fenetre)
 	end
-	fenetre, message, robots, pieces, rejouer = nil, nil, nil, nil, nil
+	fenetre, message, robots, pieces, rejouer, retour = nil, nil, nil, nil, nil, nil
 end
 
 return FinTD

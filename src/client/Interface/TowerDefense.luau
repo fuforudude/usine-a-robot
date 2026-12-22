@@ -48,6 +48,7 @@ local fil: thread? = nil
 local partie: VueTowerDefense.Partie? = nil
 local masque = false -- ressources de l'usine cachées
 local selection: number? = nil -- robot dont le panneau est ouvert
+local equipeQuittee: { string }? = nil -- partie quittée, dont la « fin » (gains) n'est pas encore arrivée
 
 local function envoyer(nom: Remotes.Nom, ...: any)
 	local remote = remotes[nom]
@@ -274,12 +275,16 @@ local function retourUsine()
 end
 
 local function quitter()
+	if partie and #connexionsPartie > 0 then
+		equipeQuittee = partie.equipe
+	end
 	envoyer("QuitterTD")
 	retourUsine()
 end
 
 local function commencer(debut: any)
 	arreterEcoute()
+	equipeQuittee = nil
 	EntreeTD.cacher()
 	SalleTD.cacher()
 	FinTD.cacher()
@@ -302,7 +307,13 @@ local function recevoirEvenements(recu: unknown)
 		elseif ev.genre == "fin" then
 			local p = partie
 			if ev.raison == "depart" then
+				-- Déjà à l'usine si c'est le joueur qui a quitté : il ne reste qu'à montrer ses gains.
+				local equipe = if p then p.equipe else equipeQuittee
+				equipeQuittee = nil
 				retourUsine()
+				if equipe then
+					FinTD.afficher(ev, equipe)
+				end
 			elseif p then
 				arreterEcoute()
 				LectureTD.figer()
