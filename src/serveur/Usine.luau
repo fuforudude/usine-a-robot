@@ -59,8 +59,7 @@ function Usine.envoyerEtat(joueur: Player)
 		testeur = testeur(joueur),
 		achats = profil.achats,
 		combat = profil.combat,
-		-- shortcut: progression de départ pour tous, à lire dans le profil dès que le moteur du tower defense l'y sauvegarde
-		towerDefense = ReglesTowerDefense.etatCartes({ cartesFinies = 0, records = {} }),
+		towerDefense = ReglesTowerDefense.etatCartes(profil.towerDefense),
 	}
 	Remotes.obtenir("EtatJoueur"):FireClient(joueur, etat)
 end

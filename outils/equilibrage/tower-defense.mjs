@@ -1,15 +1,15 @@
 // Simulations longues d'équilibrage du tower defense, coupées en tranches lancées en même temps (à la main, hors de
 // tout-verifier : EquilibrageTowerDefense.spec en garde une version rapide).
-//   lourd node outils/equilibrage/tower-defense.mjs [reussite|robots|poids|coop|tout] [tranches, 12 par défaut]
+//   lourd node outils/equilibrage/tower-defense.mjs [reussite|robots|poids|debutant|coop|tout] [tranches, 12 par défaut]
 import { spawn } from "node:child_process";
 import { availableParallelism } from "node:os";
 
-const mesures = { reussite: ["reussite"], robots: ["robots"], poids: ["poids"], coop: ["coop"], tout: ["reussite", "robots", "poids", "coop"] }[
+const mesures = { reussite: ["reussite"], robots: ["robots"], poids: ["poids"], debutant: ["debutant"], coop: ["coop"], tout: ["reussite", "robots", "poids", "debutant", "coop"] }[
 	process.argv[2] ?? "tout"
 ];
 const tranches = Number(process.argv[3] ?? 12);
 if (!mesures || !(tranches > 0)) {
-	console.error("usage : node outils/equilibrage/tower-defense.mjs [reussite|robots|poids|coop|tout] [tranches]");
+	console.error("usage : node outils/equilibrage/tower-defense.mjs [reussite|robots|poids|debutant|coop|tout] [tranches]");
 	process.exit(1);
 }
 

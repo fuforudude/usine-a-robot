@@ -55,7 +55,7 @@ Reglages.ETAT = {
 }
 
 Reglages.DONNEES = {
-	version = 4, -- version du profil sauvegardé (2 : étages et combats, renaissance retirée ; 3 : collecteur ; 4 : combats tour par tour)
+	version = 5, -- version du profil sauvegardé (2 : étages et combats, renaissance retirée ; 3 : collecteur ; 4 : combats tour par tour ; 5 : tower defense)
 }
 
 -- Ascenseur (spec 2026-12-17-etage-2-ascenseur) : une cabine pilotée par le serveur entre les trois niveaux.

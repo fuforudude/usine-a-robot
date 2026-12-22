@@ -17,6 +17,7 @@ local Regles = require(ReplicatedStorage.Partage.Regles)
 local Combats = require(script.Parent.Combats)
 local Donnees = require(script.Parent.Donnees)
 local Parcelles = require(script.Parent.Parcelles)
+local TowerDefense = require(script.Parent.TowerDefense)
 local Usine = require(script.Parent.Usine)
 local ProfileStore = require(ServerScriptService.ServerPackages.ProfileStore) :: any
 
@@ -93,6 +94,7 @@ end
 
 -- Ferme la partie du joueur comme Joueurs.partir, mais garde sa parcelle.
 local function fermerPartie(joueur: any)
+	TowerDefense.partir(joueur)
 	Combats.fermer(joueur)
 	Usine.fermer(joueur)
 	local scores = joueur:FindFirstChild("leaderstats")
@@ -154,13 +156,21 @@ local function lire(joueur: any): string
 	end
 	table.sort(robots)
 	local stockage = if joueur:GetAttribute("QaMock") then "SIMULE (Mock)" else "REEL"
-	local combat = profil.combat
+	local combat, records = profil.combat, {}
+	for carte, vague in profil.towerDefense.records do
+		table.insert(records, `{carte}={vague}`)
+	end
+	table.sort(records)
 	local lignes = {
 		`joueur {joueur.Name} (UserId {joueur.UserId}), parcelle {Parcelles.numero(joueur) or "aucune"}, stockage {stockage}`,
 		`version {profil.version} | argent {profil.argent} | collecteur {profil.collecteur} | etages {profil.etages}/{#Reglages.ETAGES}`,
 		`achats ({#achats}/{#Reglages.CATALOGUE}) : {table.concat(achats, ", ")}`,
 		`combat : etapeMax {combat.etapeMax}/{#Reglages.COMBAT.etapes}, pieces {combat.pieces}, robots {table.concat(
 			robots,
+			", "
+		)}`,
+		`tower defense : cartesFinies {profil.towerDefense.cartesFinies}/{#Reglages.TOWER_DEFENSE.cartes}, records {table.concat(
+			records,
 			", "
 		)}`,
 	}
@@ -193,6 +203,14 @@ local function regler(joueur: any, champs: any)
 		end
 		regle(function(profil)
 			profil.etages = champs.etages
+		end)
+	end
+	if champs.cartesFinies ~= nil then -- tower defense : ouvre la carte suivante et l'infini des cartes finies
+		if nombre(champs.cartesFinies, "cartesFinies", true) > #Reglages.TOWER_DEFENSE.cartes then
+			echouer(`cartesFinies : au plus {#Reglages.TOWER_DEFENSE.cartes}`)
+		end
+		regle(function(profil)
+			profil.towerDefense.cartesFinies = champs.cartesFinies
 		end)
 	end
 	if champs.achats ~= nil then -- liste d'identifiants : remplace tous les achats (l'offert reste)
@@ -348,6 +366,9 @@ local function sauvegardeDe(version: number, nomEtat: any, argent: number): any
 		else { niveauMax = 0, trophees = 0, pieces = 0, ameliorations = {} }
 	if version >= 3 then
 		sauvegarde.collecteur = 0
+	end
+	if version >= 5 then
+		sauvegarde.towerDefense = { cartesFinies = 0, records = {} }
 	end
 	return sauvegarde
 end

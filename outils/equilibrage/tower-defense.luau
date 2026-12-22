@@ -101,6 +101,16 @@ elseif mesure == "poids" then
 			end
 		end
 	end
+elseif mesure == "debutant" then
+	-- Carte 1 au niveau 1 avec les seuls premiers robots du jeu.
+	for nombre = 1, 5 do
+		for essai = 1, 4 do
+			local equipe = table.move(tous, 1, nombre, 1, {})
+			local r = Joueur.jouer({ carte = 1, equipes = { equipe }, niveau = 1, graine = graine + essai })
+			noter(`debutant {nombre} robot(s) reussite`, if r.finie == "victoire" then 1 else 0)
+			noter(`debutant {nombre} robot(s) vagues`, r.vagues)
+		end
+	end
 elseif mesure == "coop" then
 	for joueurs = 1, 4 do
 		for _, niveau in { 2, 3, 4, 5 } do

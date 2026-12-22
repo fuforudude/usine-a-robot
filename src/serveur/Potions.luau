@@ -11,6 +11,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Disposition = require(ReplicatedStorage.Partage.Disposition)
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
 local ReglesPotions = require(ReplicatedStorage.Partage.ReglesPotions)
+local Parcelles = require(script.Parent.Parcelles)
 local Validation = require(script.Parent.Validation)
 
 local POTIONS = Reglages.POTIONS
@@ -85,8 +86,8 @@ end
 -- mais le serveur le vérifie).
 local function boire(joueur: Player, outil: Tool, potion: Reglages.Potion)
 	local personnage = joueur.Character
-	if not outil.Parent or outil.Parent ~= personnage or not vivant(personnage) then
-		return
+	if not outil.Parent or outil.Parent ~= personnage or not vivant(personnage) or Parcelles.estAilleurs(joueur) then
+		return -- en tower defense, la potion est gardée pour après
 	end
 	outil:Destroy()
 	appliquer(joueur, potion)
@@ -128,6 +129,7 @@ local function prendre(joueur: Player, id: string, distributeur: BasePart)
 		or not siennes
 		or not Validation.aPortee(racine.Position, distributeur.Position, POTIONS.porteePrise + MARGE_PRISE)
 		or not ReglesPotions.prisePermise(siennes[distributeur], os.clock())
+		or Parcelles.estAilleurs(joueur)
 	then
 		return
 	end

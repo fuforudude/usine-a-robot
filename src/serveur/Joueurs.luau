@@ -9,6 +9,7 @@ local Combats = require(script.Parent.Combats)
 local Depart = require(script.Parent.Depart)
 local Donnees = require(script.Parent.Donnees)
 local Parcelles = require(script.Parent.Parcelles)
+local TowerDefense = require(script.Parent.TowerDefense)
 local Usine = require(script.Parent.Usine)
 
 local COMPLET = `Ce serveur est complet ({Reglages.PARCELLES} joueurs). Rejoins-en un autre.`
@@ -27,15 +28,20 @@ local function arriver(joueur: Player)
 	end
 	if Donnees.charger(joueur) then
 		Usine.ouvrir(joueur)
+		TowerDefense.arriver(joueur)
 	end
 end
 
 -- Les données d'abord : fermer l'usine ou la parcelle ne peut alors plus rien perdre ni rien créditer. Avant elles, le
--- vol d'un joueur qui fuit un combat (Armes.partir), pour que sa sauvegarde finale le compte.
+-- vol d'un joueur qui fuit un combat (Armes.partir) et les gains de sa partie de tower defense, pour que sa sauvegarde
+-- finale les compte.
 local function partir(joueur: Player)
 	presents[joueur] = nil
 	Depart.proteger("armes", function() -- une erreur ici ne doit jamais empêcher la sauvegarde qui suit
 		Armes.partir(joueur)
+	end)
+	Depart.proteger("tower defense", function()
+		TowerDefense.partir(joueur)
 	end)
 	Donnees.decharger(joueur)
 	Combats.fermer(joueur)
