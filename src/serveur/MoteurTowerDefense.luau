@@ -322,7 +322,7 @@ local function palierDe(r: Robot): Reglages.PalierTD?
 	return if r.palier > 0 then TD.paliers[r.palier] else nil
 end
 
--- Statistiques d'après le palier et les rangs ; la vie gagnée par un palier s'ajoute à la vie restante.
+-- Statistiques d'après le palier et les rangs ; la vie gagnée par un palier s'ajoute à la vie restante (sauf en panne).
 local function calculer(r: Robot)
 	local fiche, palier = TD.roles[r.role], palierDe(r)
 	local facteur = if palier then palier.puissance else 1
@@ -330,7 +330,9 @@ local function calculer(r: Robot)
 	r.periode = fiche.periode / (1 + TD.cadenceParRang * r.rangs.passive)
 	r.portee = ReglesTowerDefense.portee(r.robot, r.palier)
 	local vieMax = math.floor(r.vieDeBase * facteur + 0.5)
-	r.vie += vieMax - r.vieMax
+	if not r.panneJusqua then
+		r.vie += vieMax - r.vieMax
+	end
 	r.vieMax = vieMax
 end
 
@@ -843,7 +845,7 @@ function Moteur.renforcer(p: Partie, id: number, numero: unknown): Refus?
 	if TD.paliers[r.palier].speciale then
 		r.speciale = p.temps + TD.secondesParTour
 	end
-	annoncer(p, { genre = "palier", id = r.id, palier = r.palier })
+	annoncer(p, { genre = "palier", id = r.id, palier = r.palier, vie = r.vie, vieMax = r.vieMax })
 	if r.role == "tank" then
 		annoncer(p, { genre = "vieRobot", id = r.id, vie = r.vie, panne = r.panneJusqua ~= nil })
 	end

@@ -121,7 +121,8 @@ export type EvenementTD =
 		rangee: number,
 		vie: number, -- pleine ; seuls les tanks en perdent
 	}
-	| { genre: "palier", id: number, palier: number } -- renforcé : 1 à 3 (0 à la pose)
+	-- Renforcé : palier 1 à 3 (0 à la pose), et sa vie d'après : vieMax remplace celle de la pose, vie est la vie restante.
+	| { genre: "palier", id: number, palier: number, vie: number, vieMax: number }
 	| { genre: "robotRetire", id: number } -- vendu
 	-- Vie d'un robot hors d'une action (coups reçus par un tank, retour de panne). panne : à terre, il n'agit plus.
 	| { genre: "vieRobot", id: number, vie: number, panne: boolean }

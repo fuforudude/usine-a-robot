@@ -32,6 +32,9 @@ Un joueur qui a débloqué des robots à l'usine veut un second mode pour s'en s
 | Infini en coop | Jouable, donne XP et pièces, mais seul le solo compte pour le record et le classement |
 | « Vague suivante » en coop | Il faut plus de la moitié des joueurs présents |
 | Quitter en cours de partie | Retour à l'usine, puis écran des gains (vagues, XP, pièces) avec un bouton « Fermer » |
+| Difficulté | Carte 1 facile (100 % de réussite en solo avec 5 robots de niveau 1), cartes 2 et 3 inchangées |
+| Équilibre des rôles | Attaquant nettement renforcé, soutien un peu baissé : chaque rôle compte autant |
+| Coop | Vagues adoucies à 3 et 4 joueurs : jamais plus dur que seul. Gains inchangés |
 | Lieu | Terrain créé loin de l'usine au lancement, supprimé à la fin ; l'usine continue de produire |
 
 Rappels des décisions passées : interface minimale (rien de nouveau dans le HUD de l'usine) ; à niveau égal un robot débloqué tard n'est pas plus fort ; ressources de l'usine masquées pendant une partie ; aucune téléportation forcée entre deux parties (« Rejouer » ou « Retour à l'usine »).
