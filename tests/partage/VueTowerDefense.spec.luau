@@ -133,6 +133,24 @@ return function()
 			expect(tank.vie / tank.vieMax).to.equal(0.5)
 		end)
 
+		it("met à jour les vies d'une spéciale et ignore les ennemis inconnus", function()
+			local partie = Vue.nouvelle(debut(false, 1), 1)
+			Vue.appliquer(partie, {
+				genre = "ennemi",
+				id = 4,
+				robot = "presse_boulons",
+				boss = false,
+				vie = 60,
+				mouvement = { distance = 0, temps = 0, vitesse = 8 },
+			})
+			Vue.appliquer(
+				partie,
+				{ genre = "action", robot = 1, capacite = "speciale", cibles = {}, vies = { 99, 5, 4, 12 } }
+			)
+			expect(partie.ennemis[4].vie).to.equal(12)
+			expect(partie.ennemis[99]).to.equal(nil)
+		end)
+
 		it("tient la vie des ennemis, de la base et leurs effets", function()
 			local partie = Vue.nouvelle(debut(false, 1), 1)
 			Vue.appliquer(partie, {

@@ -455,6 +455,13 @@ local function majBase(p: VueTowerDefense.Partie)
 	vieBaseVue = p.vieBase
 end
 
+local function majEnnemi(p: VueTowerDefense.Partie, id: number)
+	local v, ennemi = ennemis[id], p.ennemis[id]
+	if v and ennemi then
+		majVie(v.fond, v.remplissage, ennemi.vie, ennemi.vieMax, ennemi.boss)
+	end
+end
+
 local function action(p: VueTowerDefense.Partie, ev: any)
 	local v, robot = robots[ev.robot], p.robots[ev.robot]
 	if not (v and robot) then
@@ -520,15 +527,16 @@ local function action(p: VueTowerDefense.Partie, ev: any)
 	end
 	for _, cible in ev.cibles do
 		if cible.genre == "ennemi" then
-			local visuel, ennemi = ennemis[cible.id], p.ennemis[cible.id]
-			if visuel and ennemi then
-				majVie(visuel.fond, visuel.remplissage, ennemi.vie, ennemi.vieMax, ennemi.boss)
-			end
+			majEnnemi(p, cible.id)
 		elseif cible.genre == "robot" then
 			majRobot(p, cible.id)
 		else
 			majBase(p)
 		end
+	end
+	local vies = ev.vies or {}
+	for i = 1, #vies - 1, 2 do
+		majEnnemi(p, vies[i])
 	end
 end
 
