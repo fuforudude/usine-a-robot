@@ -201,7 +201,7 @@ function VueTowerDefense.appliquer(partie: Partie, ev: any)
 	elseif genre == "palier" then
 		local robot = partie.robots[ev.id]
 		if robot then
-			robot.palier = ev.palier
+			robot.palier, robot.vie, robot.vieMax = ev.palier, ev.vie, ev.vieMax
 		end
 	elseif genre == "robotRetire" then
 		local robot = partie.robots[ev.id]

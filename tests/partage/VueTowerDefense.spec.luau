@@ -103,13 +103,34 @@ return function()
 				vie = 50,
 			})
 			expect(partie.occupees[cle]).to.equal(true)
-			Vue.appliquer(partie, { genre = "palier", id = 7, palier = 2 })
+			Vue.appliquer(partie, { genre = "palier", id = 7, palier = 2, vie = 50, vieMax = 50 })
 			expect(partie.robots[7].palier).to.equal(2)
 			Vue.appliquer(partie, { genre = "vieRobot", id = 7, vie = 0, panne = true })
 			expect(partie.robots[7].panne).to.equal(true)
 			Vue.appliquer(partie, { genre = "robotRetire", id = 7 })
 			expect(partie.occupees[cle]).never.to.be.ok()
 			expect(partie.robots[7]).never.to.be.ok()
+		end)
+
+		it("suit la vie d'un tank renforcé, en panne puis revenu à mi-vie", function()
+			local partie = Vue.nouvelle(debut(false, 1), 1)
+			Vue.appliquer(partie, {
+				genre = "robot",
+				id = 1,
+				robot = "presse_engrenages",
+				proprietaire = 1,
+				colonne = 1,
+				rangee = 1,
+				vie = 150,
+			})
+			Vue.appliquer(partie, { genre = "palier", id = 1, palier = 3, vie = 450, vieMax = 450 })
+			local tank = partie.robots[1]
+			expect(tank.vie).to.equal(450)
+			expect(tank.vieMax).to.equal(450)
+			Vue.appliquer(partie, { genre = "vieRobot", id = 1, vie = 0, panne = true })
+			Vue.appliquer(partie, { genre = "vieRobot", id = 1, vie = 225, panne = false })
+			expect(tank.panne).to.equal(false)
+			expect(tank.vie / tank.vieMax).to.equal(0.5)
 		end)
 
 		it("tient la vie des ennemis, de la base et leurs effets", function()
