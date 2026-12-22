@@ -56,7 +56,7 @@ local function rangeeHorizontale(parent: Instance, ecart: number): UIListLayout
 end
 
 --- Une carte par robot engagé : image, nom, XP gagnée, niveau passé s'il a monté.
-local function carteRobot(
+function FinTour.carteRobot(
 	parent: Instance,
 	robot: string,
 	rang: number,
@@ -245,7 +245,7 @@ function FinTour.afficher(ev: Fin, equipe: { string })
 		end
 	end
 	for rang, robot in equipe do
-		carteRobot(rangee, robot, rang, ev.gains.xp, ev.gains.niveaux[robot])
+		FinTour.carteRobot(rangee, robot, rang, ev.gains.xp, ev.gains.niveaux[robot])
 	end
 	rangee.Visible = victoire
 	gains.Visible = victoire

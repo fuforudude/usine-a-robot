@@ -52,5 +52,11 @@
     "sortie": "monde/Projectiles.rbxm",
     "auteur": "claude",
     "note": "Visuels des tirs (rivet, plasma et son explosion, laser, arc électrique), pour ReplicatedStorage.Projectiles, clonés par le client."
+  },
+  "TerrainsTD": {
+    "generateur": "outils/monde/TerrainsTD.luau",
+    "sortie": "monde/TerrainsTD.rbxm",
+    "auteur": "claude",
+    "note": "Les 3 terrains du tower defense (décharge, ville en ruine, noyau corrompu), pour ServerStorage.TerrainsTD, clonés par Gameplay à chaque partie, d'après Disposition.TOWER_DEFENSE."
   }
 }

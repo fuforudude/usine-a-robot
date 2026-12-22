@@ -14,15 +14,17 @@ local Remotes = require(ReplicatedStorage.Partage.Remotes)
 local VueCombat = require(ReplicatedStorage.Partage.VueCombat)
 local ApercuRobot = require(script.Parent.Composants.ApercuRobot)
 local BoutonComposant = require(script.Parent.Composants.Bouton)
+local Cadre = require(script.Parent.Composants.Cadre)
+local CarteRobot = require(script.Parent.Composants.CarteRobot)
 local Fenetre = require(script.Parent.Composants.Fenetre)
 local Etat = require(script.Parent.Etat)
 local Style = require(script.Parent.Style)
 local Textes = require(script.Parent.Textes)
 
-type Carte = { bouton: BoutonComposant.Bouton, rang: TextLabel, niveau: TextLabel }
+type Carte = CarteRobot.Carte
 
 local ATTENTE = 2 -- s : Combattre grisé après un envoi, le temps que le serveur réponde
-local COULEUR_CARTE = Style.COULEURS.fondClair
+local COULEUR_CARTE = CarteRobot.COULEUR
 local COULEUR_CHOISI = Style.COULEURS.accent
 
 local ChoixEquipe = {}
@@ -199,95 +201,6 @@ local function colonne(parent: Instance, nom: string, x: number, largeur: number
 	return cadre
 end
 
-local function defilant(parent: Instance, nom: string): ScrollingFrame
-	local zone = Instance.new("ScrollingFrame")
-	zone.Name = nom
-	zone.BackgroundColor3 = Style.COULEURS.fondSombre
-	zone.BackgroundTransparency = 0.45
-	zone.BorderSizePixel = 0
-	zone.CanvasSize = UDim2.new()
-	zone.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	zone.ScrollingDirection = Enum.ScrollingDirection.Y
-	zone.ScrollBarThickness = MiseEnPageCombat.BARRE
-	zone.ScrollBarImageColor3 = Style.COULEURS.texteDiscret
-	local coins = Instance.new("UICorner")
-	coins.CornerRadius = UDim.new(0, 8)
-	coins.Parent = zone
-	local marges = Instance.new("UIPadding")
-	marges.PaddingTop = UDim.new(0, 4)
-	marges.PaddingBottom = UDim.new(0, 4)
-	marges.PaddingLeft = UDim.new(0, 4)
-	marges.PaddingRight = UDim.new(0, MiseEnPageCombat.BARRE + 2)
-	marges.Parent = zone
-	zone.Parent = parent
-	return zone
-end
-
-local function carteRobot(parent: Instance, robot: string, ordre: number): Carte
-	local bouton = BoutonComposant.creer(parent, robot, "", COULEUR_CARTE, Vector2.new(64, 64))
-	bouton.texte.Visible = false
-	bouton.racine.LayoutOrder = ordre
-	local image = Instance.new("Frame")
-	image.Name = "Image"
-	image.BackgroundColor3 = Style.COULEURS.fondSombre
-	image.BackgroundTransparency = 0.5
-	image.Position = UDim2.fromScale(0.07, 0.06)
-	image.Size = UDim2.fromScale(0.86, 0.52)
-	image.ZIndex = 3
-	local coins = Instance.new("UICorner")
-	coins.CornerRadius = UDim.new(0, 8)
-	coins.Parent = image
-	image.Parent = bouton.face
-	ApercuRobot.creer(image, "Robot", robot).ZIndex = 4
-	local nom = Style.texte(bouton.face, "Nom", ApercuRobot.nom(robot), {
-		gras = true,
-		contour = 1.5,
-		tailleMin = MiseEnPageCombat.TEXTE_MIN,
-		tailleMax = 13,
-	})
-	nom.Position = UDim2.fromScale(0.04, 0.6)
-	nom.Size = UDim2.fromScale(0.92, 0.2)
-	nom.ZIndex = 4
-	local role = ApercuRobot.pastilleRole(bouton.face, robot)
-	role.Position = UDim2.fromScale(0.04, 0.8)
-	role.Size = UDim2.fromScale(0.5, 0.15)
-	role.ZIndex = 5
-	for _, enfant in role:GetDescendants() do
-		if enfant:IsA("GuiObject") then
-			enfant.ZIndex = 6
-		end
-	end
-	local niveau = Style.texte(bouton.face, "Niveau", "", {
-		titre = true,
-		contour = 1.5,
-		couleur = Style.COULEURS.argent,
-		tailleMin = MiseEnPageCombat.TEXTE_MIN,
-		tailleMax = 13,
-		alignement = Enum.TextXAlignment.Right,
-	})
-	niveau.Position = UDim2.fromScale(0.5, 0.8)
-	niveau.Size = UDim2.fromScale(0.46, 0.15)
-	niveau.ZIndex = 5
-	-- Place dans l'équipe (1, 2, 3), en haut à droite.
-	local pastille = Instance.new("Frame")
-	pastille.Name = "Place"
-	pastille.AnchorPoint = Vector2.new(1, 0)
-	pastille.Position = UDim2.fromScale(0.97, 0.03)
-	pastille.Size = UDim2.fromScale(0.26, 0.2)
-	pastille.BackgroundColor3 = Style.COULEURS.argent
-	pastille.BorderSizePixel = 0
-	pastille.Visible = false
-	pastille.ZIndex = 6
-	local rond = Instance.new("UICorner")
-	rond.CornerRadius = UDim.new(0.5, 0)
-	rond.Parent = pastille
-	Style.contour(pastille, 1.5)
-	local rang = Style.texte(pastille, "Rang", "", { titre = true, contour = 1.5, tailleMin = 10, tailleMax = 16 })
-	rang.ZIndex = 7
-	pastille.Parent = bouton.face
-	return { bouton = bouton, rang = rang, niveau = niveau }
-end
-
 function ChoixEquipe.monter()
 	if fenetre then
 		return
@@ -344,7 +257,7 @@ function ChoixEquipe.monter()
 	astuce = texteAstuce
 	rangeeEquipe.Parent = gauche
 
-	local robots = defilant(gauche, "Robots")
+	local robots = Cadre.defilant(gauche, "Robots")
 	robots.Position = UDim2.fromOffset(0, 70)
 	robots.Size = UDim2.new(1, 0, 1, -70)
 	local grille = Instance.new("UIGridLayout")
@@ -353,7 +266,7 @@ function ChoixEquipe.monter()
 	grille.SortOrder = Enum.SortOrder.LayoutOrder
 	grille.Parent = robots
 	for ordre, robot in VueCombat.ordre() do
-		local carte = carteRobot(robots, robot, ordre)
+		local carte = CarteRobot.creer(robots, robot, ordre)
 		table.insert(
 			connexions,
 			carte.bouton.racine.Activated:Connect(function()
@@ -367,7 +280,7 @@ function ChoixEquipe.monter()
 
 	-- Droite : chapitres, étapes, détail (défilant au besoin), puis les actions, toujours visibles.
 	local droite = colonne(contenu, "Droite", 0.54, 0.46)
-	local haut = defilant(droite, "Etapes")
+	local haut = Cadre.defilant(droite, "Etapes")
 	haut.BackgroundTransparency = 1
 	haut.Size = UDim2.new(1, 0, 1, -60)
 	local pile = Instance.new("UIListLayout")

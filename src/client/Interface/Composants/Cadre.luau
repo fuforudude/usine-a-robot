@@ -3,6 +3,9 @@
 -- plus foncée en bas, qui fait office d'ombre portée), reflet en haut, rivets aux coins et, au choix, un bandeau de
 -- titre coloré. L'appelant place et dimensionne `racine` ; tout ce qu'il y met (UIPadding, UIListLayout, textes,
 -- boutons) va dans `contenu`.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local MiseEnPageCombat = require(ReplicatedStorage.Partage.MiseEnPageCombat)
 local Style = require(script.Parent.Parent.Style)
 
 export type OptionsCadre = {
@@ -140,6 +143,31 @@ function Cadre.panneau(parent: Instance, nom: string, options: OptionsCadre?): C
 
 	racine.Parent = parent
 	return { racine = racine, contenu = contenu, titre = titre }
+end
+
+--- Zone qui défile verticalement, fond sombre translucide.
+function Cadre.defilant(parent: Instance, nom: string): ScrollingFrame
+	local zone = Instance.new("ScrollingFrame")
+	zone.Name = nom
+	zone.BackgroundColor3 = Style.COULEURS.fondSombre
+	zone.BackgroundTransparency = 0.45
+	zone.BorderSizePixel = 0
+	zone.CanvasSize = UDim2.new()
+	zone.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	zone.ScrollingDirection = Enum.ScrollingDirection.Y
+	zone.ScrollBarThickness = MiseEnPageCombat.BARRE
+	zone.ScrollBarImageColor3 = Style.COULEURS.texteDiscret
+	local coins = Instance.new("UICorner")
+	coins.CornerRadius = UDim.new(0, 8)
+	coins.Parent = zone
+	local marges = Instance.new("UIPadding")
+	marges.PaddingTop = UDim.new(0, 4)
+	marges.PaddingBottom = UDim.new(0, 4)
+	marges.PaddingLeft = UDim.new(0, 4)
+	marges.PaddingRight = UDim.new(0, MiseEnPageCombat.BARRE + 2)
+	marges.Parent = zone
+	zone.Parent = parent
+	return zone
 end
 
 return Cadre

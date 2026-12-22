@@ -9,7 +9,7 @@
 -- - murs d'enceinte (personne ne tombe dans le vide), portes des deux camps, fanions ;
 -- - tribune sous auvent, rambarde basse (le combat se voit par-dessus) ;
 -- - écran bleu contre rouge au-dessus des ennemis, quatre mâts de projecteurs ;
--- - coque et réacteurs sous le sol : vue de loin, l'arène flotte.
+-- - coque sous le sol.
 -- Les emplacements des robots sont libres (boss compris, à l'échelle 2) : controler.luau le vérifie.
 return function(R, Disposition)
 	local NOMS, ARENE = Disposition.NOMS, Disposition.ARENE
@@ -229,15 +229,10 @@ return function(R, Disposition)
 			end
 		end
 
-		-- Coque sous le sol, quille de la couleur de la parcelle, réacteurs : l'arène flotte.
+		-- Coque sous le sol. Ni quille ni réacteurs dessous : aucun joueur ne les voyait (l'arène est hors du rayon de
+		-- streaming de la carte, et on ne la regarde que d'en haut), leurs 30 pièces servent à l'entrée du tower defense.
 		local coque = poseur("Coque")
 		coque("Coque", { t.x + 4, 6, t.z + 4 }, { 0, -5, 0 }, SOMBRE)
-		coque("Quille", { t.x - 20, 6, t.z - 20 }, { 0, -11, 0 }, accent)
-		for _, sx in { -1, 1 } do
-			for _, sz in { -1, 1 } do
-				coque("Reacteur", { 6, 2, 6 }, { sx * 14, -15, sz * 16 }, CYAN, { axe = "Y", materiau = MATERIAU.Neon })
-			end
-		end
 	end
 
 	return racine

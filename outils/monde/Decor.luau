@@ -125,10 +125,10 @@ return function(R, Disposition)
 		end
 	end
 
-	-- Aux deux bouts de la place : un chargement en attente. À l'est, l'arène occupe le bout de la place (Carte.luau) : il
-	-- attend sur l'herbe, sur le côté de l'arène, hors des parcelles.
+	-- Aux deux bouts de la place : un chargement en attente, sur le côté du bâtiment qui occupe le bout (Carte.luau), hors
+	-- des parcelles : l'arène à l'est (sur l'herbe), l'entrée du tower defense à l'ouest (en face du panneau du classement).
 	local CHARGEMENTS = {
-		[-1] = { { -144, -6 }, { -140.5, -3 }, { -142.5, -9.5 }, { -138, 7 }, { -138, 11 } },
+		[-1] = { { -141, -21 }, { -138, -17.5 }, { -143.5, -17 }, { -138.5, -25 }, { -143, -26 } },
 		[1] = { { 157, -24 }, { 153.5, -21 }, { 155.5, -27.5 }, { 151, -18.5 }, { 149, -21.5 } },
 	}
 	for _, sens in { -1, 1 } do
