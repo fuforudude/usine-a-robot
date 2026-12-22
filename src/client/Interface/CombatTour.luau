@@ -3,13 +3,15 @@
 -- la lecture 3D.
 --   L'invite de l'arène (part taguée Disposition.TAGS.entreeArene, point d'entrée V2 réutilisé) ouvre ChoixEquipe, qui
 --   envoie LancerEtape. Le serveur répond par des EvenementCombat, joués ici un par un, dans l'ordre d'arrivée :
---   « debut » pose l'arène (LectureTour) et masque les ressources de l'usine (Hud) ; « tour » met l'acteur en avant et,
+--   « debut » pose l'arène (LectureTour), masque les ressources de l'usine (Hud) et l'inventaire de Roblox ; « tour » met l'acteur en avant et,
 --   au tour d'un robot du joueur (choix), ouvre le MenuRadial, qui envoie ChoisirCapacite ; « action » joue la
 --   capacité ; « fin » ouvre FinTour (Combat suivant = LancerEtape, Retour à l'usine = QuitterCombat) ; « vitesse »
 --   met à jour le bouton x2 de la barre du combat (VitesseCombat).
 -- Rien n'est décidé ici : le serveur valide, l'interface montre et envoie des intentions.
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterGui = game:GetService("StarterGui")
 
 local Disposition = require(ReplicatedStorage.Partage.Disposition)
 local FileLecture = require(ReplicatedStorage.Partage.FileLecture)
@@ -79,7 +81,21 @@ local function colorerVitesse()
 	end
 end
 
---- L'arène se vide et l'usine revient : caméra, ressources, barre.
+-- La barre d'outils de Roblox (armes, potions). Désactivée, ses touches et gâchettes n'équipent plus rien : sans outil en
+-- main, aucun clic ne frappe ni ne tire (Attaque n'écoute que Tool.Activated). L'état survit à la réapparition.
+local function montrerInventaire(visible: boolean)
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, visible)
+end
+
+local function rangerArme()
+	local personnage = Players.LocalPlayer.Character
+	local humanoide = if personnage then personnage:FindFirstChildOfClass("Humanoid") else nil
+	if humanoide then
+		humanoide:UnequipTools()
+	end
+end
+
+--- L'arène se vide et l'usine revient : caméra, ressources, inventaire, barre.
 local function retourUsine()
 	enCombat = false
 	choixEnvoye += 1
@@ -88,6 +104,7 @@ local function retourUsine()
 	FinTour.cacher()
 	LectureTour.nettoyer()
 	montrerBarre(false)
+	montrerInventaire(true)
 	Hud.afficher()
 	ArgentTest.afficher()
 end
@@ -149,6 +166,8 @@ function jouer(ev: Evenement)
 		end
 		Hud.cacher()
 		ArgentTest.cacher()
+		montrerInventaire(false)
+		rangerArme()
 		if titreBarre then
 			titreBarre.Text = string.format(Textes.tourBandeau, ev.etape, 1)
 		end
@@ -344,6 +363,7 @@ function CombatTour.detruire()
 	end
 	lecture.vider()
 	enCombat = false
+	montrerInventaire(true)
 	LectureTour.nettoyer()
 	if barre then
 		barre:Destroy()
