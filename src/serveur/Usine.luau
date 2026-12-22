@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 local ArgentTest = require(ReplicatedStorage.Partage.ArgentTest)
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
 local Regles = require(ReplicatedStorage.Partage.Regles)
+local ReglesTowerDefense = require(ReplicatedStorage.Partage.ReglesTowerDefense)
 local Remotes = require(ReplicatedStorage.Partage.Remotes)
 local Chaine = require(script.Parent.Chaine)
 local Donnees = require(script.Parent.Donnees)
@@ -58,6 +59,8 @@ function Usine.envoyerEtat(joueur: Player)
 		testeur = testeur(joueur),
 		achats = profil.achats,
 		combat = profil.combat,
+		-- shortcut: progression de départ pour tous, à lire dans le profil dès que le moteur du tower defense l'y sauvegarde
+		towerDefense = ReglesTowerDefense.etatCartes({ cartesFinies = 0, records = {} }),
 	}
 	Remotes.obtenir("EtatJoueur"):FireClient(joueur, etat)
 end

@@ -1208,4 +1208,164 @@ Reglages.COMBAT = {
 	etapes = ETAPES,
 }
 
+-- Tower defense (spec 2026-12-22-tower-defense) ------------------------------------------------------------------------
+-- VALEURS PROVISOIRES : tout chiffre de cette section qui n'est pas marqué « spec » est une première valeur plausible,
+-- à régler avec le moteur (simulation) puis à faire valider par l'utilisateur. La forme, elle, est le contrat.
+-- Plan des terrains : Disposition.TOWER_DEFENSE ; règles : partage/ReglesTowerDefense ; remotes : partage/Remotes.
+--
+-- Un robot posé garde sa progression des combats : ses dégâts et ses soins sont une part (puissance) de l'attaque de
+-- ProgressionCombat.statistiques(robot, niveau), sa vie est la vie de ces statistiques. Son nom, ses animations et sa
+-- spéciale viennent de COMBAT.robots. Toutes les durées sont en secondes de temps de partie (deux fois plus courtes en x2).
+
+-- Un rôle posé sur le terrain. cout : énergie de la pose ; portee : studs, à plat, du centre de sa case ; periode : s
+-- entre deux actions ; puissance : part de son attaque (dégâts, ou soin d'un tank pour le soigneur).
+export type RoleTD = {
+	cout: number,
+	portee: number,
+	periode: number,
+	puissance: number,
+	-- tank : arrête un ennemi `duree` s, au plus `nombre` à la fois ; sinon ralentit (part de vitesse retirée) à portée
+	blocage: { duree: number, nombre: number, ralenti: number }?,
+	soinBase: number?, -- soigneur : vie rendue à la base par action
+	renfort: number?, -- soutien : part de dégâts en plus pour les robots à portée
+	affaiblissement: number?, -- soutien : part de dégâts en plus reçue par les ennemis à portée
+}
+-- Un palier de renfort (1 à 3) : cout (part du coût de pose), puis multiplicateurs totaux depuis la pose (non cumulés
+-- d'un palier à l'autre) ; speciale : la capacité spéciale se déclenche seule.
+export type PalierTD = { cout: number, puissance: number, portee: number, speciale: boolean }
+-- Un rôle d'ennemi (robots corrompus) : vie à la vague 1, vitesse (studs/s), degats (vie retirée à la base s'il y
+-- arrive), energie (donnée quand il est détruit), attaque (vie retirée par s au tank qui le bloque).
+export type EnnemiTD = { vie: number, vitesse: number, degats: number, energie: number, attaque: number }
+-- `nombre` ennemis du même robot, un toutes les `ecart` s, le premier `delai` s après le début de la vague. Les groupes
+-- d'une vague sortent en parallèle.
+export type GroupeTD = { robot: string, nombre: number, ecart: number, delai: number, boss: boolean }
+export type VagueTD = { groupes: { GroupeTD } }
+export type CarteTD = {
+	id: string, -- stable : il est dans les sauvegardes (records) et nomme le plan et le modèle du terrain
+	nom: string, -- affiché au joueur
+	facteurVie: number, -- vie des ennemis de cette carte
+	vagues: { VagueTD },
+}
+
+-- Les 15 vagues d'une carte (provisoires) à partir de ses robots corrompus par rôle : attaquants dès la 1re, tanks dès la
+-- 3e, soigneurs dès la 5e, soutiens dès la 7e, boss à la 15e (spec).
+local function vagues(attaquants: { string }, tanks: { string }, soigneur: string, soutien: string, boss: string)
+	local liste: { VagueTD } = {}
+	for numero = 1, 15 do
+		local groupes: { GroupeTD } = {}
+		local function groupe(robot: string, nombre: number, ecart: number, delai: number)
+			if nombre >= 1 then
+				table.insert(groupes, { robot = robot, nombre = nombre, ecart = ecart, delai = delai, boss = false })
+			end
+		end
+		groupe(attaquants[(numero - 1) % #attaquants + 1], 5 + numero, 1.2, 0)
+		groupe(tanks[(numero - 1) % #tanks + 1], numero // 3, 2.5, 4)
+		groupe(soigneur, numero // 5, 4, 6)
+		groupe(soutien, numero // 7, 4, 8)
+		if numero == 15 then
+			table.insert(groupes, { robot = boss, nombre = 1, ecart = 1, delai = 10, boss = true })
+		end
+		table.insert(liste, { groupes = groupes })
+	end
+	return liste
+end
+
+local CARTES_TD: { CarteTD } = {
+	{
+		id = "decharge",
+		nom = "La décharge",
+		facteurVie = 1,
+		vagues = vagues(
+			{ "presse_boulons", "atelier_moteurs" },
+			{ "presse_engrenages", "atelier_bras" },
+			"atelier_cables",
+			"atelier_batteries",
+			"chaine_robots"
+		),
+	},
+	{
+		id = "ville",
+		nom = "La ville en ruine",
+		facteurVie = 1.8,
+		vagues = vagues(
+			{ "atelier_drones", "atelier_titans" },
+			{ "atelier_mechas", "atelier_golems" },
+			"atelier_androides",
+			"atelier_automates",
+			"forge_goliaths"
+		),
+	},
+	{
+		id = "noyau",
+		nom = "Le noyau corrompu",
+		facteurVie = 3,
+		vagues = vagues(
+			{ "forge_leviathans", "atelier_behemoths" },
+			{ "atelier_gardiens", "fonderie_geants" },
+			"atelier_cyborgs",
+			"atelier_sentinelles",
+			"forge_dragons"
+		),
+	},
+}
+
+Reglages.TOWER_DEFENSE = {
+	equipeMax = 5, -- types de robots emportés, tous différents, 1 au moins (spec)
+	joueurs = { min = 2, max = 4 }, -- d'une partie coop (spec)
+	salle = { delai = 30 }, -- s d'attente avant le départ sans attendre les « prêt », à 2 joueurs au moins (spec)
+	delaiDemande = 0.5, -- s au moins entre deux demandes de menu d'un joueur (chaque remote compté à part)
+	delaiAction = 0.1, -- s au moins entre deux poses, deux renforts ou deux ventes d'un joueur ; de même
+	pas = 0.1, -- s entre deux pas de la simulation, donc au plus 10 envois d'EvenementTD par s et par joueur
+	rythmeRapide = 2, -- vitesse x2, en solo seulement (spec)
+
+	vieBase = 100, -- vie de la base, commune à l'équipe
+	energieDepart = 200, -- par joueur
+	revente = 0.7, -- part de l'énergie dépensée (pose et renforts), arrondie vers le bas (spec)
+	delaiPremiereVague = 15, -- s pour poser ses premiers robots
+	entreVagues = 14, -- s entre la sortie du dernier ennemi d'une vague et la vague suivante (« vague suivante » les saute)
+
+	roles = {
+		attaquant = { cout = 60, portee = 18, periode = 1, puissance = 1 },
+		tank = {
+			cout = 80,
+			portee = 8,
+			periode = 1.5,
+			puissance = 0.6,
+			blocage = { duree = 2, nombre = 1, ralenti = 0.3 },
+		},
+		soigneur = { cout = 70, portee = 16, periode = 2, puissance = 1, soinBase = 1 },
+		soutien = { cout = 75, portee = 14, periode = 1.5, puissance = 0.5, renfort = 0.25, affaiblissement = 0.2 },
+	} :: { [Role]: RoleTD },
+	paliers = {
+		{ cout = 0.8, puissance = 1.5, portee = 1.1, speciale = false },
+		{ cout = 1.4, puissance = 2.2, portee = 1.2, speciale = false },
+		{ cout = 2.2, puissance = 3, portee = 1.3, speciale = true },
+	} :: { PalierTD },
+	secondesParTour = 4, -- la spéciale d'un palier 3 part toutes les `recharge` tours x ceci (COMBAT.robots[id].speciale)
+	dureePanne = 10, -- s : un tank à bout de vie est en panne, puis revient à la moitié de sa vie
+
+	ennemis = {
+		attaquant = { vie = 60, vitesse = 8, degats = 5, energie = 6, attaque = 8 },
+		tank = { vie = 180, vitesse = 5, degats = 10, energie = 14, attaque = 12 },
+		soigneur = { vie = 90, vitesse = 7, degats = 5, energie = 10, attaque = 4 },
+		soutien = { vie = 100, vitesse = 7, degats = 5, energie = 10, attaque = 6 },
+	} :: { [Role]: EnnemiTD },
+	boss = { vie = 15, vitesse = 0.7, degats = 10, energie = 10, attaque = 3 }, -- multiplicateurs de son rôle
+	vieParVague = 1.12, -- vie des ennemis x ceci à chaque vague, celles de l'infini comprises
+	-- Mode infini : ses vagues 1 à 15 sont celles de la carte ; ensuite elles recommencent, plus nombreuses.
+	infini = { nombreParCycle = 1.5 }, -- ennemis x ceci à chaque cycle de 15 vagues
+	-- Coop, par nombre de joueurs au départ (1 à 4) : vie des ennemis, part de l'énergie d'un ennemi reçue par CHACUN.
+	coop = { vie = { 1, 1.7, 2.3, 2.8 }, energie = { 1, 0.85, 0.75, 0.7 } },
+
+	-- Gains, crédités une fois à la fin : par vague réussie v de la carte c, puis le bonus de victoire. L'XP va en entier
+	-- à chaque robot de l'équipe, comme en combat.
+	gains = {
+		xp = { base = 4, parCarte = 6 }, -- par vague : base + parCarte x c
+		pieces = { base = 1, parCarte = 1 },
+		victoire = 10, -- finir la carte rapporte autant que ce nombre de vagues en plus
+	},
+	classement = { places = 10, delai = 60 }, -- joueurs affichés (spec) ; s entre deux lectures du classement
+	cartes = CARTES_TD,
+}
+
 return Reglages
