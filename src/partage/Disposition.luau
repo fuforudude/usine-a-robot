@@ -913,7 +913,7 @@ Disposition.TOWER_DEFENSE = {
 	-- tournée vers la place (+X) ; le panneau du classement à côté, face à la place aussi. Les emprises comprennent perron
 	-- et socle ; elles s'arrêtent avant les lampadaires et l'allée des parcelles 1 et 4.
 	entree = { position = point(-143, 0, 0), taille = point(36, 30, 26), lacet = -90 } :: Emplacement,
-	panneau = { position = point(-130, 0, 21), taille = point(2, 14, 14), lacet = -90 } :: Emplacement,
+	panneau = { position = point(-123, 0, 19.75), taille = point(2, 18, 19.5), lacet = -90 } :: Emplacement, -- 3 colonnes lisibles
 }
 
 return Disposition

@@ -507,6 +507,130 @@ return function(R, Disposition)
 		0,
 	}, ROUGE, { traversable = true, materiau = MATERIAU.Fabric })
 
+	-- Entrée du tower defense (spec 2026-12-22-tower-defense) : au bout ouest, en face de l'arène, un fort bleu à créneaux
+	-- sous une tourelle à deux canons, porte lumineuse entre deux tours. La porte est la part taguée EntreeTD : son
+	-- ProximityPrompt ouvre l'écran d'entrée (côté client) ; on ne la franchit pas, les parties ont lieu sur les terrains
+	-- créés à la demande (TerrainsTD.luau). Tout tient dans TOWER_DEFENSE.entree.
+	local TD = Disposition.TOWER_DEFENSE
+	local fort = dossier("TowerDefense")
+	local AVANT = TD.entree.position.x + TD.entree.taille.x / 2 -- face à la place (+X)
+	local BLEU_FORT, CYAN = rgb(54, 88, 168), rgb(70, 215, 240)
+	local PIERRE = { materiau = MATERIAU.Concrete }
+	piece(fort, "Perron", { 4.2, 0.5, 20 }, { AVANT - 2.1, 0.25, 0 }, rgb(200, 204, 210), PIERRE)
+	piece(fort, "Donjon", { 18, 17, 22 }, { AVANT - 18.5, 8.5, 0 }, BLEU_FORT)
+	piece(fort, "Couronne", { 19, 1.6, 23 }, { AVANT - 18.5, 17.8, 0 }, SOMBRE)
+	for k = -2, 2 do
+		piece(fort, "Creneau", { 1.6, 1.8, 2.8 }, { AVANT - 9.8, 19.5, k * 5 }, ACIER)
+	end
+	for _, s in { -1, 1 } do
+		piece(fort, "Contrefort", { 2, 15.4, 1 }, { AVANT - 15, 7.7, s * 11.4 }, SOMBRE)
+		piece(fort, "Contrefort", { 2, 15.4, 1 }, { AVANT - 24, 7.7, s * 11.4 }, SOMBRE)
+		piece(fort, "Creneau", { 2.8, 1.8, 1.6 }, { AVANT - 15, 19.5, s * 10.7 }, ACIER)
+		piece(fort, "Creneau", { 2.8, 1.8, 1.6 }, { AVANT - 23, 19.5, s * 10.7 }, ACIER)
+		-- Tours d'angle, bague lumineuse, créneaux et bannière.
+		local x, z, debout = AVANT - 5.2, s * 8.8, { forme = FORME.Cylinder, angles = DEBOUT }
+		piece(fort, "Tour", { 19, 7, 7 }, { x, 9.5, z }, BLANC, debout)
+		piece(fort, "Couronne", { 2, 8, 8 }, { x, 20, z }, SOMBRE, debout)
+		local lueur = { forme = FORME.Cylinder, angles = DEBOUT, materiau = MATERIAU.Neon, traversable = true }
+		piece(fort, "Bague", { 0.6, 7.3, 7.3 }, { x, 16.4, z }, CYAN, lueur)
+		for _, d in { -2.2, 2.2 } do
+			piece(fort, "Creneau", { 1.6, 1.8, 1.8 }, { x + 2.6, 21.9, z + d }, ACIER)
+		end
+		local toile = { materiau = MATERIAU.Fabric, traversable = true }
+		piece(fort, "Banniere", { 0.3, 8, 3 }, { x + 3.6, 10, z }, rgb(245, 140, 50), toile)
+	end
+	-- La porte entre les tours, son cadre lumineux et l'emblème : un chevron, comme ceux du chemin des ennemis.
+	piece(fort, "Portique", { 6, 14, 11 }, { AVANT - 7, 7, 0 }, BLEU_FORT)
+	piece(fort, "Linteau", { 6.8, 1.6, 11.4 }, { AVANT - 7, 14.8, 0 }, SOMBRE)
+	piece(fort, "Cadre", { 0.4, 10, 9 }, { AVANT - 3.9, 5.5, 0 }, CYAN, { materiau = MATERIAU.Neon })
+	local porteTD = piece(
+		fort,
+		"Porte",
+		{ 0.6, 9, 8 },
+		{ AVANT - 3.6, 5, 0 },
+		SOMBRE,
+		{ materiau = MATERIAU.DiamondPlate }
+	)
+	porteTD:AddTag(Disposition.TAGS.entreeTD)
+	local inviteTD = R.Instance.new("ProximityPrompt")
+	inviteTD.ActionText = "Jouer"
+	inviteTD.ObjectText = "Tower defense"
+	inviteTD.HoldDuration = 0
+	inviteTD.MaxActivationDistance = 12
+	inviteTD.RequiresLineOfSight = false
+	inviteTD.Parent = porteTD
+	local halo = R.Instance.new("PointLight")
+	halo.Color, halo.Range, halo.Brightness, halo.Shadows = CYAN, 20, 1.5, false
+	halo.Parent = porteTD
+	for _, s in { -1, 1 } do
+		piece(fort, "Chevron", { 0.3, 0.9, 3.4 }, { AVANT - 3.8, 12.2, s * 1.1 }, OR, {
+			angles = R.CFrame.Angles(math.rad(s * 40), 0, 0),
+			materiau = MATERIAU.Neon,
+			traversable = true,
+		})
+	end
+	-- La tourelle, pointée au-dessus de la place.
+	local xT = AVANT - 18.5
+	piece(fort, "Pivot", { 1.8, 12, 12 }, { xT, 19.5, 0 }, SOMBRE, { forme = FORME.Cylinder, angles = DEBOUT })
+	piece(fort, "Tourelle", { 9.5, 9.5, 9.5 }, { xT, 21.5, 0 }, BLEU_FORT, { forme = FORME.Ball })
+	for _, s in { -1, 1 } do
+		local vise = R.CFrame.Angles(0, 0, math.rad(12))
+		piece(fort, "Canon", { 12, 2, 2 }, { xT + 7, 23.6, s * 2.4 }, SOMBRE, { forme = FORME.Cylinder, angles = vise })
+		piece(fort, "Bouche", { 1.6, 2.6, 2.6 }, { xT + 12.4, 24.75, s * 2.4 }, rgb(245, 140, 50), {
+			forme = FORME.Cylinder,
+			angles = vise,
+		})
+	end
+	piece(fort, "Antenne", { 4, 0.4, 0.4 }, { xT - 1, 27.4, 0 }, SOMBRE, { forme = FORME.Cylinder, angles = DEBOUT })
+
+	-- Panneau du classement (TOWER_DEFENSE.panneau), contre le fort, face à la place : la part taguée PanneauClassement
+	-- reçoit le SurfaceGui de l'interface (3 colonnes, une par carte), World n'y écrit rien. Un podium le signale.
+	local pan, tableau = TD.panneau, dossier("Classement")
+	local px, pz, large = pan.position.x, pan.position.z, pan.taille.z
+	for _, s in { -1, 1 } do
+		piece(tableau, "Pied", { 1.6, 2.4, 1.6 }, { px, 1.2, pz + s * (large / 2 - 2) }, SOMBRE)
+	end
+	piece(tableau, "Cadre", { 1.2, 14.6, large }, { px - 0.2, 8.9, pz }, BLEU_FORT)
+	local ecran = piece(
+		tableau,
+		"PanneauClassement",
+		{ large - 1, 13.6, 0.3 },
+		{ px + 0.5, 8.9, pz },
+		rgb(26, 30, 44),
+		{
+			angles = R.CFrame.Angles(0, math.rad(pan.lacet), 0), -- face avant (Front) vers +X
+			materiau = MATERIAU.SmoothPlastic,
+		}
+	)
+	ecran:AddTag(Disposition.TAGS.panneauClassement)
+	for k, marche in { { 0, 1.8, OR }, { -2.4, 1.2, rgb(200, 208, 220) }, { 2.4, 0.8, rgb(206, 128, 70) } } do
+		piece(
+			tableau,
+			`Podium{k}`,
+			{ 1.2, marche[2], 2.4 },
+			{ px - 0.2, 16.2 + marche[2] / 2, pz + marche[1] },
+			marche[3]
+		)
+	end
+
+	-- L'allée de la place se prolonge jusqu'au perron, un tapis bleu mène à la porte.
+	local debutAllee = colonnes[1] - 6
+	piece(place, "Allee", { debutAllee - AVANT, PAS, 8 }, { (debutAllee + AVANT) / 2, PAS / 2, 0 }, ALLEE, {
+		traversable = true,
+		materiau = MATERIAU.Brick,
+	})
+	piece(
+		place,
+		"TapisBleu",
+		{ debutAllee - AVANT - 2, 2 * PAS, 4 },
+		{ (debutAllee - 2 + AVANT) / 2, PAS, 0 },
+		BLEU_FORT,
+		{
+			traversable = true,
+			materiau = MATERIAU.Fabric,
+		}
+	)
+
 	local apparition = piece(carte, NOMS.apparition, { 10, 0.4, 10 }, { 0, 0.2, 0 }, rgb(80, 210, 230), {
 		classe = "SpawnLocation",
 		materiau = MATERIAU.DiamondPlate,

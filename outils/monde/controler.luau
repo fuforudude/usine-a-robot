@@ -29,7 +29,14 @@ local TOLERANCE = 0.01
 -- étages ; -6 par parcelle : réservoirs de l'étage 2 retirés, machines et portiques nouveaux réduits au plus juste).
 -- Combat V3 (2026-12-18) : 11 980 comptées (+4 par arène : six disques d'emplacement J1..J3 et E1..E3 au lieu des deux
 -- bandes de camp). Les robots (ReplicatedStorage) ne comptent pas.
+-- Tower defense (2026-12-22) : 11 994 comptées (+50 : entrée et panneau du classement ; -36 : dessous des arènes, jamais
+-- vu, et un poteau en double par parcelle).
 local BUDGET = 12000
+-- Un terrain du tower defense, à part (ServerStorage, hors de la carte) : cloné à chaque partie, six au plus à la fois. Un
+-- client n'en reçoit qu'un (PersistentPerPlayer) : 700 pièces, 40 % d'une parcelle avec ses étages, que les mêmes
+-- téléphones affichent déjà ; le serveur en tient au plus 6 x 700 = 4 200. Les lumières (sans ombre) et les particules
+-- coûtent plus cher que les pièces sur mobile : plafonnées aussi. rythme : particules par seconde, tout le terrain.
+local BUDGET_TERRAIN = { pieces = 700, lumieres = 16, emetteurs = 10, rythme = 80 }
 -- Peinture au sol : plaques plates dont le dessus est à y <= 0,4 (couches du sol de Parcelles.luau, jusqu'à 0,36).
 local SOL_PEINT = 0.4
 
@@ -193,7 +200,7 @@ local function charger(nom, classe)
 end
 
 -- MeshPart : objets de la bibliothèque (Decor) ; PointLight : lumières des lampadaires et des réglettes sous les étages ;
--- SpotLight : projecteurs de l'arène et des arènes ; ProximityPrompt : entrée de l'arène (EntreeArene).
+-- SpotLight : projecteurs de l'arène et des arènes ; ProximityPrompt : entrées de l'arène et du tower defense.
 local CLASSES = {
 	Model = true,
 	Folder = true,
@@ -1276,30 +1283,68 @@ do
 	end
 end
 
--- La carte : le bâtiment de l'arène a une seule entrée, une part sur la place, taguée EntreeArene, avec un
--- ProximityPrompt actif (spec 2026-12-15-combats).
-local entrees = {}
-for _, d in carte:GetDescendants() do
-	if d:HasTag(TAGS.entreeArene) then
-		table.insert(entrees, d)
+-- La carte : l'arène (spec 2026-12-15-combats) et le tower defense (spec 2026-12-22-tower-defense) ont chacun une seule
+-- entrée, une part sur la place, taguée, avec un ProximityPrompt actif.
+local function tagues(tag)
+	local liste = {}
+	for _, d in carte:GetDescendants() do
+		if d:HasTag(tag) then
+			table.insert(liste, d)
+		end
+	end
+	return liste
+end
+for _, tag in { TAGS.entreeArene, TAGS.entreeTD } do
+	local entrees = tagues(tag)
+	if verifier(#entrees == 1, `Carte : {#entrees} {tag} au lieu d'une`) then
+		local entree = entrees[1]
+		if verifier(entree:IsA("BasePart"), `{tag} : pas une part`) then
+			local c, p = entree.CFrame.Position, Disposition.PLACE
+			verifier(math.abs(c.X) <= p.x / 2 and math.abs(c.Z) <= p.z / 2, `{tag} : hors de la place centrale`)
+			local invites = 0
+			for _, e in entree:GetChildren() do
+				if e.ClassName == "ProximityPrompt" then
+					invites += 1
+					verifier(
+						e.Enabled and e.MaxActivationDistance >= 8,
+						`{tag} : ProximityPrompt inactif ou trop court`
+					)
+				end
+			end
+			verifier(invites == 1, `{tag} : {invites} ProximityPrompt au lieu d'un`)
+		end
 	end
 end
-if verifier(#entrees == 1, `Carte : {#entrees} EntreeArene au lieu d'une`) then
-	local entree = entrees[1]
-	if verifier(entree:IsA("BasePart"), "EntreeArene : pas une part") then
-		local c, p = entree.CFrame.Position, Disposition.PLACE
-		verifier(math.abs(c.X) <= p.x / 2 and math.abs(c.Z) <= p.z / 2, "EntreeArene : hors de la place centrale")
-		local invites = 0
-		for _, e in entree:GetChildren() do
-			if e.ClassName == "ProximityPrompt" then
-				invites += 1
-				verifier(
-					e.Enabled and e.MaxActivationDistance >= 8,
-					"EntreeArene : ProximityPrompt inactif ou trop court"
-				)
-			end
-		end
-		verifier(invites == 1, `EntreeArene : {invites} ProximityPrompt au lieu d'un`)
+
+-- Le bâtiment du tower defense et le panneau du classement tiennent dans leurs emprises ; devant la porte, le joueur a la
+-- place de se tenir ; le panneau regarde la place, est assez grand pour trois colonnes, et reste vide (UI l'écrit).
+local TD = Disposition.TOWER_DEFENSE
+local fort, tableau =
+	enfant(carte, "TowerDefense", "Folder", NOMS.carte), enfant(carte, "Classement", "Folder", NOMS.carte)
+if fort then
+	encombrement(fort, MONDE, TD.entree, "Carte.TowerDefense")
+	local porte = tagues(TAGS.entreeTD)[1]
+	verifier(porte and porte:IsDescendantOf(fort), "EntreeTD : hors du bâtiment du tower defense")
+	local x = TD.entree.position.x + TD.entree.taille.x / 2
+	zoneLibre(
+		carte,
+		MONDE,
+		{ x1 = x, x2 = x + 10, y1 = 0.6, y2 = 8, z1 = -4, z2 = 4 },
+		"Devant la porte du tower defense"
+	)
+end
+if tableau then
+	encombrement(tableau, MONDE, TD.panneau, "Carte.Classement")
+	local ecrans = tagues(TAGS.panneauClassement)
+	if verifier(#ecrans == 1, `Carte : {#ecrans} PanneauClassement au lieu d'un`) then
+		local ecran = ecrans[1]
+		verifier(
+			ecran.ClassName == "Part" and ecran:IsDescendantOf(tableau),
+			"PanneauClassement : pas une Part du panneau"
+		)
+		verifier(ecran.CFrame.LookVector.X > 0.999, "PanneauClassement : face avant pas vers la place (+X)")
+		verifier(ecran.Size.X >= 18 and ecran.Size.Y >= 12, "PanneauClassement : trop petit pour trois colonnes")
+		verifier(#ecran:GetChildren() == 0, "PanneauClassement : World n'y met rien")
 	end
 end
 
@@ -1392,6 +1437,161 @@ for numero, o in Disposition.ARENES do
 	end
 end
 
+-- Les terrains du tower defense (construction TerrainsTD, ServerStorage.TerrainsTD, contrat en tête de Disposition) : un
+-- Model par carte de Reglages, pivot à l'origine, dans l'emprise et le budget ; une zone de jeu plate et vide hors de la
+-- base, le chemin visible sur tout son tracé, un portail ouvert au bout, une enceinte fermée. Rend un résumé.
+local function controlerTerrain(terrain, id)
+	local ou, plan = `{NOMS.terrainsTD}.{id}`, TD.cartes[id]
+	local CLASSES_TERRAIN = {
+		Model = true,
+		Folder = true,
+		Part = true,
+		WedgePart = true,
+		MeshPart = true,
+		SurfaceAppearance = true,
+		PointLight = true,
+		ParticleEmitter = true,
+		Attachment = true,
+	}
+	local pivot = terrain.WorldPivotData
+	verifier(
+		terrain.PrimaryPart == nil and pivot ~= nil and pivot == roblox.CFrame.new(0, 0, 0),
+		`{ou} : pivot ailleurs qu'à l'origine`
+	)
+	verifier(terrain.ModelStreamingMode.Name == "PersistentPerPlayer", `{ou} : ModelStreamingMode`)
+	verifier(#terrain:GetTags() == 0 and next(terrain:GetAttributes()) == nil, `{ou} : tag ou attribut`)
+	local zx, zz = TD.zone.x / 2, TD.zone.z / 2
+	local emprise = boiteDe({ position = { x = 0, y = -20, z = 0 }, taille = TD.emprise })
+	local zone = { x1 = -zx, x2 = zx, y1 = 0.2, y2 = emprise.y2 - 2, z1 = -zz, z2 = zz } -- le ciel est au-dessus
+	local sol = terrain:FindFirstChild("Sol")
+	verifier(sol and (sol.ClassName == "Model" or sol:IsA("BasePart")), `{ou} : Sol absent`)
+	local base = enfant(terrain, NOMS.baseTD, "Model", ou)
+	local portail = enfant(terrain, NOMS.portailTD, "Model", ou)
+
+	local pieces, lumieres, emetteurs, rythme = 0, 0, 0, 0
+	local porteur, chaussee, murs = false, {}, {}
+	for _, d in terrain:GetDescendants() do
+		local chemin = d:GetFullName()
+		verifier(CLASSES_TERRAIN[d.ClassName], `{chemin} : classe {d.ClassName} non prévue`)
+		verifier(#d:GetTags() == 0 and next(d:GetAttributes()) == nil, `{chemin} : tag ou attribut`)
+		if d.ClassName == "PointLight" then
+			lumieres += 1
+			verifier(not d.Shadows and d.Range <= 60, `{chemin} : lumière à ombres ou de trop grande portée`)
+		elseif d.ClassName == "ParticleEmitter" then
+			emetteurs += 1
+			rythme += d.Rate
+		elseif estPiece(d) then
+			pieces += 1
+			local b = boitePiece(d, MONDE)
+			verifier(d.Anchored and not d.CanTouch, `{chemin} : non ancré ou CanTouch`)
+			verifier(contient(emprise, b), `{chemin} : hors de l'emprise`)
+			verifier(d.Transparency < 1 or d.Name == "Enceinte", `{chemin} : invisible`)
+			if d.CanCollide and b.y2 > 0.2 and not seTouchent(zone, b) then
+				table.insert(murs, b)
+			end
+			if not (base and d:IsDescendantOf(base)) then
+				verifier(not seTouchent(zone, b), `{chemin} : dans la zone de jeu`)
+			end
+			if sol and (d == sol or d:IsDescendantOf(sol)) then
+				porteur = porteur
+					or d.CanCollide
+						and presque(b.y2, 0)
+						and b.x1 <= -zx + TOLERANCE
+						and b.x2 >= zx - TOLERANCE
+						and b.z1 <= -zz + TOLERANCE
+						and b.z2 >= zz - TOLERANCE
+				if d.Name == "Bord" then
+					table.insert(chaussee, b)
+				end
+			end
+		end
+	end
+	verifier(porteur, `{ou}.Sol : aucun sol plat à y = 0 ne porte toute la zone`)
+	verifier(pieces <= BUDGET_TERRAIN.pieces, `{ou} : {pieces} pièces ({BUDGET_TERRAIN.pieces} au plus)`)
+	verifier(lumieres <= BUDGET_TERRAIN.lumieres, `{ou} : {lumieres} lumières ({BUDGET_TERRAIN.lumieres} au plus)`)
+	verifier(
+		emetteurs <= BUDGET_TERRAIN.emetteurs,
+		`{ou} : {emetteurs} émetteurs ({BUDGET_TERRAIN.emetteurs} au plus)`
+	)
+	verifier(rythme <= BUDGET_TERRAIN.rythme, `{ou} : {rythme} particules par seconde`)
+
+	-- Le chemin peint : sur les deux bords et l'axe du tracé, et nulle part au-delà de sa largeur.
+	local demi, aire = TD.largeurChemin / 2, 0
+	local longueur = Disposition.longueurLigne(plan.chemin)
+	for d = 0.5, longueur - 0.5, 1 do
+		local p, i = Disposition.pointLigne(plan.chemin, d)
+		local enX = plan.chemin[i].x ~= plan.chemin[i + 1].x
+		for _, cote in { -demi + 0.1, 0, demi - 0.1 } do
+			local x, z = p.x + (if enX then 0 else cote), p.z + (if enX then cote else 0)
+			local peint = false
+			for _, b in chaussee do
+				peint = peint or x >= b.x1 and x <= b.x2 and z >= b.z1 and z <= b.z2
+			end
+			verifier(peint, `{ou} : chemin non peint à {d} studs du départ`)
+		end
+	end
+	for _, b in chaussee do
+		aire += (b.x2 - b.x1) * (b.z2 - b.z1)
+	end
+	verifier(
+		math.abs(aire - longueur * TD.largeurChemin) < 1,
+		`{ou} : chemin peint de {aire} studs², pas la largeur du plan`
+	)
+
+	if base then
+		encombrement(base, MONDE, plan.base, `{ou}.Base`)
+		verifier(base.PrimaryPart ~= nil, `{ou}.Base : sans PrimaryPart`)
+		for k, a in plan.apparitions do
+			local joueur = { x1 = a.x - 1.5, x2 = a.x + 1.5, y1 = 0.3, y2 = 6, z1 = a.z - 1.5, z2 = a.z + 1.5 }
+			zoneLibre(base, MONDE, joueur, `{ou} : apparition {k}`)
+		end
+	end
+	if portail then
+		-- Contre le début du chemin (côté -X du terrain), son ouverture libre sur la largeur d'un boss.
+		local a, proche = plan.chemin[1], false
+		for _, p in portail:GetDescendants() do
+			if estPiece(p) then
+				local b = boitePiece(p, MONDE)
+				proche = proche or b.x2 >= a.x - 1 and b.z1 <= a.z and b.z2 >= a.z
+			end
+		end
+		verifier(proche, `{ou}.Portail : pas contre le début du chemin`)
+		local passage = { x1 = a.x - 2.5, x2 = a.x, y1 = 0.4, y2 = 8, z1 = a.z - 3.6, z2 = a.z + 3.6 }
+		zoneLibre(portail, MONDE, passage, `{ou}.Portail`)
+	end
+	-- Enceinte : sur chaque côté, un mur solide du sol à 10 studs au moins, à un stud de la zone au plus, sur toute sa longueur.
+	for _, cote in { { "x", 1 }, { "x", -1 }, { "z", 1 }, { "z", -1 } } do
+		local axe, s = cote[1], cote[2]
+		local bord, autre, long =
+			if axe == "x" then zx else zz, if axe == "x" then "z" else "x", if axe == "x" then zz else zx
+		local ferme = false
+		for _, b in murs do
+			local face = if s > 0 then b[axe .. "1"] else -b[axe .. "2"]
+			ferme = ferme
+				or face >= bord - TOLERANCE
+					and face <= bord + 1
+					and b.y1 <= 0.2
+					and b.y2 >= 10
+					and b[autre .. "1"] <= -long + TOLERANCE
+					and b[autre .. "2"] >= long - TOLERANCE
+		end
+		verifier(ferme, `{ou} : enceinte ouverte côté {if s > 0 then "+" else "-"}{axe}`)
+	end
+	return `{id} {pieces} pièces, {lumieres} lumières, {emetteurs} émetteurs ({rythme}/s)`
+end
+local terrains, resumeTerrains = charger(NOMS.terrainsTD, "Folder"), {}
+verifier(
+	#terrains:GetChildren() == #Reglages.TOWER_DEFENSE.cartes,
+	`{NOMS.terrainsTD} : {#terrains:GetChildren()} terrains au lieu de {#Reglages.TOWER_DEFENSE.cartes}`
+)
+for _, c in Reglages.TOWER_DEFENSE.cartes do
+	local terrain = enfant(terrains, c.id, "Model", NOMS.terrainsTD)
+	if terrain then
+		couchesDistinctes(terrain, `{NOMS.terrainsTD}.{c.id}`)
+		table.insert(resumeTerrains, controlerTerrain(terrain, c.id))
+	end
+end
+
 -- Aucun tag en trop, nulle part.
 local tags = {}
 for _, racine in racines do
@@ -1408,6 +1608,8 @@ for tag, attendu in
 		[TAGS.batiment] = Reglages.PARCELLES * nombreBatiments,
 		[TAGS.etage] = Reglages.PARCELLES * #Disposition.ETAGES,
 		[TAGS.entreeArene] = 1,
+		[TAGS.entreeTD] = 1,
+		[TAGS.panneauClassement] = 1,
 		[TAGS.porteArme] = Reglages.PARCELLES * nombreArmes,
 		[TAGS.champForce] = Reglages.PARCELLES,
 	}
@@ -1441,6 +1643,7 @@ print(
 print(
 	`Robots : {piecesRobots} pièces visibles pour les robots neufs (hors marques), {piecesCorrompus} pour les corrompus`
 )
+print(`Terrains du tower defense : {table.concat(resumeTerrains, " ; ")}`)
 for _, attente in enAttente do
 	print(`En attente de la bibliothèque, non généré : {attente}`)
 end

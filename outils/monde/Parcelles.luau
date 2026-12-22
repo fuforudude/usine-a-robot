@@ -1615,7 +1615,9 @@ return function(R, Disposition, Reglages)
 			local dx, dz = b[1] - a[1], b[2] - a[2]
 			local l = math.sqrt(dx * dx + dz * dz)
 			local n = math.ceil(l / 12)
-			for k = if i == 1 then 0 else 1, n do
+			-- Tour fermé : le dernier poteau serait dans le premier.
+			local ferme = i == #points - 1 and i > 1 and b[1] == points[1][1] and b[2] == points[1][2]
+			for k = if i == 1 then 0 else 1, if ferme then n - 1 else n do
 				poser("Poteau", { 0.4, 3.2, 0.4 }, { a[1] + dx * k / n, y + 1.6, a[2] + dz * k / n }, SOMBRE)
 			end
 			local function lisse(nom, haut, epaisseur, couleur)

@@ -5,7 +5,8 @@
     "monde/RobotsCorrompus.rbxm",
     "monde/Armes.rbxm",
     "monde/Potions.rbxm",
-    "monde/Projectiles.rbxm"
+    "monde/Projectiles.rbxm",
+    "monde/TerrainsTD.rbxm"
   ],
   "tree": {
     "$className": "DataModel",
@@ -87,6 +88,9 @@
       },
       "Potions": {
         "$path": "monde/Potions.rbxm"
+      },
+      "TerrainsTD": {
+        "$path": "monde/TerrainsTD.rbxm"
       }
     }
   }
