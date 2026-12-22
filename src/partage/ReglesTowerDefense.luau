@@ -129,7 +129,10 @@ export type EvenementTD =
 	| { genre: "vieRobot", id: number, vie: number, panne: boolean }
 	-- Le robot posé `robot` joue sa capacité (animation : Reglages.COMBAT.robots[type][capacite].animation, par
 	-- AnimationsRobots). Résultats déjà calculés : les montrer à l'impact. Un ennemi détruit a vie = 0, puis ennemiRetire.
-	| { genre: "action", robot: number, capacite: "base" | "speciale", cibles: { CibleTD } }
+	-- cibles : 4 au plus, à animer. Un effet n'y est que s'il est nouveau ou presque fini ; ceux qui n'ont pas eu de place
+	-- viennent avec une action suivante. vies : les autres ennemis blessés par une spéciale, sans animation, à plat
+	-- { id, vie, id, vie, ... } : mettre leur vie à jour à l'impact.
+	| { genre: "action", robot: number, capacite: "base" | "speciale", cibles: { CibleTD }, vies: { number }? }
 	| { genre: "energie", energie: number } -- celle du destinataire, à chaque changement
 	| { genre: "depart", userId: number } -- coop : un joueur est parti, ses robots restent et continuent
 	-- La partie est finie pour le destinataire, gains déjà crédités (l'EtatJoueur qui suit les contient). Il reste sur le

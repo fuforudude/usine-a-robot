@@ -448,6 +448,89 @@ return function()
 		end)
 	end)
 
+	describe("Débit", function()
+		-- Une foule immobile à portée d'un robot au bord du chemin ; rend la partie, le robot et ses actions pendant 5 s.
+		local function foule(robot, nombre, preparer)
+			local p = riche(partie({ niveau = 10 }))
+			Moteur.poser(p, 1, robot, COLONNE, RANGEE)
+			for rang = 1, nombre do
+				ennemi(p, 20 + rang * 0.1, 1e6).vitesse = 0
+			end
+			if preparer then
+				preparer(p, p.robots[1])
+			end
+			return p, p.robots[1], filtrer(avancer(p, 5), "action")
+		end
+
+		for _, robot in { TANK, SOUTIEN } do
+			it(`{robot} : au plus 4 cibles par action, et chaque ennemi finit par montrer son effet`, function()
+				local _, _, actions = foule(robot, 6)
+				local vus, nombre = {}, 0
+				for _, a in actions do
+					expect(#a.cibles >= 1 and #a.cibles <= 4).to.equal(true)
+					for _, c in a.cibles do
+						if c.effet and not vus[c.id] then
+							vus[c.id] = true
+							nombre += 1
+						end
+					end
+				end
+				expect(nombre).to.equal(6)
+			end)
+		end
+
+		it("un effet déjà montré n'est renvoyé que presque fini, avant de s'éteindre", function()
+			local _, soutien, actions = foule(SOUTIEN, 2)
+			local premier = actions[1].cibles[1].id
+			local fin, envois = nil, 0
+			for _, a in actions do
+				for _, c in a.cibles do
+					if c.id ~= premier then -- le premier est envoyé à chaque action : il perd de la vie
+						envois += 1
+						local maintenant = c.jusqua - TD.dureeEffet
+						if fin then
+							expect(maintenant <= fin + 1e-6).to.equal(true)
+							expect(fin - maintenant < soutien.periode).to.equal(true)
+						end
+						fin = c.jusqua
+					end
+				end
+			end
+			expect(envois >= 2 and envois < #actions).to.equal(true)
+		end)
+
+		it(
+			"une spéciale qui blesse une foule donne la vie de tous : 4 cibles animées, les autres dans vies",
+			function()
+				local ids = {}
+				for id, fiche in Reglages.COMBAT.robots do
+					if fiche.speciale.cible == "ennemis" and fiche.speciale.effets[1].genre == "degats" then
+						table.insert(ids, id)
+					end
+				end
+				table.sort(ids)
+				local p = foule(ATTAQUANT, 7)
+				p.robots[1].robot = ids[1]
+				Moteur.vider(p)
+				expect(Moteur.jouerSpeciale(p, p.robots[1])).to.equal(true)
+				local action = filtrer(Moteur.vider(p), "action")[1]
+				expect(#action.cibles).to.equal(4)
+				expect(#action.vies).to.equal(3 * 2)
+				local vies = {}
+				for _, c in action.cibles do
+					vies[c.id] = c.vie
+				end
+				for rang = 1, #action.vies, 2 do
+					vies[action.vies[rang]] = action.vies[rang + 1]
+				end
+				for _, e in p.ennemis do
+					expect(vies[e.id]).to.equal(e.vie)
+					expect(e.vie < 1e6).to.equal(true)
+				end
+			end
+		)
+	end)
+
 	describe("Coop", function()
 		it("durcit les ennemis selon le nombre de joueurs, donne de l'énergie à chacun", function()
 			local seul, deux = partie(), partie({ joueurs = 2 })
