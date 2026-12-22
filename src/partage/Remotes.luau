@@ -45,8 +45,9 @@
 --     d'ennemi : « ennemi » et « mouvement » donnent un Mouvement (temps, distance, vitesse), le client calcule à chaque
 --     image tempsPartie(horloge, GetServerTimeNow()), distanceEnnemi, puis pointChemin. « energie » et les champs du
 --     « debut » sont propres au destinataire, tout le reste est identique pour toute l'équipe.
--- - ClassementTD(lignes: { ReglesTowerDefense.LigneClassement }), à tous : les meilleurs du mode infini en solo, du premier
---     au dernier (Reglages.TOWER_DEFENSE.classement.places au plus), à l'arrivée d'un joueur puis quand la liste change.
+-- - ClassementTD(classement: ReglesTowerDefense.ClassementTD), à tous : { [carte] = { lignes } }, une liste par carte, les
+--     meilleurs du mode infini en solo du premier au dernier (Reglages.TOWER_DEFENSE.classement.places au plus par carte),
+--     à l'arrivée d'un joueur (à lui seul) puis quand une liste change. Rien n'est envoyé avant la première lecture.
 --
 -- CLIENT VERS SERVEUR. Toute demande d'un joueur pas encore chargé, malformée ou trop rapprochée (moins de
 -- Reglages.COMBAT.delaiDemande s depuis la précédente du même genre) est ignorée sans réponse.
