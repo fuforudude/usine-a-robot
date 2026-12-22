@@ -11,6 +11,7 @@ local EtiquettesMonde = require(script.EtiquettesMonde)
 local Hud = require(script.Hud)
 local Notifications = require(script.Notifications)
 local Textes = require(script.Textes)
+local TowerDefense = require(script.TowerDefense)
 
 local Interface = {}
 
@@ -43,6 +44,7 @@ function Interface.demarrer()
 	proteger("EcranCollecteur", EcranCollecteur.monter)
 	proteger("CombatTour", CombatTour.monter)
 	proteger("Etages", Etages.monter)
+	proteger("TowerDefense", TowerDefense.monter)
 	proteger("ArgentTest", ArgentTest.monter)
 
 	Notifications.afficher()
@@ -72,6 +74,7 @@ function Interface.detruire()
 	end
 	proteger("ArgentTest", ArgentTest.detruire)
 	proteger("Etages", Etages.detruire)
+	proteger("TowerDefense", TowerDefense.detruire)
 	proteger("CombatTour", CombatTour.detruire)
 	proteger("EcranCollecteur", EcranCollecteur.detruire)
 	EtiquettesMonde.detruire()
