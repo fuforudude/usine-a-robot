@@ -113,21 +113,24 @@ return function()
 			expect(robot * PLAN.echelleBoss <= PLAN.largeurChemin).to.equal(true)
 		end)
 
-		it("sépare les six terrains entre eux, de l'usine et des arènes, au-delà du rayon de streaming", function()
-			local RAYON = 192 -- StreamingTargetRadius de default.project.json
-			expect(#PLAN.emplacements).to.equal(Reglages.PARCELLES)
-			local boites = { rectangle({ x = 0, z = 0 }, Disposition.TERRAIN) }
-			for _, o in Disposition.ARENES do
-				table.insert(boites, rectangle(o, Disposition.ARENE.taille))
-			end
-			for _, o in PLAN.emplacements do
-				local large = { x = PLAN.emprise.x + 2 * RAYON, z = PLAN.emprise.z + 2 * RAYON }
-				for _, autre in boites do
-					expect(seTouchent(rectangle(o, large), autre)).to.equal(false)
+		it(
+			"sépare les terrains (deux par joueur) entre eux, de l'usine et des arènes, au-delà du rayon de streaming",
+			function()
+				local RAYON = 192 -- StreamingTargetRadius de default.project.json
+				expect(#PLAN.emplacements).to.equal(2 * Reglages.PARCELLES)
+				local boites = { rectangle({ x = 0, z = 0 }, Disposition.TERRAIN) }
+				for _, o in Disposition.ARENES do
+					table.insert(boites, rectangle(o, Disposition.ARENE.taille))
 				end
-				table.insert(boites, rectangle(o, PLAN.emprise))
+				for _, o in PLAN.emplacements do
+					local large = { x = PLAN.emprise.x + 2 * RAYON, z = PLAN.emprise.z + 2 * RAYON }
+					for _, autre in boites do
+						expect(seTouchent(rectangle(o, large), autre)).to.equal(false)
+					end
+					table.insert(boites, rectangle(o, PLAN.emprise))
+				end
 			end
-		end)
+		)
 
 		it("pose l'entrée et le panneau sur la place centrale, hors des allées des parcelles", function()
 			local place = rectangle({ x = 0, z = 0 }, Disposition.PLACE)

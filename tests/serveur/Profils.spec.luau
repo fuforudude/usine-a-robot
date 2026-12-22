@@ -285,11 +285,17 @@ return function()
 
 		it("relit cartes finies et records tels quels, oublie seul un record illisible", function()
 			local profil = assert(Profils.lire(v4()))
-			profil.towerDefense = { cartesFinies = 2, records = { decharge = 31, ville = 0 / 0 } }
+			profil.towerDefense = {
+				cartesFinies = 2,
+				records = { decharge = 31, ville = 0 / 0 },
+				aClasser = { decharge = true, ville = true },
+			}
 			local relu = assert(Profils.lire(copie(profil))).towerDefense
 			expect(relu.cartesFinies).to.equal(2)
 			expect(relu.records.decharge).to.equal(31)
 			expect(relu.records.ville).never.to.be.ok()
+			expect(relu.aClasser.decharge).to.equal(true) -- encore à écrire au classement
+			expect(relu.aClasser.ville).never.to.be.ok()
 		end)
 
 		it("refuse une progression de tower defense abîmée, sans la remplacer par zéro", function()

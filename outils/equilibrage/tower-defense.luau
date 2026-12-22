@@ -131,6 +131,60 @@ elseif mesure == "coop" then
 			end
 		end
 	end
+elseif mesure == "debit" then
+	-- Ko/s d'EvenementTD par joueur (estimation : clés et textes en toutes lettres, 9 octets par nombre), en infini sur la
+	-- carte 1 avec des robots au maximum. Pic : la pire tranche de 10 s. Empreinte : change si la simulation change.
+	local function taille(v)
+		if typeof(v) == "table" then
+			local octets = 2
+			for cle, valeur in v do
+				octets += (if typeof(cle) == "string" then 2 + #cle else 0) + taille(valeur)
+			end
+			return octets
+		end
+		return if typeof(v) == "string" then 2 + #v elseif typeof(v) == "number" then 9 else 1
+	end
+	for _, joueurs in { 1, 4 } do
+		local equipes = {}
+		for _ = 1, joueurs do
+			table.insert(equipes, Joueur.equipe(hasard, tous, 5, true))
+		end
+		local tranches, genres, total, cibles, empreinte = {}, {}, 0, 0, 0
+		local r = Joueur.jouer({
+			carte = 1,
+			infini = true,
+			equipes = equipes,
+			niveau = 10,
+			rangs = 5,
+			graine = graine,
+			vaguesMax = 40,
+			surPas = function(p, evenements)
+				for _, e in evenements do
+					local octets, rang = taille(e), p.temps // 10
+					total += octets
+					tranches[rang] = (tranches[rang] or 0) + octets
+					genres[e.genre] = (genres[e.genre] or 0) + octets
+					cibles = math.max(cibles, if e.genre == "action" then #e.cibles else 0)
+				end
+				empreinte += p.vieBase
+				for _, e in p.ennemis do
+					empreinte = (empreinte * 31 + e.vie + e.distance * 7) % 1000003
+				end
+			end,
+		})
+		local pic = 0
+		for _, octets in tranches do
+			pic = math.max(pic, octets / 10 / 1024)
+		end
+		noter(`debit {joueurs} joueur(s) moyen Ko/s`, total / 1024 / r.duree)
+		noter(`debit {joueurs} joueur(s) pic Ko/s`, pic)
+		noter(`debit {joueurs} joueur(s) vagues`, r.vagues)
+		noter(`debit {joueurs} joueur(s) cibles d'une action, max`, cibles)
+		noter(`debit {joueurs} joueur(s) empreinte`, empreinte)
+		for genre, octets in genres do
+			noter(`debit {joueurs} joueur(s) part {genre} %`, octets / total * 100)
+		end
+	end
 else
 	error(`mesure inconnue : {mesure}`)
 end

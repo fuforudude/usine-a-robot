@@ -14,6 +14,7 @@ local CASES = PLAN.cases
 export type ProgressionTD = {
 	cartesFinies: number, -- 0 à 3 : les cartes se finissent dans l'ordre
 	records: { [string]: number }, -- id de carte -> meilleure vague réussie en mode infini (absent : aucune)
+	aClasser: { [string]: boolean }?, -- ids de carte dont le record n'est pas encore écrit au classement
 }
 export type CarteVue = {
 	ouverte: boolean, -- jouable
