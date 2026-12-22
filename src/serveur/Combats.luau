@@ -32,6 +32,7 @@ type Session = {
 -- Refus d'une demande bien formée : le joueur est prévenu. Les autres (malformées) sont ignorées sans réponse.
 local MESSAGES: { [string]: string } = {
 	combat_en_cours = "Un combat est déjà en cours.",
+	partie_en_cours = "Termine d'abord ta partie de tower defense.",
 	robot_verrouille = "Ce robot n'est pas encore débloqué : achète d'abord son usine.",
 	etape_verrouillee = "Gagne d'abord l'étape précédente.",
 	chapitre_ferme = "Débloque d'abord un robot de cet étage.",
@@ -192,6 +193,9 @@ local function lancer(joueur: Player, equipe: unknown, etape: unknown)
 	if session.combat then
 		prevenir(joueur, "combat_en_cours")
 		return
+	elseif Parcelles.estAilleurs(joueur) then
+		prevenir(joueur, "partie_en_cours")
+		return
 	end
 	local refus = ProgressionCombat.refusLancement(equipe, etape, profil.achats, profil.combat)
 	if refus then
@@ -204,7 +208,13 @@ local function lancer(joueur: Player, equipe: unknown, etape: unknown)
 	if not presDe(joueur, tribune) then
 		Parcelles.precharger(joueur, tribune)
 		profil = Donnees.obtenir(joueur)
-		if not profil or sessions[joueur] ~= session or Parcelles.numero(joueur) ~= numero or session.combat then
+		if
+			not profil
+			or sessions[joueur] ~= session
+			or Parcelles.numero(joueur) ~= numero
+			or session.combat
+			or Parcelles.estAilleurs(joueur)
+		then
 			return
 		end
 		Parcelles.poser(joueur, tribune)
@@ -260,7 +270,7 @@ local function quitter(joueur: Player)
 	end
 	if presDe(joueur, Combats.tribune(numero)) then
 		Parcelles.precharger(joueur, nil)
-		if sessions[joueur] == session and not session.combat then
+		if sessions[joueur] == session and not session.combat and not Parcelles.estAilleurs(joueur) then
 			Parcelles.poser(joueur, nil)
 		end
 	end
@@ -277,6 +287,12 @@ local function ameliorer(joueur: Player, robot: unknown, capacite: unknown)
 		return
 	end
 	Usine.envoyerEtat(joueur)
+end
+
+--- Un combat tour par tour est-il en cours pour ce joueur ?
+function Combats.enCombat(joueur: Player): boolean
+	local session = sessions[joueur]
+	return session ~= nil and session.combat ~= nil
 end
 
 --- Départ : le combat en cours est oublié (rien n'est crédité avant sa fin).

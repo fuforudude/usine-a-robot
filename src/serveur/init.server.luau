@@ -12,6 +12,7 @@ local Joueurs = require(script.Joueurs)
 local Parcelles = require(script.Parcelles)
 local Potions = require(script.Potions)
 local Qa = require(script.Qa)
+local TowerDefense = require(script.TowerDefense)
 local Usine = require(script.Usine)
 
 Remotes.obtenir("EtatJoueur") -- crée tous les RemoteEvent, que les clients attendent
@@ -22,5 +23,6 @@ Combats.demarrer()
 Armes.demarrer()
 Potions.demarrer()
 Ascenseurs.demarrer()
+TowerDefense.demarrer()
 Joueurs.demarrer()
 Qa.demarrer() -- pont de QA : seulement dans Studio

@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Regles = require(ReplicatedStorage.Partage.Regles)
+local Depart = require(script.Parent.Depart)
 local Profils = require(script.Parent.Profils)
 local ProfileStore = require(ServerScriptService.ServerPackages.ProfileStore) :: any
 
@@ -21,9 +22,16 @@ local SESSION_FINIE = "Ta partie est ouverte ailleurs ou ce serveur ferme. Revie
 
 local store: any = nil
 local profils: { [Player]: any } = {}
+local avantFin: { (Player) -> () } = {}
 local enFermeture: { [string]: boolean } = {} -- par clé : sessions finies ici, dernière écriture pas encore confirmée
 
 local Donnees = {}
+
+--- `f` est appelée juste avant la fin d'une session que le joueur n'a pas quittée lui-même (fermeture du serveur, partie
+--- reprise sur un autre serveur), tant que son profil se modifie encore : pour créditer ce qui est en cours. Sans attente.
+function Donnees.surFin(f: (Player) -> ())
+	table.insert(avantFin, f)
+end
 
 --- Le profil du joueur, ou nil s'il n'est pas chargé ou plus chargé. À redemander avant chaque modification, sans le
 --- garder d'une image à l'autre : après la fin de session, plus rien ne doit le modifier.
@@ -79,6 +87,15 @@ function Donnees.charger(joueur: Player): Profil?
 	end
 	profil:AddUserId(joueur.UserId) -- RGPD : permet de retrouver et d'effacer les données d'un joueur
 	profil.Data = propre
+	profil.OnLastSave:Connect(function()
+		if profils[joueur] == profil then
+			for _, f in avantFin do
+				Depart.proteger("fin de session", function() -- une erreur ici ne doit jamais empêcher la sauvegarde
+					f(joueur)
+				end)
+			end
+		end
+	end)
 	profil.OnSessionEnd:Connect(function()
 		enFermeture[cle] = true
 		if profils[joueur] == profil then -- pas un départ : autre serveur ou fermeture

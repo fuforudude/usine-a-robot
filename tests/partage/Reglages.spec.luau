@@ -404,7 +404,7 @@ return function()
 	it("porte les valeurs décidées dans la spec", function()
 		expect(Reglages.PARCELLES).to.equal(6)
 		expect(Reglages.RENAISSANCE).never.to.be.ok()
-		expect(Reglages.DONNEES.version).to.equal(4) -- 4 : combats tour par tour ; les identifiants d'achat n'ont pas changé
+		expect(Reglages.DONNEES.version).to.equal(5) -- 4 : combats tour par tour, 5 : tower defense ; les identifiants d'achat n'ont pas changé
 		expect(Reglages.HORS_LIGNE).never.to.be.ok()
 	end)
 end

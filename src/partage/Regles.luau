@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Disposition = require(ReplicatedStorage.Partage.Disposition)
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
+local ReglesTowerDefense = require(ReplicatedStorage.Partage.ReglesTowerDefense)
 
 export type Achats = { [string]: boolean } -- identifiant d'achat -> true
 
@@ -28,6 +29,7 @@ export type Profil = {
 	achats: Achats, -- contient toujours l'achat offert ; achats des étages compris
 	etages: number, -- nombre d'étages achetés
 	combat: Combat,
+	towerDefense: ReglesTowerDefense.ProgressionTD,
 	dernierDepart: number, -- ancien champ (gains hors ligne, supprimés) : gardé tel quel, jamais lu
 	renaissances: number?, -- ancien champ (version 1) : gardé tel quel, jamais lu
 }
@@ -201,6 +203,7 @@ function Regles.profilNeuf(): Profil
 		achats = achats,
 		etages = 0,
 		combat = { etapeMax = 0, pieces = 0, robots = {} },
+		towerDefense = { cartesFinies = 0, records = {} },
 		dernierDepart = 0,
 	}
 end

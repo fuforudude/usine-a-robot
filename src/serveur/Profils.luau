@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Reglages = require(ReplicatedStorage.Partage.Reglages)
 local Regles = require(ReplicatedStorage.Partage.Regles)
+local ReglesTowerDefense = require(ReplicatedStorage.Partage.ReglesTowerDefense)
 
 type Profil = Regles.Profil
 export type RefusLecture = "illisible" | "plus_recent"
@@ -26,6 +27,11 @@ local MIGRATIONS: Migrations = {
 	-- trophées, pièces, améliorations) repart à zéro (jeu pas encore public) ; l'usine n'est pas touchée.
 	[3] = function(donnees)
 		donnees.combat = { etapeMax = 0, pieces = 0, robots = {} }
+		return donnees
+	end,
+	-- 4 -> 5 : tower defense (spec 2026-12-22-tower-defense), aucune carte finie. Rien d'autre ne change.
+	[4] = function(donnees)
+		donnees.towerDefense = { cartesFinies = 0, records = {} }
 		return donnees
 	end,
 }
@@ -79,6 +85,20 @@ local function lireCombat(brut: any): Regles.Combat?
 	}
 end
 
+-- Progression du tower defense propre, ou nil si un champ essentiel est abîmé. Un record illisible est oublié seul.
+local function lireTowerDefense(brut: any): ReglesTowerDefense.ProgressionTD?
+	if typeof(brut) ~= "table" or not entierValable(brut.cartesFinies) or typeof(brut.records) ~= "table" then
+		return nil
+	end
+	local records: { [string]: number } = {}
+	for id, vague in brut.records do
+		if typeof(id) == "string" and entierValable(vague) then
+			records[id] = vague
+		end
+	end
+	return { cartesFinies = math.min(brut.cartesFinies, #Reglages.TOWER_DEFENSE.cartes), records = records }
+end
+
 local function copier(valeur: any): any
 	if typeof(valeur) ~= "table" then
 		return valeur
@@ -116,9 +136,11 @@ function Profils.lire(brut: any): (Profil?, RefusLecture?)
 	end
 	local donnees = Profils.migrer(copier(brut), Reglages.DONNEES.version, MIGRATIONS)
 	local combat = if donnees then lireCombat(donnees.combat) else nil
+	local towerDefense = if donnees then lireTowerDefense(donnees.towerDefense) else nil
 	if
 		not donnees
 		or not combat
+		or not towerDefense
 		or not nombreValable(donnees.argent)
 		or not nombreValable(donnees.collecteur)
 		or not entierValable(donnees.etages)
@@ -140,6 +162,7 @@ function Profils.lire(brut: any): (Profil?, RefusLecture?)
 		achats = achats,
 		etages = donnees.etages,
 		combat = combat,
+		towerDefense = towerDefense,
 		dernierDepart = if nombreValable(donnees.dernierDepart) then donnees.dernierDepart else 0, -- ancien champ, jamais lu
 		renaissances = if typeof(donnees.renaissances) == "number" then donnees.renaissances else nil,
 	}

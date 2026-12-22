@@ -177,7 +177,7 @@ return function()
 		it("migre une ancienne sauvegarde : combats V2 remis à zéro, usine intacte", function()
 			local brut = ancienne()
 			local profil = assert(Profils.lire(brut))
-			expect(profil.version).to.equal(4)
+			expect(profil.version).to.equal(Reglages.DONNEES.version)
 			expect(profil.combat.etapeMax).to.equal(0)
 			expect(profil.combat.pieces).to.equal(0)
 			expect(next(profil.combat.robots)).never.to.be.ok()
@@ -238,6 +238,66 @@ return function()
 			expect(robots.presse_engrenages).never.to.be.ok()
 			expect(robots.atelier_cables).never.to.be.ok()
 			expect(robots[4]).never.to.be.ok()
+		end)
+	end)
+
+	-- Spec 2026-12-22-tower-defense : « Un profil V3 actuel se charge sans rien perdre. »
+	describe("Version 5 : tower defense", function()
+		local function v4()
+			return {
+				version = 4,
+				argent = 987.25,
+				collecteur = 12,
+				achats = { presse_boulons = true, presse_engrenages = true, cuve = true },
+				etages = 1,
+				combat = {
+					etapeMax = 9,
+					pieces = 55,
+					robots = {
+						presse_boulons = { niveau = 6, xp = 41, rangs = { base = 3, speciale = 2, passive = 1 } },
+					},
+				},
+				dernierDepart = 42,
+			}
+		end
+
+		it("migre une sauvegarde V4 sans rien perdre : combats, usine et argent intacts", function()
+			local brut = v4()
+			local profil = assert(Profils.lire(brut))
+			expect(profil.version).to.equal(5)
+			expect(profil.towerDefense.cartesFinies).to.equal(0)
+			expect(next(profil.towerDefense.records)).never.to.be.ok()
+			expect(profil.argent).to.equal(987.25)
+			expect(profil.collecteur).to.equal(12)
+			expect(profil.etages).to.equal(1)
+			expect(profil.achats.cuve).to.equal(true)
+			expect(profil.combat.etapeMax).to.equal(9)
+			expect(profil.combat.pieces).to.equal(55)
+			local robot = profil.combat.robots.presse_boulons
+			expect(robot.niveau).to.equal(6)
+			expect(robot.xp).to.equal(41)
+			expect(robot.rangs.base).to.equal(3)
+			expect(robot.rangs.speciale).to.equal(2)
+			expect(robot.rangs.passive).to.equal(1)
+			expect(profil.dernierDepart).to.equal(42)
+			expect((brut :: any).towerDefense).never.to.be.ok() -- la sauvegarde lue est intacte
+		end)
+
+		it("relit cartes finies et records tels quels, oublie seul un record illisible", function()
+			local profil = assert(Profils.lire(v4()))
+			profil.towerDefense = { cartesFinies = 2, records = { decharge = 31, ville = 0 / 0 } }
+			local relu = assert(Profils.lire(copie(profil))).towerDefense
+			expect(relu.cartesFinies).to.equal(2)
+			expect(relu.records.decharge).to.equal(31)
+			expect(relu.records.ville).never.to.be.ok()
+		end)
+
+		it("refuse une progression de tower defense abîmée, sans la remplacer par zéro", function()
+			for _, abime in { "x", {}, { cartesFinies = -1, records = {} }, { cartesFinies = 1 } } do
+				local brut = copie(assert(Profils.lire(v4())))
+				brut.towerDefense = abime
+				expect(refus(brut)).to.equal("illisible")
+			end
 		end)
 	end)
 

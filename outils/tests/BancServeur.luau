@@ -43,7 +43,11 @@ function Banc.nouveau(options)
 		avertissements = {},
 		envois = {}, -- { nom, joueur ou "tous", arguments… }
 		base = {},
+		task = nil, -- le `task` du faux Roblox (horloge du banc)
 		pannes = 0, -- nombre de prochains appels au DataStore qui échouent
+		ordonnes = {}, -- OrderedDataStore : { [nom] = { [clé] = nombre } }
+		ecrituresOrdonnees = 0, -- appels UpdateAsync aux OrderedDataStore, réussis ou non
+		pannesOrdonnees = 0, -- nombre de prochains appels aux OrderedDataStore qui échouent
 		decalage = 0, -- s ajoutées à os.time()
 		boutons = {}, -- [parcelle][id] : gardés ici, car masqués ils quittent la carte (étages compris)
 		batiments = {},
@@ -87,6 +91,7 @@ function Banc.nouveau(options)
 			return coroutine.yield()
 		end,
 	}
+	banc.task = task
 
 	--- Fait passer `duree` secondes ; 0 : traite seulement les événements en attente.
 	function banc.avancer(duree)
@@ -240,6 +245,29 @@ function Banc.nouveau(options)
 			end
 			return nil
 		end
+		--- Copie de l'instance et de ses descendants (attributs compris, sans parent ni signaux branchés).
+		function i.Clone()
+			local copie = instance(classe, i.Name)
+			for cle, valeur in i.attributs do
+				copie:SetAttribute(cle, valeur)
+			end
+			for _, enfant in i.enfants do
+				enfant:Clone().Parent = copie
+			end
+			return copie
+		end
+		if classe == "Model" then
+			i.persistants = {} -- joueurs pour qui le modèle est persistant
+			function i.PivotTo(_, cframe)
+				i.pivot = cframe
+			end
+			function i.AddPersistentPlayer(_, joueur)
+				i.persistants[joueur] = true
+			end
+			function i.RemovePersistentPlayer(_, joueur)
+				i.persistants[joueur] = nil
+			end
+		end
 		i.DescendantAdded = signal()
 		function i.IsDescendantOf(_, cible)
 			local ancetre = i.Parent
@@ -304,6 +332,13 @@ function Banc.nouveau(options)
 		end
 		return joueurs
 	end
+	Players.GetPlayerByUserId = function(_, id)
+		return Players.enfants["J" .. id]
+	end
+	Players.GetNameFromUserIdAsync = function(_, id)
+		task.wait(LATENCE)
+		return "Compte" .. id
+	end
 	Players.GetPlayerFromCharacter = function(_, personnage)
 		for _, joueur in Players.enfants do
 			if joueur.Character == personnage then
@@ -333,6 +368,42 @@ function Banc.nouveau(options)
 			return copier(banc.base[cle]), {}
 		end,
 	}
+	local function ordonne(nom)
+		banc.ordonnes[nom] = banc.ordonnes[nom] or {}
+		local valeurs = banc.ordonnes[nom]
+		local function appel()
+			task.wait(LATENCE)
+			if banc.pannesOrdonnees > 0 then
+				banc.pannesOrdonnees -= 1
+				error("panne simulée", 0)
+			end
+		end
+		return {
+			UpdateAsync = function(_, cle, transformer)
+				banc.ecrituresOrdonnees += 1
+				appel()
+				local neuve = transformer(valeurs[cle])
+				if neuve ~= nil then
+					valeurs[cle] = neuve
+				end
+			end,
+			GetSortedAsync = function(_, _croissant, nombre)
+				appel()
+				local page = {}
+				for cle, valeur in valeurs do
+					table.insert(page, { key = cle, value = valeur })
+				end
+				table.sort(page, function(a, b)
+					return a.value > b.value
+				end)
+				return {
+					GetCurrentPage = function()
+						return table.move(page, 1, math.min(nombre, #page), 1, {})
+					end,
+				}
+			end,
+		}
+	end
 	local rien = function() end
 	banc.Heartbeat = signal()
 	-- Tags : posés par banc.taguer, jamais retirés.
@@ -358,6 +429,9 @@ function Banc.nouveau(options)
 			end,
 			GetInstanceAddedSignal = function(_, tag)
 				return ajoutDe(tag)
+			end,
+			AddTag = function(_, objet, tag)
+				banc.taguer(objet, tag)
 			end,
 			GetInstanceRemovedSignal = function()
 				return signal()
@@ -391,6 +465,9 @@ function Banc.nouveau(options)
 		DataStoreService = {
 			GetDataStore = function()
 				return datastore
+			end,
+			GetOrderedDataStore = function(_, nom)
+				return ordonne(nom)
 			end,
 		},
 	}

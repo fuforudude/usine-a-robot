@@ -45,6 +45,7 @@ local RECENTS: { [string]: boolean } = { portail_securite = true }
 
 local parcelles: { Parcelle } = {}
 local parJoueur: { [Player]: Parcelle } = {}
+local ailleurs: { [Player]: CFrame? } = {} -- joueurs en tower defense : où leur personnage apparaît
 local etagesAbsents: { [number]: boolean } = {} -- déjà signalés
 local plaques: { [Instance]: RBXScriptConnection } = {} -- plaques de collecteur écoutées
 
@@ -231,11 +232,21 @@ local function placer(joueur: Player, personnage: Model)
 	task.wait()
 	local parcelle = parJoueur[joueur]
 	if parcelle then
-		precharger(joueur, parcelle.apparition)
+		precharger(joueur, ailleurs[joueur] or parcelle.apparition)
 	end
 	if parcelle and parJoueur[joueur] == parcelle and joueur.Character == personnage then
-		personnage:PivotTo(parcelle.apparition)
+		personnage:PivotTo(ailleurs[joueur] or parcelle.apparition)
 	end
+end
+
+--- Le joueur part en tower defense : ses prochaines apparitions se font à cet endroit ; nil : de nouveau sur sa parcelle.
+function Parcelles.fixerAilleurs(joueur: Player, cible: CFrame?)
+	ailleurs[joueur] = if parJoueur[joueur] then cible else nil
+end
+
+--- Est-il en tower defense (ou en train d'y entrer) ? Ni combat tour par tour, ni arme, ni potion pendant ce temps.
+function Parcelles.estAilleurs(joueur: Player): boolean
+	return if ailleurs[joueur] then true else false
 end
 
 --- Réserve la première parcelle libre au joueur, sans attente ; false s'il n'y en a plus.
@@ -267,6 +278,7 @@ function Parcelles.liberer(joueur: Player)
 		return
 	end
 	parJoueur[joueur] = nil
+	ailleurs[joueur] = nil
 	if parcelle.suiviPersonnage then
 		parcelle.suiviPersonnage:Disconnect()
 		parcelle.suiviPersonnage = nil

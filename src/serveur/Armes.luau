@@ -23,6 +23,7 @@ local ReglesPotions = require(ReplicatedStorage.Partage.ReglesPotions)
 local Remotes = require(ReplicatedStorage.Partage.Remotes)
 local Visee = require(ReplicatedStorage.Partage.Visee)
 local Donnees = require(script.Parent.Donnees)
+local Parcelles = require(script.Parent.Parcelles)
 local Usine = require(script.Parent.Usine)
 local Validation = require(script.Parent.Validation)
 
@@ -131,6 +132,7 @@ local function prendre(joueur: Player, id: string, presentoir: BasePart)
 		or not sac
 		or not Validation.aPortee(racine.Position, presentoir.Position, JOUEURS.porteePrise + MARGE_PRISE)
 		or possede(joueur, id)
+		or Parcelles.estAilleurs(joueur)
 	then
 		return
 	end
@@ -301,8 +303,8 @@ local function avancerTirs(dt: number)
 end
 
 local function attaquer(joueur: Player, visee: unknown, numero: unknown)
-	if not ReglesArmes.viseeValable(visee) then
-		return
+	if not ReglesArmes.viseeValable(visee) or Parcelles.estAilleurs(joueur) then
+		return -- pas d'arme pendant une partie de tower defense
 	end
 	local personnage = joueur.Character
 	local _, racine = vivant(personnage)
